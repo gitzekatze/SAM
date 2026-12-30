@@ -81,7 +81,7 @@ words.
   a question. On the command line it is `sam-jail set group:NAME ID ID`, and
   `sam-jail set ID ID like=group:NAME` for the way back. `sam-jail presets` shows your
   groups, too, and `sam-jail remove group:NAME` deletes one. If you remove an app with
-  its files, it leaves every group.
+  its files, it leaves every group that SAM can use.
   [The guide](docs/guide.md#save-apps-as-a-group) says how it works.
 - Repair tools, translations and updates by SAM itself were parts of the earlier
   SAM and are not in this one, nor are the presets that you made with it. Its

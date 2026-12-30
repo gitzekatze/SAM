@@ -452,7 +452,9 @@ Both in the window and on the command line:
 
 A group is a set of apps under a name that you choose, to change them together again
 later. With the apps SAM saves how each of them is set now, but not its launch arguments
-and variables, as these can hold a password. No app changes by that.
+and variables, as these can hold a password. No app changes by that. The setting *Hide
+other menu entries for this AppImage* is in no group either: SAM does not save it there,
+counts no change of it, and does not set it back.
 
 **In the window,** your groups stand under *Several Apps*, above the apps:
 
@@ -486,8 +488,12 @@ sam-jail remove group:Office
   the same one.
 - A group has room for about 70 apps, or fewer where they have many folders that you
   added. SAM says so where it has none.
-- If you remove an app with all that it saved, it leaves every group, and a group goes
-  with its last app. Adding the app again does not bring that back.
+- An app counts for no change while its settings need a review, while SAM cannot read
+  them, and while it is removed with its files kept.
+- A newer SAM may know a permission that yours did not know when you saved a group. It
+  counts as off in that group.
+- If you remove an app with all that it saved, it leaves every group that SAM can use,
+  and a group goes with its last app. Adding the app again does not bring that back.
 - If SAM cannot use a group, for example because its file is damaged, it says so and
   saves none over it. Delete it first.
 

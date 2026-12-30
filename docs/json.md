@@ -175,12 +175,14 @@ window or for people, and may change or go at any time.
   takes something away. `ok` is false where SAM has no proposal for the app, and where
   nothing is other than proposed. Of several apps, such a one is in `left_out`.
 - `set` with `like=group:NAME` does the same with what each of the apps had when the
-  person saved it in this group. `ok` is false where the app is in no group of that name,
+  person saved it in this group. `menu.hide_others` is in no group, so it stays as it is
+  and counts for no change. `ok` is false where the app is in no group of that name,
   where SAM cannot use the group, and where all is as saved.
 - `groups` lists the person's groups of apps by name, for SAM's own window. `apps`
   are the IDs of a group's apps, and `changes` holds how many settings are others now
   than when the person saved it, by the ID of each app that has any, so it is empty
-  where all is as saved. `says` tells why SAM cannot use a group, and is empty for any
+  where all is as saved. It names no app that needs a review, that SAM cannot read, or
+  that the person removed, with its files kept. `says` tells why SAM cannot use a group, and is empty for any
   other. `set` with `group:NAME` and the IDs of apps saves these with their settings,
   unasked, also over a group with this name. `remove group:NAME` deletes one, and a
   script needs `--yes` for that. No app changes by either. Both give
@@ -188,8 +190,8 @@ window or for people, and may change or go at any time.
   above, or two empty lists where nothing changed. After `group:NAME` these two hold
   the group as a text: TOML with the settings of each app, but no start option. Others
   who use this computer can read it while `set` runs with it. A setting that is
-  missing there is off, as in an app's own settings, so it never gives an app
-  anything. Of a text or a file with anything that it does not know, SAM takes
+  missing there, also as SAM did not know it yet, is off, as in an app's own settings,
+  so it never gives an app anything. Of a text or a file with anything that it does not know, SAM takes
   nothing.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
