@@ -7,7 +7,8 @@
 // and what it advises. It decides nothing either:
 // sam-jail changes the app or refuses to, and asks the person where it needs
 // their yes. While the app runs, sam-jail would refuse all of that, so what changes
-// something is grey then.
+// something is grey then. Of an app that the person removed, whose files SAM keeps, the
+// page has only the ways to add it again and to delete these.
 //
 // While the app runs, a protection that it lacks stands at the top of the page,
 // whoever started it, by what sam-jail says of the starts that run. Where this
@@ -24,6 +25,7 @@ use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::mem::take;
@@ -35,6 +37,7 @@ pub struct AppPage {
     pub id: String,
     pub sheet: Rc<Sheet>,
     head: Head,
+    bin: gtk::Button,
     launch: gtk::Button,
     // Says that the app runs. It comes and goes beside the content, which so
     // stays as it is, with the person's place in it.
@@ -110,10 +113,10 @@ pub fn open(main: &Rc<Main>, id: &str) {
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
     let (page, head) = head::page(main, id, &below(&banner, &content), false);
-    let kept = "Remove the app and all that it saved. SAM asks first; the AppImage file stays.";
-    let remove = head::bin("Remove…", kept);
+    // What it does goes by the app (show()), and the head is out of sight until then.
+    let bin = head::bin("", "");
     let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
-    head.does.append(&remove);
+    head.does.append(&bin);
     head.does.append(&launch);
     head.does.set_sensitive(false);
     content.connect_sensitive_notify(clone!(
@@ -130,6 +133,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
         id: id.to_owned(),
         sheet: Sheet::new(main, &page, &content),
         head,
+        bin: bin.clone(),
         launch: launch.clone(),
         banner: banner.clone().upcast(),
         shown: RefCell::default(),
@@ -139,8 +143,8 @@ pub fn open(main: &Rc<Main>, id: &str) {
         app,
         move |_| app.stop()
     ));
-    app.waits(&remove);
-    remove.connect_clicked(clone!(
+    app.waits(&bin);
+    bin.connect_clicked(clone!(
         #[weak]
         app,
         move |_| app.change("remove")
@@ -541,14 +545,20 @@ impl AppPage {
     // its page.
     fn change(self: &Rc<Self>, how: &str) {
         let args = vec![how.to_owned(), self.id.clone()];
-        let done = self.main.makes::<IgnoredAny>(Some(&self.sheet), args);
+        let done = self.main.makes::<Value>(Some(&self.sheet), args);
         let (app, goes) = (self.clone(), how == "remove");
+        let was = matches!(&*self.shown.borrow(), Some(now) if now.info.app.removed);
         self.ends(if goes { "Removal" } else { "Review" }, async move {
-            done.await?;
+            let done = done.await?;
+            let id = &app.id;
             // What it said at the add may hold no more.
-            app.main.notes.borrow_mut().remove(&app.id);
+            app.main.notes.borrow_mut().remove(id);
             if goes {
-                app.main.toast(&format!("SAM removed {}", app.id));
+                app.main.toast(&match (done["left"] == true, was) {
+                    (true, _) => format!("SAM removed {id} and kept what it saved"),
+                    (_, true) => format!("SAM deleted what {id} saved"),
+                    _ => format!("SAM removed {id}"),
+                });
                 if app.stays() {
                     app.main.split.set_show_content(false);
                 }
@@ -577,7 +587,19 @@ impl AppPage {
     fn show(self: &Rc<Self>, now: Shown) {
         let (info, app) = (&now.info, &now.info.app);
         self.head.show(app);
+        // Of one that was removed there is only what it saved: nothing to start or to set,
+        // and no log.
+        let (name, says) = if app.removed {
+            ("Delete…", "Delete what the app saved. SAM asks first.")
+        } else {
+            let says = "Remove the app. SAM asks first, and offers to keep what the app saved, if \
+                        it can. The AppImage file stays.";
+            ("Remove…", says)
+        };
+        ask::call(&self.bin, name);
+        self.bin.set_tooltip_text(Some(says));
         ask::call(&self.launch, &format!("Launch {}", app.name));
+        self.launch.set_visible(!app.removed);
         self.launch.set_sensitive(app.state == "ready");
         let page = panel::Page::new();
         let says = match &app.state[..] {
@@ -589,22 +611,38 @@ impl AppPage {
         let runs = |says: &String| warn(says, "While the app runs");
         let mut seen: Vec<_> = now.warns.iter().map(runs).collect();
         seen.extend(info.others.iter().map(|says| warn(says, "")));
+        let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
+        let ways = ways.build();
+        let mut top: Option<gtk::Widget> = None;
         if !says.is_empty() {
-            let row = warn(&says, "");
+            let row = match app.removed && app.state == "add-again" {
+                true => ask::hint(&says, ""), // The person chose that, so it is no warning.
+                false => warn(&says, ""),
+            };
             if let Some(way) = way(&app.state) {
                 let to = app.state.clone();
                 let way = self.button(way, "", move |app| app.leads(&to));
                 self.waits(&way);
-                row.add_suffix(&way);
+                // It stands below the sentence, as a narrow window would cut it off beside it.
+                way.set_halign(gtk::Align::Start);
+                let group = ask::group("");
+                group.add(&row);
+                page.add(&group);
+                match app.removed {
+                    true => ways.append(&way),
+                    false => page.add(&way),
+                }
+                top = Some(row.upcast());
+            } else {
+                seen.insert(0, row);
             }
-            seen.insert(0, row);
         }
         let group = ask::group("");
         if !seen.is_empty() {
             page.add(&group);
         }
         seen.iter().for_each(|row| group.add(row));
-        let mut top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
+        top = top.or(seen.into_iter().next().map(Cast::upcast));
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
@@ -621,13 +659,13 @@ impl AppPage {
             each: &|part| self.waits(part),
         };
         // SAM knows nothing of what a broken app may do.
-        if !info.settings.rows.is_empty() {
+        if !info.settings.rows.is_empty() && !app.removed {
             let (first, _) = list.shows(&page);
             top = top.or(Some(first));
         }
-        let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
-        let ways = ways.build();
-        ways.append(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
+        if !app.removed {
+            ways.append(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
+        }
         if app.state != "broken" {
             let update = |app: &Rc<Self>| app.main.choose(&app.id);
             let update = self.button("_Update from a File…", "", update);

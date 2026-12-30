@@ -33,7 +33,8 @@
 // computer's virtual machines, also without the network. The filter refuses
 // the same calls there, and no file of the person's is in reach by that alone,
 // so it is "Some access", as nested sandboxes are, which also put more of the
-// kernel in reach.
+// kernel in reach. Where this computer refuses that to the app without SAM
+// (closed()), the words of nested sandboxes say so, and the rating stays.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Launch, Network, NetworkAccess, Permissions,
@@ -42,7 +43,7 @@ use crate::permissions::{
 use crate::quoted;
 use serde_json::{json, Value};
 use std::path::Path;
-use std::{fmt, iter};
+use std::{fmt, fs, iter};
 
 // From ThinkTwice on, `set` asks, and --yes alone is no yes to an add. A reply
 // has it as a code, "think-twice" (docs/json.md).
@@ -74,6 +75,15 @@ fn systems(place: &str) -> bool {
     let place = Path::new(place.trim_start_matches('"'));
     let lies_in = |folders: &[&str]| folders.iter().any(|f| place.starts_with(f));
     lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
+}
+
+// Whether the kernel gives each program that no rule of AppArmor names no rights in a
+// user namespace, by its own setting, as Ubuntu has it. No other setting counts: one that
+// closes them to all leaves SAM no box either. Where there is none, or SAM cannot read it,
+// SAM does not know, and says nothing of it.
+pub(crate) fn closed() -> bool {
+    let set = fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
+    set.is_ok_and(|set| set.trim() != "0")
 }
 
 // What the changed AppImage of an app SAM has may do with the app's private
@@ -282,7 +292,13 @@ impl Permissions {
             (
                 *nested_sandboxes,
                 SomeAccess,
-                "build sandboxes, with more of the kernel in reach",
+                match closed() {
+                    true => {
+                        "build sandboxes, with more of the kernel in reach, which this system \
+                         refuses an app without SAM"
+                    }
+                    false => "build sandboxes, with more of the kernel in reach",
+                },
             ),
         ];
         let on = switches.into_iter().filter(|s| s.0);
@@ -309,9 +325,9 @@ impl Launch {
             .chain(variables)
             .map(|(key, text, what)| {
                 let words = format!(
-                "start with {what}, which can weaken the app's own protections or send its data \
-                 elsewhere"
-            );
+                    "start with {what}, which can weaken the app's own protections, send its data \
+                     elsewhere or let others control the app"
+                );
                 (key, text, words)
             })
     }

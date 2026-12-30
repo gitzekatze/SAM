@@ -58,7 +58,7 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `removed`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
 | `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
@@ -74,7 +74,8 @@ window or for people, and may change or go at any time.
   what it stored. `failed` tells whether the app's last start failed by itself within
   10 seconds, as `soon` does in the reply of `run`. The next start takes that back.
 - `left` is, in `list`, the apps that the person removed and whose files they
-  kept, each with the `state` `add-again`, or `review` or `broken` as above. In
+  kept, each with the `state` `add-again`, or `review` or `broken` as above. For such
+  an app `removed` is true in `info`. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
   `uninstall` also whether the presets and groups do. Where it is false but `kept` is
   not empty, these stay all the same, and `error` says so.
@@ -93,6 +94,14 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- `set ID -` changes the texts of one app without showing them to others who use this
+  computer, as they can read the arguments of any command. SAM reads one line from the
+  input, of at most 1 MiB: a list in JSON of each key and its text behind it, such as
+  `["variable:TOKEN","the secret","launch.arguments",""]`. All else is as with `KEY=VALUE`,
+  so a new text needs the person's yes, which SAM takes only where its input is a terminal.
+  A script that pipes the line can therefore only take texts away. A line that ends too
+  early, that is no such list, or that names another key gets the answer `usage`, and SAM
+  repeats nothing of it.
 - A folder that the person added keeps its row while its `value` is `off`. For one that
   is on or off, `set` also takes `remove`, which takes it off the list. That is not
   among its `choices`, as it is no value that a row can have. `reached` is a sentence
@@ -156,8 +165,8 @@ window or for people, and may change or go at any time.
   `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
-  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`
-  and `others`. It has one field more. `left_out`: a sentence for each app that
+  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`,
+  `removed` and `others`. It has one field more. `left_out`: a sentence for each app that
   SAM cannot show, for example because its settings need a review. Where no app is
   left, `ok` is false. An app that the person removed, with its files kept, is
   shown like any other: `list` tells which these are. In `rows` stand the rows of each

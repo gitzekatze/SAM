@@ -438,6 +438,10 @@ Snap installed, or that lie in `/opt` or in your home, are not in it.
 - **Good to know:** More of the system's core is within the app's reach with it. So
   leave it as SAM proposed it, unless the app does not work.
 
+Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, the
+few words beside the setting are "Browsers usually need this. Without SAM, this system
+refuses it".
+
 ### Launch arguments and variables
 
 - **With it:** The app gets your text at each start. An option changes what it does,
@@ -445,8 +449,8 @@ Snap installed, or that lie in `/opt` or in your home, are not in it.
   for larger windows.
 - **Without it:** The app starts with its usual settings.
 - **Good to know:** They do not open the sandbox, but they can weaken the app's own
-  protection or send its data elsewhere. If a website tells you to set one, find out
-  first what it does. Write no password in the options.
+  protection, send its data elsewhere or let others control the app. If a website tells
+  you to set one, find out first what it does. Write no password in the options.
 
 SAM never proposes any. The value of `launch.arguments` is all options in one line,
 and that of a variable any text, also with spaces. An empty value takes the arguments
@@ -459,6 +463,7 @@ how to set them.
 - **Others who use this computer can read the launch arguments** while the app runs,
   as they can without SAM. They cannot read a variable that you stored, but they can
   read the command `sam-jail set` while it runs, also while it waits for your answer.
+  They cannot read what you type once `sam-jail set ID -` runs.
 - **SAM cuts the arguments at spaces,** also inside quotes. So one argument cannot
   hold a space.
 - **They come before the files that you open** and before the arguments of a single

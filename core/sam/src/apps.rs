@@ -63,7 +63,7 @@ use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
 use crate::places::{self, real_path, session_var, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
-use crate::risk::{always, Question, Risk, Yes};
+use crate::risk::{always, closed, Question, Risk, Yes};
 use crate::{
     boxes, escaped, groups, intake, log, menu, open_read_only, presets, quoted, readable_in,
     replace, run, sound, words, Error,
@@ -454,11 +454,12 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // tells of the entries of others that start its AppImage (menu::others), for
 // which each call reads the menu's entries; and its settings (tell()): the rows,
 // one for each thing it may always do and for each setting, on or off. An app
-// that is broken has no rows, and one that was removed neither HIDE's nor such
-// entries: SAM brought them back itself.
+// that is broken has no rows, and one that was removed (`removed`) neither HIDE's nor
+// such entries: SAM brought them back itself.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
+    data["removed"] = json!(Record::read(host.home(), &id).is_ok_and(|r| r.removed));
     data["others"] = json!(menu::others(host, &id, false).2);
     let kept = Record::kept(host.home(), &id, false);
     let own = kept.map(|(r, permissions, _)| own(host, &id, &r, &permissions));
@@ -561,7 +562,8 @@ const RISKS: [Risk; 4] = [
 // empty where nothing is. A folder that a place rule refuses has no rating of its own: with
 // it no app starts. "off" is a value like any other where a row has no choices, and one
 // with choices but without a value is off too. Each row gets its `area`, or an empty one,
-// what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, or on
+// what words.rs says of it (`short` and `more`; NESTED has another `short` where this
+// computer refuses that to an app without SAM), when SAM `asks` before it gives it, or on
 // the page of a `preset` before that does, which is empty where it has no rating or is
 // refused, whether it is `usual`, so that who sums up what is on need not name it, and an
 // empty list of `apps` where it has none yet: only a page of several apps names them
@@ -573,6 +575,11 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
         let known = row["key"].as_str().and_then(known);
         row["usual"] = known.is_some_and(|known| known.4).into();
         row["area"] = area.into();
+        // Before a yes the window shows of it these few words alone.
+        let short = match row["key"] == NESTED && closed() {
+            true => "Browsers usually need this. Without SAM, this system refuses it",
+            false => short,
+        };
         // A folder has its path there already (rows()).
         if !short.is_empty() {
             row["short"] = short.into();
@@ -1087,7 +1094,8 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
                 launch.variables.remove(name).ok_or_else(|| {
                     let name = quoted(name);
                     failed(format!(
-                        "there is no variable {name} that SAM could take away"
+                        "the variable {name} needs a value. An empty one takes a variable away, \
+                         but the app has none of that name"
                     ))
                 })?;
             }
