@@ -817,6 +817,13 @@ fn add(
                 "SAM could not look at the app's programs, so it knows less of what the app needs",
             );
         }
+        if it.script_32 {
+            told(
+                "This AppImage is built for 32-bit computers, but its app seems to start with a \
+                 script. SAM allows 32-bit programs only in an app that starts with one, so this \
+                 app may not start. If it does not, look for a 64-bit version of it.",
+            );
+        }
     };
     let mut hints = vec![];
     let (mut asked, prepared) = match given {
@@ -919,7 +926,7 @@ fn add(
             what = format!("{calls}.\n");
             if let Some(k) = known {
                 let (id, called) = (k.record.id.as_str(), unquoted(&k.record.name));
-                let there = std::path::absolute(appimage).is_ok_and(|at| at == k.record.appimage);
+                let there = intake::absolute(appimage).is_ok_and(|at| at == k.record.appimage);
                 let content = match changed {
                     Some(true) if !there => "is another file than the one SAM unpacked as",
                     Some(true) => "changed since SAM unpacked it as",

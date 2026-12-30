@@ -132,6 +132,10 @@ words.
   `sam-jail locations --add PATH`. In each folder SAM looks two levels down. The
   list says when SAM ran out of time or found more than the 100 it shows.
   [The guide](docs/guide.md#where-sam-looks-for-appimages) says what it leaves out.
+- When you add a 32-bit AppImage that starts with a script, SAM says that the app
+  may not start. Of a file that is no AppImage it says so at once, also where the
+  disk has no room for a copy. SAM also knows an AppImage again by a path with `..`
+  in it, and shows an app's new picture after each update.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM.

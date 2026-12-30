@@ -483,7 +483,10 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let at = record.as_ref().and_then(|r| r.appimage.to_str());
     let at = at.unwrap_or_default();
     let icons = ["icon.png", "icon.svg"].map(|i| id.folder(home).join(i));
-    let icon = icons.iter().find(|i| i.is_file());
+    // An update whose picture is of the other kind leaves the old one, which the
+    // menu entry may name, so the newest is the app's.
+    let written = |icon: &&PathBuf| fs::metadata(icon).and_then(|m| m.modified()).ok();
+    let icon = icons.iter().filter(|i| i.is_file()).max_by_key(written);
     json!({
         "app": id.as_str(),
         "name": name.as_deref().unwrap_or(id.as_str()),

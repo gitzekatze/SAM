@@ -680,6 +680,52 @@ appimage-app-1
 appimage-other-1
 ''']
 
+# A path with ".." in it names the same AppImage as the path without, so the app
+# stays one. Where the folder before the ".." is a link, the path leads to the
+# folder above the one that the link names, as at any program.
+dotted = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+version 1; mkdir -p other/deep; ln -s other/deep link; new App.AppImage
+version 2; "$0" add other/../App.AppImage --yes 2>&1 | grep -o '^This AppImage [^,]*'
+new other/../App.AppImage; cp App.AppImage other
+new link/../App.AppImage; new other/App.AppImage; ls -A $apps
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-1/app"
+This AppImage changed since SAM unpacked it as appimage-app-1
+SAM added the app appimage-app-1, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-1/app"
+SAM added the app appimage-app-2, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-2/app"
+SAM added the app appimage-app-2, unpacked into "{root}/dotted/.local/share/sam-jail/apps/appimage-app-2/app"
+appimage-app-1
+appimage-app-2
+''']
+
+# The new version brings a picture of the other kind: SAM shows that one, and
+# not the older one beside it, also where the kind changes back.
+picture = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+picture() { "$0" --json info $app | grep -o '"icon":"[^"]*'; }
+version 1; new App.AppImage; picture
+mv appdir/app.png png; echo '<svg/>' >appdir/app.svg; version 2; new App.AppImage; picture
+mv png appdir/app.png; rm appdir/app.svg; version 3; new App.AppImage; picture
+''', '''
+SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
+"icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.png
+SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
+"icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.svg
+SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
+"icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.png
+''']
+
 # Two apps of one path, which no add makes: SAM cannot know which one is
 # meant, and names both.
 two = ['''

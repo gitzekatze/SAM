@@ -296,7 +296,9 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
 // for no other content behind the path, which SAM does not even unpack: a
 // damaged one gets the same answer. That an app starts with a 32-bit program,
 // which only x86_64 runs as one, SAM tells once: with what it proposes, or
-// after the yes to a file, as it unpacks nothing before that. On a terminal SAM
+// after the yes to a file, as it unpacks nothing before that. The same holds for
+// a 32-bit AppImage whose app starts with a script, which may not start, as SAM
+// lets it run no 32-bit programs. On a terminal SAM
 // asks; what a SAM killed at its question left goes with the next add, and a yes
 // holds for what SAM looked at, also where the file is another by then.
 #[test]
@@ -317,7 +319,8 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
         ("usr/lib/libcurl.so.4", ""),
     ];
     let image = common::squashfs(&root, &files.map(|(at, text)| (at, text.into())));
-    let toy = [fs::read(common::INSIDE).unwrap(), fs::read(image).unwrap()].concat();
+    let script = fs::read(image).unwrap();
+    let toy = [&fs::read(common::INSIDE).unwrap()[..], &script].concat();
     // SAM's answer to an add is `want`, and its apps folder then holds `left`.
     // At a question the file changes, and SAM is killed where `typed` is empty.
     // The AppImage of each app lies in a folder of its own, as SAM knows an app
@@ -386,19 +389,39 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
     let mut run = vec![0u8; 52];
     run[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
     run[18] = 3;
-    let image = common::squashfs(&root, &[("AppRun", run)]);
+    let image = common::squashfs(&root, &[("AppRun", run.clone())]);
     let old = [fs::read(common::INSIDE).unwrap(), fs::read(image).unwrap()].concat();
-    let told = |shown: &str| shown.matches("run 32-bit programs").count();
+    // How often SAM says that the app may run such programs, and that it may not
+    // start, as it is a 32-bit one that starts with a script.
+    let told = |shown: &str| {
+        let words = ["run 32-bit programs", "look for a 64-bit version"];
+        words.map(|words| shown.matches(words).count())
+    };
     let once = usize::from(cfg!(target_arch = "x86_64"));
     let (shown, data) = add(&old, &["--yes"], "", "needs-yes", 2);
-    assert_eq!(told(&shown), once, "{shown}");
+    assert_eq!(told(&shown), [once, 0], "{shown}");
     let sum = data["checksum"].as_str().unwrap();
     let (shown, _) = add(&old, &[&confirmed[..4], &[sum]].concat(), "", "none", 3);
-    assert_eq!(told(&shown), once, "{shown}");
+    assert_eq!(told(&shown), [once, 0], "{shown}");
 
-    add(&toy, &[], "", "none", 4);
-    add(&toy, &[], "y\n", "none", 4);
-    assert_eq!(stored("appimage-toy-4"), text);
+    // The other way round: the AppImage's own starter is the 32-bit program, whose
+    // section headers would begin where its image does, and the app starts with a
+    // script. Only x86_64 takes such an AppImage, and so has an app more from here.
+    run[0x20] = 128;
+    run.resize(128, 0);
+    let mixed = [run, script].concat();
+    let want = ["other-processor", "needs-yes"][once];
+    let (shown, data) = add(&mixed, &["--yes"], "", want, 3);
+    assert_eq!(told(&shown), [0, once], "{shown}");
+    if let Some(sum) = data["checksum"].as_str() {
+        let (shown, _) = add(&mixed, &[&confirmed[..4], &[sum]].concat(), "", "none", 4);
+        assert_eq!(told(&shown), [0, 1], "{shown}");
+    }
+
+    let last = 4 + once;
+    add(&toy, &[], "", "none", last);
+    add(&toy, &[], "y\n", "none", last);
+    assert_eq!(stored(&format!("appimage-toy-{last}")), text);
 }
 
 // Without --yes, SAM asks before it adds an app, risky or not, and before it
