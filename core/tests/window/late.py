@@ -17,6 +17,7 @@ from screen import (
 run("mkdir", "-p", "home/.config/gtk-4.0")
 write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=false\n")
 size("480x860")
+run("sed", "-i", '/"appimage-old-1"/,+1d', "stand-in/list.json")  # flow.py shows a removed app.
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 pick("appimage-example-1")
 top("<b> & _x")
@@ -790,7 +791,7 @@ point = {"name": "Bubblewrap", "state": "missing", "says": "It is not there"}
 write("stand-in/doctor.json", json.dumps({"ok": True, "data": {"can_run": False, "points": [point]}}))
 replies = open("stand-in/list.json").read()
 lacks = "SAM may not have found every AppImage."
-write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
+write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "left": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
 gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
