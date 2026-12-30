@@ -342,8 +342,8 @@ impl Several {
         self.clear.set_sensitive(chosen > 0);
         self.leads.set_sensitive(chosen > 0);
         // But not beneath the name that the person types for one.
-        let types = self.main.keyboard().is_some_and(|at| at.is::<gtk::Text>());
-        if !types || self.card.all.focus_child().is_none() {
+        let types = |at: gtk::Widget| at.is::<gtk::Text>() && at.is_ancestor(&self.card.all);
+        if !self.main.keyboard().is_some_and(types) {
             self.grouped();
         }
     }

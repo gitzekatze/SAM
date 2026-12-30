@@ -2,15 +2,16 @@
 // under a name. A click chooses the apps of one, and no others, and a cross deletes it.
 // Below them stands what goes with the choice: the button that saves the chosen apps as a
 // group, with the field for its name, or how much was changed since the person saved the
-// one they chose.
+// one they chose, with the ways to take that back or to have the group remember it.
 //
 // sam-jail keeps the groups, says what is in them and what was changed since, refuses a
-// name, and asks before it deletes one. No app changes by any of that, but it is a step
-// for Undo (undo.rs).
+// name, and asks before it deletes one or sets its apps back. Else no app changes by any
+// of that, but all of it is a step for Undo (undo.rs).
 
 use crate::ask;
 use crate::call::Group;
 use crate::left::{boxed, text};
+use crate::look::room;
 use crate::several::Several;
 use crate::window::focus;
 use adw::prelude::*;
@@ -33,12 +34,13 @@ pub struct Card {
 impl Several {
     // Shows the groups `now`, as SAM tells them.
     pub fn groups(self: &Rc<Self>, now: Vec<Group>) {
-        let old = self.group();
+        // The table bears it.
+        let name = || self.group().map(|group| group.name);
+        let old = name();
         if self.card.groups.replace(now) != *self.card.groups.borrow() {
             self.grouped();
         }
-        // The table bears its name.
-        if self.group().map(|group| group.name) != old.map(|group| group.name) {
+        if name() != old {
             self.show(false);
         }
     }
@@ -70,8 +72,10 @@ impl Several {
         all.append(&text("Groups", &["heading"]));
         list.set_widget_name("sam-groups");
         all.append(&list);
-        let none = "Select several apps to save them as a group.";
-        let none = text(none, &["caption", "dim-label", "sam-says"]);
+        let none = text(
+            "Select several apps to save them as a group.",
+            &["caption", "dim-label", "sam-says"],
+        );
         let groups = card.groups.borrow();
         // Beside rows the toolkit would draw one more line for it (locations.rs).
         list.set_placeholder(groups.is_empty().then_some(&none));
@@ -89,17 +93,28 @@ impl Several {
         }
         let several = self.clone();
         match now {
-            Some(group) if group.changes > 0 => {
-                let (s, works, keep) = match group.changes {
+            Some(group) if !group.changes.is_empty() => {
+                let many = group.changes.values().sum();
+                let (s, works, keep) = match many {
                     1 => ("", "It already works", "_Keep It"),
                     _ => ("s", "They already work", "_Keep Them"),
                 };
-                let many = group.changes;
                 let says = format!("{many} change{s} since you saved this group. {works}.");
                 all.append(&text(&says, &["caption"]));
-                let keep = ask::button(keep, "");
+                let (back, keep) = (ask::button("_Go Back…", ""), ask::button(keep, ""));
+                back.set_tooltip_text(Some("Sets the apps as they were when you saved the group"));
                 keep.set_tooltip_text(Some("The group remembers the settings as they are now"));
-                all.append(&keep);
+                let ways = room(&[]);
+                ways.append(&back);
+                ways.append(&keep);
+                all.append(&ways);
+                let (goes, is) = (self.clone(), group.clone());
+                back.connect_clicked(move |_| {
+                    let like = format!("like=group:{}", is.name);
+                    let words = is.changes.keys().cloned().chain([like]).collect();
+                    let about = format!("back as saved in the group {:?}", is.name);
+                    (goes.main).alters(Some(goes.sheet.clone()), words, about, None, None);
+                });
                 keep.connect_clicked(move |_| {
                     let name = &group.name;
                     let says = format!("The group {name:?} remembers the settings as they are now");

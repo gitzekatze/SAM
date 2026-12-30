@@ -17,7 +17,6 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::IgnoredAny;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::mem::take;
 use std::rc::Rc;
 
 pub struct Shelf {
@@ -81,11 +80,13 @@ impl Main {
         if stop.is_cancelled() || self.asked.get() || self.changes.get() > 0 {
             return;
         }
+        let now = now.map(|now| {
+            if let Some(several) = self.several() {
+                several.groups(now.groups);
+            }
+            now.presets
+        });
         let mut now = now.map_err(|e| e.why);
-        if let (Some(several), Ok(now)) = (self.several(), &mut now) {
-            several.groups(take(&mut now.groups));
-        }
-        let mut now = now.map(|now| now.presets);
         for one in now.iter_mut().flatten() {
             // A preset is no app, which could miss something.
             (one.settings.rows.iter_mut()).for_each(|row| row.hint.clear());
