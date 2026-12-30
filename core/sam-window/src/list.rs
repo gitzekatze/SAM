@@ -305,7 +305,7 @@ impl Main {
 
     // Has `row` do what `does` says once it is chosen: as an action, which a
     // screen reader offers too.
-    fn opens(self: &Rc<Self>, row: &ListBoxRow, does: impl Fn(&Rc<Main>) + 'static) {
+    pub fn opens(self: &Rc<Self>, row: &ListBoxRow, does: impl Fn(&Rc<Main>) + 'static) {
         let open = gio::SimpleAction::new("open", None);
         open.connect_activate(clone!(
             #[weak(rename_to = main)]

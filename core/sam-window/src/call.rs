@@ -69,7 +69,7 @@ pub struct Settings {
 
 // An area, and the titles of the settings that are on and reach into it from another
 // one, or none.
-#[derive(serde::Deserialize, PartialEq)]
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Area {
     pub title: String,
     pub reached: String,
@@ -260,6 +260,8 @@ pub struct Row {
     pub hint: String,
     pub lacks: String,
     pub reached: String,
+    // What the app may do in it then, both empty without `reached`.
+    pub through: Through,
     // Which apps it is about, on the page of several, else none; and whether a
     // person sets it for several at once: not where this is "app".
     pub apps: Vec<String>,
@@ -275,6 +277,18 @@ impl Settings {
         let mut rows: Vec<_> = self.rows.iter().collect();
         rows.sort_by_key(group);
         rows
+    }
+
+    // Its areas, and those that only its rows name, so that none of these goes unseen.
+    pub fn areas(&self) -> Vec<Area> {
+        let mut all = self.areas.clone();
+        for Row { area, .. } in &self.rows {
+            if !area.is_empty() && all.iter().all(|one| one.title != *area) {
+                let (title, reached) = (area.clone(), String::new());
+                all.push(Area { title, reached });
+            }
+        }
+        all
     }
 }
 
@@ -314,6 +328,12 @@ pub struct More {
     pub with: String,
     pub without: String,
     pub know: String,
+}
+
+#[derive(serde::Deserialize, PartialEq, Clone)]
+pub struct Through {
+    pub value: String,
+    pub rating: String,
 }
 
 #[derive(serde::Deserialize, PartialEq, Clone)]

@@ -136,6 +136,14 @@ pub fn scrolls(all: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
         .build()
 }
 
+// Holds where there is a width of `most` pixels or less, also as larger text counts them.
+pub fn narrow(most: f64) -> adw::Breakpoint {
+    use adw::{BreakpointCondition as When, LengthUnit::*};
+    let width = adw::BreakpointConditionLengthType::MaxWidth;
+    let most = |unit| When::new_length(width, most, unit);
+    adw::Breakpoint::new(When::new_or(most(Sp), most(Px)))
+}
+
 // The bar `banner` above `shown`.
 pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> gtk::Box {
     shown.set_vexpand(true);
@@ -261,8 +269,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .sidebar(&adw::NavigationPage::new(&side, "SAM"))
         .content(&adw::NavigationPage::new(&pages, "App"))
         .min_sidebar_width(340.0)
-        .max_sidebar_width(460.0)
-        .sidebar_width_fraction(0.38)
+        .max_sidebar_width(340.0)
         .build();
     side.add_bottom_bar(&foot(&stack, &split));
     first.child().inspect(|view| folds(&split, view));
@@ -288,14 +295,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     // fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};
     for (most, filters, name) in [(720.0, Horizontal, ""), (340.0, Vertical, "sam-tight")] {
-        let most = |unit| {
-            let width = adw::BreakpointConditionLengthType::MaxWidth;
-            adw::BreakpointCondition::new_length(width, most, unit)
-        };
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_or(
-            most(adw::LengthUnit::Sp),
-            most(adw::LengthUnit::Px),
-        ));
+        let narrow = narrow(most);
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
         narrow.add_setter(&toasts, "name", Some(&name.to_value()));

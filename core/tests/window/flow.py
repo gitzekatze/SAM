@@ -139,6 +139,15 @@ key("F5")
 see("No locations yet")
 at(single)
 
+
+# The page of "asks" takes a yes once the person came past its last risky line, here with
+# the keyboard: the window has room for the first of the two alone.
+def passes():
+    creates(False)
+    line_at("X11 / XWayland")
+    creates(True)
+
+
 # A second start opens no window of its own, but hands over its file, and ends.
 # The file's page opens. Its head says how risky the app is as a whole, with the
 # app's name in a sentence of SAM's. Its first words say what to do. To go back,
@@ -158,7 +167,7 @@ for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "
     see("Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.")
     named()
     at("Think twice: ")
-    creates(True)
+    passes()
     assert sam("list")["apps"] == []
     run("grim", "new-app.png")
     key(leaves)
@@ -184,7 +193,7 @@ see("The app has no internet")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at(risky)
 see(risky, lambda part: {"X11 / XWayland", "Open the file manager"} <= {*part.get_name()[len(risky) :].split(". ")[0].split(", ")})
-creates(True)
+passes()
 its = "the new app's settings"
 for by, state, then in ("Undo", "On", "Redo"), ("Redo", "Off", "Undo"):
     step(by, its)
@@ -223,11 +232,13 @@ gone("Think twice: ")
 
 # A change that makes the setting itself risky leaves the keyboard there. So the
 # text of that line, and not only its tooltip, says what the yes would grant. The
-# line of a folder that is a link says where it leads, whatever its rating.
+# line of a folder that is a link says where it leads, whatever its rating, and the sentence
+# at the top names it by its short path all the same.
 turn("Open the file manager", "On")
 see("open any address", lambda part: part.get_role_name() == "label" and part.get_name().startswith("Think twice: "))
 choose("Add a Folder…", "Add a Folder", "~/link")
 see("home/link", lambda part: part.get_name().endswith("/link") and any(", which leads to " in line for line in lines(part)))
+see(" ~/link", lambda part: part.get_name().startswith("Risk of these settings: "))
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -239,6 +250,8 @@ see(single, lambda part: button(part, single, True) and "waits" not in part.get_
 # After "Create Sandbox" SAM stores what the page showed, and the app's own page
 # opens. The sentence at the top left out nothing that is on.
 run("sam-jail-gui", "asks.AppImage")
+at("Think twice: ")
+passes()
 press("Create Sandbox")
 see("Launch asks")
 may = [row["title"] for row in sam("info", "appimage-asks-1")["rows"] if row["rating"] and row["value"] != "off"]
@@ -250,19 +263,24 @@ chosen("appimage-asks-1")
 # The list says at a glance what the app may do. All switches stand below each other, and
 # what is risky has a sign in amber.
 top("asks")
-paints("f0b000", 6)
-switches = lambda: [box(part) for part in parts() if part.get_role_name() == "switch"]
-see("sam-jail-gui", lambda _: len({one.x for one in switches()}) == 1, "the switches stand in one column")
+paints("f0b000", 3)
+switches = lambda: [box(part) for part in parts() if part.get_role_name() == "switch" and line_of(part)]
+column = lambda _: len({one.x for one in switches()}) == 1
+see("sam-jail-gui", column, "the switches stand in one column")
+flat = lambda part: part.get_role_name() == "label" and part.get_name().endswith(" on") and box(part).height < 24
+see(" on", flat, "how many are on stands in one line")
 run("grim", "list.png")
 
-# A click on a line explains its setting, also with the keyboard, and another one closes
-# that. What is open stays so where the page is built anew. No other line opens with it.
+# A click on a line explains its setting, also with the keyboard, with SAM's whole sentence
+# and what SAM does before it gives that, and another one closes it. What is open stays so
+# where the page is built anew. No other line opens with it.
 rows = sam("info", "appimage-asks-1")["rows"]
 network, gpu = (next(row["more"] for row in rows if row["title"] == name) for name in ("Network access", "GPU acceleration"))
 none(network["with"], gpu["with"])
 line_at("Network access")
 key("Return")
-for says in network["with"], network["without"]:
+asks = "use every network, and services on this computer. SAM asks you before it gives it."
+for says in network["with"], network["without"], asks:
     see(says)
 see("Network access", lambda part: has(part, "EXPANDED") and network["without"] in part.get_description())
 none(gpu["with"])
@@ -273,9 +291,14 @@ line_at("Network access")
 run("grim", "explained.png")
 key("Return")
 gone(network["with"])
+# A screen reader can click on the line, too.
+for shows in see, gone:
+    see("Network access", lambda part: line_of(part) is part and act(part), "a click on the line")
+    shows(network["with"])
 
 # An area folds, also on the page of another app, and its heading says all the same how
-# many are on there. The arrow keys lead from the last line of an area to the next one.
+# many are on there. The arrow keys lead from the last line of an area to the next one,
+# and from its first line to its heading.
 folds = "Goes out, "
 go(folds)
 key("space")
@@ -290,6 +313,10 @@ key("space")
 see("Open links without asking")
 line_at([row["title"] for row in rows if row["area"] == "Goes out"][-1])
 key("Down")
+at("Sees and hears you, ")
+key("Down")
+see("Sound & microphone", lambda part: line_of(part) is part and has(part, "FOCUSED"))
+key("Up")
 at("Sees and hears you, ")
 
 # The head of the page stays while the rest scrolls. A screen reader hears at once what it
@@ -398,6 +425,7 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # on its switch. Beside that stands what the app may do in the folder, as long as it is on.
 turn("Documents", "Read-only")
 see("without SAM's box")
+files = "Your files and passwords, "
 settings = f"{apps}calm-1/permissions.toml"
 for way, by, stored in ("Read & write", "Right", "read-write"), ("Read-only", "Left", "read-only"):
     to("Documents")
@@ -408,6 +436,15 @@ for way, by, stored in ("Read & write", "Right", "read-write"), ("Read-only", "L
     at(way)
     see("Documents", lambda part, way=way: part.get_role_name() == "switch" and stands(part, way))
     assert f'documents = "{stored}"' in open(settings).read()
+    if way == "Read & write":
+        # A folded area has the sign of what gives the app the most there: the full disc of
+        # this folder, and not the ring of one that the app may only read.
+        go(files)
+        key("space")
+        gone("~/Documents")
+        paints("26a269", 10, files)
+        run("grim", "folded-files.png")
+        key("space")
 
 # Each change was a step, which its message takes back, and so do the button and its keys.
 # But SAM takes back only what still stands as the step left it: here another program gave
@@ -502,21 +539,27 @@ def removes(folder, *apps):
 # The person adds two folders. One that they switch off stays in the list, and they can
 # switch it on again. As it lies in the other one, its line says that the app still
 # reaches it. The button at the end of its line takes a folder off the list, whether it is
-# off or on, and deletes no folder. The smallest window has room for that. The toolkit's
-# dialog completes a path by itself, so each folder is new.
+# off or on, and deletes no folder. The smallest window has room for that, as it is an ×
+# there. All that one can press is at least 24 pixels high. The toolkit's dialog completes a
+# path by itself, so each folder is new.
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
     at(folder)
     see(folder, lambda part, end=folder: part.get_name().endswith(end) and ways(part) == ["Read-only"])
+see("sam-jail-gui", column, "the switches stand in one column")
+high = lambda part: part.get_role_name() != "label" and box(part).height >= 24
+see("Read-only", high, "the choices are high enough")
+see(removes("home/own"), high, "Remove is high enough")
 size("360x294")
-see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width)
+see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width and box(part).width < 45)
 run("grim", "folders-smallest.png")
 size()
+see(removes("home/own"), lambda part: box(part).width > 45, "Remove is a word again")
 to(f"{GLib.get_current_dir()}/home/own/in")
 for state in "Off", "Read-only", "Off":
     turn(f"{GLib.get_current_dir()}/home/own/in", state)
-see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own".')
+see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own" (Read-only).')
 run("grim", "folders.png")
 page("appimage-calm-1")
 key("Tab")
@@ -634,11 +677,12 @@ for by, then, has_it in ("Undo", "Redo", False), ("Redo", "Undo", True), ("Undo"
     assert ('videos = "read-only"' in open(settings).read()) == has_it
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off, but no
-# folder that it could not have anyway.
+# folder that it could not have anyway. The line of that one says why.
 never = f"folder:{GLib.get_current_dir()}/home/.ssh"
 run("sam-jail", "set", "appimage-calm-1", f"{never}=listed")
 key("F5")
 see(never[7:])
+page("appimage-calm-1")
 write(f"{apps}calm-1/home/fails", "")
 press("Launch calm")
 rows = [row for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
@@ -967,8 +1011,9 @@ def values(of):
 
 
 # The person's own presets have a page beside the list. With "+" the person makes an
-# empty one, whose settings then open. A change there asks nothing. The way back leads
-# to its row, which has the label for its risk by now.
+# empty one, whose settings then open. As it holds only some of SAM's settings, it never
+# calls an area all off. A change there asks nothing. The way back leads to its row, which
+# has the label for its risk by now.
 field, applies = "Name for the new preset", "Apply one of your presets"
 key("F10 Up Up Up Up Return")
 at("You have no presets yet")
@@ -978,9 +1023,10 @@ named()
 run("wtype", "Mine")
 key("Return")
 see("Harmless: Nothing is on")
-see("Goes out, all off")
+see("Goes out, none on in this preset")
 turn("Videos", "Read-only")  # Which calm lacks, so SAM asks before it gets the preset.
-see("Your files and passwords, 1 on")
+see("Your files and passwords, 1 on, only reads")
+gone("All off")
 step("Undo")  # A change of a preset is no step, and none of an app is taken back from here.
 step("Redo")
 run("grim", "preset.png")
@@ -1005,7 +1051,8 @@ step("Undo", 'preset "Mine" for "calm"')
 # On the page of a new app the list stays at that preset. SAM judges all anew with it,
 # and stores nothing. It is one step there, however much it changed.
 run("sam-jail-gui", "asks.AppImage")
-creates(True)
+at("Think twice: ")
+passes()
 proposed = first(asked["may"])
 press("Apply the preset")
 see("Network access", lambda part: stands(part, "Off"))
@@ -1264,7 +1311,8 @@ gone("appimage-asks-1")
 size()
 see("Select an AppImage")
 run("sam-jail-gui", "asks.AppImage")
-creates(True)
+at("Think twice: ")
+passes()
 run("swaymsg", "kill")
 assert gui.wait(20) == 0
 see("", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))

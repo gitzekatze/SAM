@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
-    key, label, line_at, line_of, lines, listed, low, message, named, none, on, paints, parts, pick, press, run, see,
-    see_all, since, size, stands, step, to, top, view, widen, write, wrong,
+    key, label, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts, pick, press, run,
+    see, see_all, since, size, stands, step, to, top, view, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -377,7 +377,7 @@ top("<b> & _x")
 gone("AppImages found")
 label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
-see("LANG", lambda part: "Think twice: start with it" in lines(part) and "start with it" in part.get_description())
+see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
@@ -626,6 +626,29 @@ key("F5")
 top("<b> & _x")
 gone("Said after")
 
+# The page leaves out nothing that SAM's answer holds, and does not make it look better than
+# it is. Here something Dangerous is on, whose sign stands beside the sentence, though SAM
+# refuses a folder, too; a folder that is off is reached at a risky level; a setting has a
+# value that this window does not know; and one lies in an area that it does not know.
+odd = json.loads(replies)
+rows = odd["data"]["rows"]
+links, x11, usual = rows[:3]
+links["value"] = "true"
+no = {"key": "folder:/home/u/.ssh", "title": "/home/u/.ssh", "short": "~/.ssh", "label": "Extra read-only folders"}
+off = {"key": "files.shelf", "title": "Shelf", "value": "off", "label": "", "reached": "It lies in a shared folder"}
+rows[3:3] = [
+    {**usual, **no, "rating": "refused", "words": "it holds your keys"},
+    {**usual, **off, "through": {"value": "read-write", "rating": "think-twice"}},
+]
+rows.insert(2, {**x11, "key": "later", "title": "Later", "value": "later", "rating": "some-access", "label": "Later"})
+rows.append({**x11, "key": "new", "title": "New", "area": "Elsewhere"})
+write("stand-in/info.json", json.dumps(odd))
+key("F5")
+page("", odd["data"])
+run("grim", "odd.png")
+paints("c01c28", 6, "Risk of these settings: Dangerous: ")
+write("stand-in/info.json", replies)
+
 # The head of the page does not grow with what the app may do, which the list says: a page as
 # narrow as the smallest window has a setting in sight, and as a wide window shrinks to that
 # at once, the toolkit warns of nothing, or flow.sh fails. The fullest line, a folder of the
@@ -633,15 +656,16 @@ gone("Said after")
 # wide as the page at most.
 many = json.loads(replies)
 rows = many["data"]["rows"]
-rows[3:3] = [{**rows[2], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+[usual] = [row for row in rows if row["title"] == "Documents"]
+rows += [{**usual, "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
 own = {"key": "folder:/home/u/Photos", "title": "/home/u/Photos", "value": "read-write", "rating": "think-twice"}
-rows.insert(3, {**rows[2], **own, "short": "~/Photos"})
+rows.append({**usual, **own, "short": "~/Photos"})
 write("stand-in/info.json", json.dumps(many))
 size("1400x600")
 key("F5")
 see("Folder 21")
 heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
-whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
+whole = max(box(part).width for part in heads if box(part).x > 340)  # Right of the list.
 size("360x294")
 beside(False)
 size("360x660")

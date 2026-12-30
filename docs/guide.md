@@ -212,7 +212,7 @@ sam-jail run appimage-example-1
   file as well, with `--open` before the `--`; there the file's name is enough
   if you are in its folder.
 - **For a video call,** allow the app "Sound & microphone" and
-  [Webcam](permissions.md#camera), and
+  [Webcam](permissions.md#webcam), and
   [Screen sharing](permissions.md#screen-sharing) if you want to show your
   screen. SAM proposes neither the camera nor screen sharing by itself. Plug the
   camera in before you start the app. When your desktop asks what to share, untick
@@ -250,12 +250,12 @@ without asking" takes these questions away.
 - **One sentence** that names the riskiest settings that are on. Below it stands what
   else is on, but for what SAM gives almost every app, and where nothing is on at all.
 - **The list of settings,** a line for each: a sign for how it stands, its name, its
-  switch, and a few words. A setting that is on and rated *Think twice* or
-  *Dangerous* has SAM's whole sentence there instead. What the signs mean stands below
-  the list. Click a line to read more: what the app can do with the setting, what is
-  missing without it, and how risky it is. "SAM recommends" stands there where you
-  allowed more than SAM proposed for the app, and "SAM proposed" where you allowed
-  less.
+  switch, and a few words, in amber or red for what is rated *Think twice* or
+  *Dangerous*. Before you create a sandbox, such a setting has SAM's whole sentence
+  there. What the signs mean stands below the list. Click a line to read more: what the
+  app can do with the setting, what is missing without it, and how risky it is. "SAM
+  recommends" stands there where you allowed more than SAM proposed for the app, and
+  "SAM proposed" where you allowed less.
 - **Always:** what every app may do, whatever you set.
 
 The list has four areas: *Goes out*, *Sees and hears you*, *Your files and passwords*
@@ -298,10 +298,10 @@ Search the apps, and check the ones that you want to look at:
   it has among them, for example "No network for 2 of the 3 selected apps". A change
   there is one of all apps in that row. The arrow at its end shows each of them, to
   change one alone. SAM leaves out apps that run, and names them at the top.
-- SAM asks once before several apps get something risky, and names each of them. It
-  also asks before it takes from an app what it proposed for it. *Change Only the
-  Others* then leaves that app as it is. The command line has the same question,
-  see below.
+- SAM asks once before several apps get something risky, or *Sandboxes of its own*,
+  and names each of them. It also asks before it takes from an app what it proposed
+  for it. *Change Only the Others* then leaves that app as it is. The command line has
+  the same question, see below.
 - An app that a filter or the search hides stays chosen, so a change is about it too.
   The window says how many of the chosen apps are hidden.
 - Click a check mark, or press the space bar on a row, to choose an app beside the
@@ -356,7 +356,8 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   itself.
 - The last line above changes two apps at once. Where such a change needs your
   yes, SAM asks one question for all, and each line of it names the apps that get
-  something new. An app that SAM cannot change, for example because it runs, is
+  something new. It also asks before two or more apps get *Sandboxes of its own*, as
+  few need that. An app that SAM cannot change, for example because it runs, is
   left out: SAM names it, says why, and changes the others. The command then ends
   with the exit code 3, so that a script does not take the change for done.
 - An app may stop working without something that SAM proposed for it. So where a
@@ -684,7 +685,7 @@ that takes it from there agrees to whatever file lies there.
    | It does not find your camera | Webcam. If that is on, start the app again while the camera is plugged in |
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
-   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
+   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#passwords--keyring) first |
    | It cannot use your SSH keys, for example for Git | SSH agent. Read [what that means](permissions.md#ssh-agent) first. If it is on, the log says whether SAM found your agent. "SSH_AUTH_SOCK is not set" means that no agent told SAM where it is, often as it is set up for your terminal alone: start the app from there |
 
    An app can print anything, also a false reason. Allow only what fits the

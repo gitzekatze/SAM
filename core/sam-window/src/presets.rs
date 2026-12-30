@@ -1,8 +1,8 @@
 // The person's own presets: sets of permissions that they saved under a name. A page
 // lists them, above what is open, as the check of this computer does. "+" there makes
-// an empty one, a click opens one as a page of settings, the same list as on the page of
-// an app (panel.rs), and a bin deletes it. The block "My Presets" on the page of an app saves its
-// settings as a preset, and applies one, also to a new app and to several.
+// an empty one, a click opens one as a page with the same list of settings as the page of
+// an app (panel.rs), and a bin deletes it. The block "My Presets" on the page of an app
+// saves its settings as a preset, and applies one, also to a new app and to several.
 //
 // sam-jail keeps the presets, and says what each one holds and how risky that is. It
 // also refuses a name, and asks before a preset is replaced, deleted or applied.

@@ -198,7 +198,7 @@
 //   in three texts: what the app can do with it, what is missing `without` it, and
 //   what is good to `know`. All of these may be empty. The `groups`, each with a
 //   `title` and a `line` of what it is about, and the `group` of a row are the parts
-//   of today's page in the window. Its `words` (sam::risk) say what it gives the
+//   of today's page in the window. A row's `words` (sam::risk) say what it gives the
 //   app beside the rest, for one that is off what its first choice would give,
 //   and at the end why SAM shows its folder read-only although the app may change
 //   it; for one rated "refused" they say why a place rule refuses it. Each of its
@@ -213,15 +213,16 @@
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
 //   the app may miss by the setting, which at most one row says; `lacks`, what
 //   this computer lacks for it; and `reached`, through which folder that is on the
-//   app still reaches one that is off. A broken app has no rows, no risk and
+//   app still reaches one that is off, and at which level, which `through` holds as
+//   a `value` with the `rating` of that. A broken app has no rows, no risk and
 //   nothing that raises it. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
 //   missing or null; an empty text means none. The `scope` of a row is "preset" for a
 //   setting that a person sets for several apps at once and that a preset holds,
 //   "apps" for one that they set so too, but no preset holds, and "app" for one that
-//   is only on an app's own page. Of several apps there are only
-//   `risk`, `raises`, `areas`, `groups`, `rows` and `left_out`, a sentence for each app that
-//   SAM cannot show. A setting has a row for each value that it has among them,
+//   is only on an app's own page. Of several apps there are only `risk`, `raises`,
+//   `areas`, `groups`, `rows` and `left_out`, a sentence for each app that SAM cannot
+//   show. A setting has a row for each value that it has among them,
 //   with the `apps` that have it; that list is empty in any other reply.
 // - presets: its `presets` in the order of their names, each with its `name`, which
 //   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,

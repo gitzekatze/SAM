@@ -1,23 +1,27 @@
 // What one app may do, as one list: on its page (app.rs), on that of an app that SAM
 // does not have yet (new.rs), and on that of a preset (presets.rs). A line for each
 // setting says by a sign how it stands, has the switch right beside its name, and then a
-// few words, or for a risky one SAM's whole sentence. A click on the line explains the
-// setting below it. The lines stand in SAM's four areas, which fold. Above them a
+// few words, or before a yes SAM's whole sentence for what is risky. A click on the line
+// explains the setting below it. The lines stand in SAM's areas, which fold. Above them a
 // sentence names the riskiest first, and below them stands what each sign means.
 //
 // The list decides nothing: areas, order, words and ratings come from sam-jail. What it
 // adds up is how many are on, and which area has none: "all off" is a promise, so an
-// area that a setting of another one reaches never says it.
+// area that a setting of another one reaches never says it, nor does a preset, which
+// holds only some of the settings.
 //
-// Name, switch and words stand in columns, the same through all areas. In a page less
-// wide than about 45 letters the few words go, and what a person must see stands below
-// the name; in one still narrower the pictures go, too.
+// What a line says is a text first (few(), explains()): the page shows it, and a screen
+// reader hears the same.
+//
+// Name, switch and words stand in columns, the same through all areas. In a narrow page
+// what a person must see stands below the name, and all other words go; in one that has
+// little room for its text the pictures go, too (Columns).
 
 use crate::app::{folder, Last, Set};
 use crate::ask;
 use crate::call::{Area, Row, Settings};
-use crate::signs::{picture, Sign};
-use crate::window::{focus, scrolls, Main};
+use crate::signs::{picture, Sign, LEGEND};
+use crate::window::{focus, narrow, scrolls, Main};
 use adw::prelude::*;
 use adw::{glib, gtk};
 use glib::clone;
@@ -25,11 +29,22 @@ use gtk::accessible::{Property, State};
 use gtk::pango;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::iter;
 use std::rc::Rc;
 
 // The areas that a person folded, or the settings whose explanation they opened. Both
 // outlast the page, which is built anew after each change.
 pub type Marks = Rc<RefCell<BTreeSet<String>>>;
+
+// Puts `key` among `all`, or takes it away.
+fn mark(all: &Marks, key: &str, is: bool) {
+    let mut all = all.borrow_mut();
+    if is {
+        all.insert(key.into());
+    } else {
+        all.remove(key);
+    }
+}
 
 // A page as wide as the list needs: the toolkit's own for settings is too narrow for it.
 pub struct Page {
@@ -67,7 +82,7 @@ pub struct List<'a> {
     pub settings: &'a Settings,
     // What SAM said beside them.
     pub notes: &'a [String],
-    // The apps that "My Presets" is for, or None where it has no place.
+    // The apps that "My Presets" is for, or None on the page of a preset itself.
     pub ids: Option<&'a [String]>,
     // Where the person says yes to all of it on this very page, what stands above it for
     // that (ask::sure).
@@ -87,40 +102,34 @@ pub struct Shown {
     pub risky: Vec<gtk::Widget>,
 }
 
-// What keeps the lines in columns, and what a narrower page does to them.
+// What keeps the lines in columns, and what a narrower page does to them, in four steps:
+// "Remove" becomes an ×; what stands behind the switch goes below the name; that takes a
+// line for each part; and the text needs all of the width.
 struct Columns {
     names: gtk::SizeGroup,
     switches: gtk::SizeGroup,
-    less: adw::Breakpoint,
-    narrow: adw::Breakpoint,
-    tiny: adw::Breakpoint,
+    points: [adw::Breakpoint; 4],
 }
 
-impl Columns {
-    fn new() -> Columns {
-        let below = |most| {
-            use adw::{BreakpointCondition as When, LengthUnit::*};
-            let most = |unit| {
-                let width = adw::BreakpointConditionLengthType::MaxWidth;
-                When::new_length(width, most, unit)
-            };
-            adw::Breakpoint::new(When::new_or(most(Sp), most(Px)))
-        };
-        Columns {
-            names: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-            switches: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-            less: below(832.0),
-            narrow: below(660.0),
-            tiny: below(368.0),
-        }
-    }
+const LESS: usize = 0;
+const NARROW: usize = 1;
+const SLIM: usize = 2;
+const TINY: usize = 3;
+const DOWN: gtk::Orientation = gtk::Orientation::Vertical;
 
-    // Has `part` have the `value` for its `property` in a narrow page, and in a tiny one,
-    // as of the breakpoints that fit the toolkit takes the last alone.
-    fn narrow(&self, part: &impl IsA<glib::Object>, property: &str, value: impl ToValue) {
-        let value = value.to_value();
-        self.narrow.add_setter(part, property, Some(&value));
-        self.tiny.add_setter(part, property, Some(&value));
+impl Columns {
+    // Has `part` have the `value` for its `property` from the step `from` on. Each step
+    // needs that, as of those that fit the toolkit takes the last alone.
+    fn below(
+        &self,
+        from: usize,
+        part: &impl IsA<glib::Object>,
+        property: &str,
+        value: impl ToValue,
+    ) {
+        for point in &self.points[from..] {
+            point.add_setter(part, property, Some(&value.to_value()));
+        }
     }
 }
 
@@ -131,28 +140,25 @@ fn named(part: &str, key: &str) -> String {
 }
 
 fn column(space: i32) -> gtk::Box {
-    gtk::Box::new(gtk::Orientation::Vertical, space)
+    gtk::Box::new(DOWN, space)
 }
 
+fn beside(space: i32, parts: &[&gtk::Widget]) -> gtk::Box {
+    let all = gtk::Box::new(gtk::Orientation::Horizontal, space);
+    parts.iter().for_each(|part| all.append(*part));
+    all
+}
+
+// It asks for the room of a single line, and wraps where it gets less.
 fn label(says: &str, styles: &[&str]) -> gtk::Label {
     gtk::Label::builder()
         .label(says)
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
         .css_classes(styles.to_vec())
         .build()
-}
-
-// The same, with the beginning `leads` in bold.
-fn led(leads: &str, says: &str) -> gtk::Label {
-    let label = label(&format!("{leads}{says}"), &[]);
-    let mut bold = pango::AttrInt::new_weight(pango::Weight::Bold);
-    bold.set_end_index(leads.len() as u32);
-    let all = pango::AttrList::new();
-    all.insert(bold);
-    label.set_attributes(Some(&all));
-    label
 }
 
 // The colour of a text about something that risky (ask::risk).
@@ -160,37 +166,71 @@ fn tone(risk: usize) -> &'static str {
     ["", "", "warning", "error"][risk]
 }
 
-// Whether SAM refuses the folder of this line, which so gives the app nothing.
-fn refused(one: &Row) -> bool {
-    one.rating == "refused" && !one.off()
-}
-
-// How risky what is on is. A start option that is not set has no value.
-fn risk(one: &Row) -> Option<usize> {
-    one.risk().filter(|_| !refused(one))
-}
-
+// A start option that is not set has no value.
 fn on(one: &Row) -> bool {
     !one.off() && !(one.choices.is_empty() && one.value.is_empty())
 }
 
+// Whether SAM refuses the folder of this line, which is on.
+fn refused(one: &Row) -> bool {
+    one.rating == "refused" && on(one)
+}
+
+// Whether it is on and gives the app something, which a folder that SAM refuses does not.
+fn gives(one: &Row) -> bool {
+    on(one) && !refused(one)
+}
+
+// How risky what it gives the app is, if that has a rating.
+fn level(one: &Row) -> Option<usize> {
+    one.risk().filter(|_| !refused(one))
+}
+
+// Whether it has a value that none of its choices has.
+fn unknown(one: &Row) -> bool {
+    !one.choices.is_empty() && one.choices.iter().all(|way| way.value != one.value)
+}
+
 fn sign(one: &Row) -> Sign {
-    match risk(one) {
+    // A folder that is off may stand as the one through which the app comes to it.
+    let (value, risk) = if on(one) {
+        (&one.value, level(one))
+    } else {
+        (&one.through.value, Some(ask::risk(&one.through.rating)))
+    };
+    match risk {
         _ if refused(one) => Sign::Refused,
-        // It is off, but the app comes to it through another folder.
-        _ if !on(one) && one.reached.is_empty() => Sign::Off,
+        _ if value.is_empty() => Sign::Off,
         Some(3) => Sign::Dangerous,
         Some(2) => Sign::Twice,
-        _ if one.value == "read-only" && !one.choices.is_empty() => Sign::Reads,
+        _ if unknown(one) => Sign::Unknown,
+        _ if value == "read-only" && !one.choices.is_empty() => Sign::Reads,
         _ => Sign::On,
     }
 }
 
-// The titles of `rows`, in one line.
+// The sign of what gives the app the most.
+fn worst<'a>(rows: impl IntoIterator<Item = &'a Row>) -> Sign {
+    rows.into_iter().map(sign).max().unwrap_or(Sign::Off)
+}
+
+// The titles of `rows`, in one line. A folder in the home begins with "~" there, as its
+// line has it (Row::short), in quotes where more follows it there.
 fn titles<'a>(rows: impl IntoIterator<Item = &'a Row>) -> String {
-    let titles: Vec<_> = rows.into_iter().map(|row| &row.title[..]).collect();
+    let title = |one: &Row| {
+        let line = one.short.trim_start_matches('"');
+        let mut ends = one.title.match_indices('/');
+        let short = ends.find_map(|(at, _)| {
+            let path = format!("~{}", &one.title[at..]);
+            line.starts_with(&path).then_some(path)
+        });
+        short.unwrap_or_else(|| one.title.clone())
+    };
+    let titles: Vec<_> = rows.into_iter().map(title).collect();
     titles.join(", ")
 }
+
+const RATED: [&str; 4] = ["Harmless", "Some access", "Think twice", "Dangerous"];
 
 // What SAM does before it gives an app something that risky.
 const ASKS: [&str; 4] = [
@@ -201,15 +241,53 @@ const ASKS: [&str; 4] = [
     "SAM asks you, and a simple yes is not enough.",
 ];
 
+// What a click on the line of `one` explains, which is more than that says: what the app
+// can do with it, what is missing without it, what is good to know, how risky it is and
+// what that means, and what SAM proposed. Each text comes after what it is about.
+fn explains(one: &Row) -> Vec<(String, String)> {
+    let more = &one.more;
+    let mut all = vec![
+        ("With it".into(), more.with.clone()),
+        ("Without it".into(), more.without.clone()),
+        ("Good to know".into(), more.know.clone()),
+    ];
+    if !["", "refused"].contains(&&one.rating[..]) {
+        let would = if one.off() { "Would let the app " } else { "" };
+        let asks = ASKS[ask::risk(&one.rating)];
+        let says = format!("{would}{}. {asks}", one.words);
+        all.push((ask::rated(&one.rating), says));
+    }
+    all.push((String::new(), one.proposal.clone()));
+    all.retain(|(_, says)| !says.is_empty());
+    all
+}
+
+// `texts` as a screen reader hears them, none twice.
+fn said<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
+    let mut all = String::new();
+    for says in texts {
+        if !all.contains(says) {
+            all += &format!("{says}\n");
+        }
+    }
+    all.trim().into()
+}
+
 impl List<'_> {
     // Adds all of it to `page`.
     pub fn shows(&self, page: &Page) -> Shown {
-        let (all, columns) = (&self.settings.rows, Columns::new());
+        let all = &self.settings.rows;
+        let columns = Columns {
+            names: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            switches: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            points: [832.0, 660.0, 480.0, 300.0].map(narrow),
+        };
         let (mut lines, mut risky) = (vec![], vec![]);
         // SAM's advice: its notes, but for those that a setting's hint says, too. The
         // hints come with the lines.
         let says = "What SAM noticed. An arrow leads to the setting, and changes nothing.";
-        let advice = ask::leads("Advice", says);
+        let advice = ask::group("Advice");
+        advice.update_property(&[Property::Description(says)]);
         let hints = all.iter().map(|one| &one.hint);
         for note in self.notes {
             if !hints.clone().any(|hint| hint == note) {
@@ -219,7 +297,7 @@ impl List<'_> {
         let list = column(0);
         list.set_css_classes(&["card", "sam-list"]);
         list.set_overflow(gtk::Overflow::Hidden);
-        for area in &self.settings.areas {
+        for area in &self.settings.areas() {
             let rows: Vec<_> = all.iter().filter(|row| row.area == area.title).collect();
             let inside = gtk::ListBox::builder()
                 .selection_mode(gtk::SelectionMode::None)
@@ -227,39 +305,42 @@ impl List<'_> {
                 .build();
             ask::call(&inside, &area.title);
             let band = self.band(area, &rows, &inside);
-            let mut does: Vec<Box<dyn Fn()>> = vec![];
             for one in rows {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
                 inside.append(&row);
                 if one.key == "folder:" {
-                    does.push(self.adds(one, &row));
+                    self.adds(one, &row);
                 } else {
                     let text = self.line(one, &row, &columns, &mut lines);
                     if !one.hint.is_empty() {
                         advice.add(&self.hint(one, &row, &text, &band));
                     }
-                    does.push(Box::new(move || text.set_visible(!text.get_visible())));
+                    let folds = move |_: &Rc<Main>| text.set_visible(!text.get_visible());
+                    self.main.opens(&row, folds);
                 }
-                if risk(one) > Some(1) {
+                if level(one) > Some(1) {
                     risky.push(row.clone().upcast());
                 }
                 lines.push(row.upcast());
             }
-            inside.connect_row_activated(move |_, row| {
-                if let Some(does) = does.get(row.index() as usize) {
-                    does();
-                }
-            });
             // From the last line the arrow keys go on to the next area, and from the
-            // first one to its own heading.
+            // first one to its own heading, if that folds, or else to the area before.
             inside.connect_keynav_failed(clone!(
                 #[weak]
-                list,
+                band,
                 #[upgrade_or]
                 glib::Propagation::Proceed,
                 move |_, to| {
-                    list.child_focus(to);
-                    glib::Propagation::Stop
+                    let up = to == gtk::DirectionType::Up;
+                    if up && band.is::<gtk::Expander>() {
+                        return band.grab_focus().into();
+                    }
+                    let next = if up {
+                        band.prev_sibling()
+                    } else {
+                        band.next_sibling()
+                    };
+                    next.is_some_and(|area| area.child_focus(to)).into()
                 }
             ));
             list.append(&band);
@@ -288,20 +369,15 @@ impl List<'_> {
         page.add(&list);
         page.add(&legend(all));
         self.rest(page, &mut lines);
-        for point in [columns.less, columns.narrow, columns.tiny] {
+        for point in columns.points {
             page.bin.add_breakpoint(point);
         }
         let (key, part) = self.last;
         let find = |name: String| lines.iter().find(|line| line.widget_name() == name);
-        let changed = find(named(&part.join(" "), key)).filter(|part| part.is_sensitive());
+        let used = find(named(&part.join(" "), key)).filter(|part| part.is_sensitive());
         // A folder that is gone, or never came, leaves its place to the line that adds one.
-        let folder = || {
-            key.starts_with("folder:")
-                .then(|| find(named("", "folder:")))
-        };
-        let changed = changed
-            .or_else(|| find(named("", key)))
-            .or_else(|| folder().flatten());
+        let adds = || find(named("", "folder:")).filter(|_| key.starts_with("folder:"));
+        let changed = used.or_else(|| find(named("", key))).or_else(adds);
         Shown {
             top,
             changed: changed.filter(|_| !key.is_empty()).cloned(),
@@ -329,40 +405,48 @@ impl List<'_> {
         })
     }
 
+    // How many of an area's `rows` are on, but for the usual ones, which SAM gives almost
+    // every app and which so have no label; and what is on elsewhere and has `reached` in.
+    fn sum(&self, rows: &[&Row], reached: &str) -> String {
+        let on = rows.iter().filter(|one| gives(one));
+        let usual = |one: &&&Row| one.label.is_empty() && !one.choices.is_empty();
+        let usual = on.clone().filter(usual).count();
+        let more = on.count() - usual;
+        let mut says = vec![];
+        match (more, usual) {
+            (0, 0) => {}
+            (0, _) => says.push("only the usual".into()),
+            (n, 0) => says.push(format!("{n} on")),
+            (n, _) => says.push(format!("{n} on and the usual")),
+        }
+        if more == 0 && !reached.is_empty() {
+            says.push(format!("reached by {reached}"));
+        }
+        match self.ids {
+            _ if !says.is_empty() => says.join(", "),
+            Some(_) => "all off".into(),
+            None => "none on in this preset".into(),
+        }
+    }
+
     // The heading of `area` with its `rows` in the list `inside`, which it folds, but not
-    // where the person says yes to all of them. It says how many are on, but for the
-    // usual ones, which SAM gives almost every app and which so have no label. A folded
-    // one has the sign of its riskiest line, or of what reaches in from another area.
+    // where the person says yes to all of them. A folded one has the sign of what gives
+    // the app the most, also from another area. Its name always says what that means.
     fn band(&self, area: &Area, rows: &[&Row], inside: &gtk::ListBox) -> gtk::Widget {
-        let is_usual = |one: &&&Row| one.label.is_empty() && !one.choices.is_empty();
-        let (usual, more): (Vec<&&Row>, Vec<&&Row>) =
-            rows.iter().filter(|one| on(one)).partition(is_usual);
-        let mut says = match (more.len(), usual.len()) {
-            (0, 0) => String::new(),
-            (0, _) => "only the usual".into(),
-            (n, 0) => format!("{n} on"),
-            (n, _) => format!("{n} on and the usual"),
-        };
-        if more.is_empty() && !area.reached.is_empty() {
-            let comma = if says.is_empty() { "" } else { ", " };
-            says += &format!("{comma}reached by {}", area.reached);
-        }
-        if says.is_empty() {
-            says = "all off".into();
-        }
+        let says = self.sum(rows, &area.reached);
         let reach = |one: &&Row| area.reached.split(", ").any(|title| title == one.title);
         let reach = self.settings.rows.iter().filter(reach);
-        let worst = rows.iter().copied().chain(reach).map(sign).max();
-        let sign = worst.unwrap_or(Sign::Off).draw();
-        sign.set_hexpand(true);
-        sign.set_halign(gtk::Align::End);
-        let head = gtk::Box::builder().spacing(8).hexpand(true).build();
-        head.append(&label(&area.title, &["heading"]));
-        head.append(&label(&says, &["caption", "sam-dim"]));
-        let risk = rows.iter().filter_map(|one| risk(one)).max();
-        let risk = risk.filter(|risk| *risk > 1).map_or("", |risk| RATED[risk]);
-        let comma = if risk.is_empty() { "" } else { ", " };
-        let name = format!("{}, {says}{comma}{risk}", area.title);
+        let worst = worst(rows.iter().copied().chain(reach));
+        let mut name = format!("{}, {says}", area.title);
+        if ![Sign::Off, Sign::On].contains(&worst) {
+            name += &format!(", {}", worst.says().trim_start_matches("On, "));
+        }
+        // The number goes below the title only where it has no room beside it.
+        let both = adw::WrapBox::builder().child_spacing(8).hexpand(true);
+        let both = both.valign(gtk::Align::Center).build();
+        both.append(&label(&area.title, &["heading"]));
+        both.append(&label(&says, &["caption", "sam-dim"]));
+        let head = beside(8, &[both.upcast_ref()]);
         if self.asks.is_some() {
             head.add_css_class("sam-band");
             head.set_accessible_role(gtk::AccessibleRole::Heading);
@@ -372,6 +456,7 @@ impl List<'_> {
             both.append(inside);
             return both.upcast();
         }
+        let sign = worst.draw();
         head.append(&sign);
         let folds = self.main.folds.clone();
         let band = gtk::Expander::builder()
@@ -385,18 +470,12 @@ impl List<'_> {
             .sync_create()
             .build();
         let title = area.title.clone();
-        band.connect_expanded_notify(move |band| {
-            let mut folds = folds.borrow_mut();
-            match band.is_expanded() {
-                true => folds.remove(&title),
-                false => folds.insert(title.clone()),
-            };
-        });
+        band.connect_expanded_notify(move |band| mark(&folds, &title, !band.is_expanded()));
         band.upcast()
     }
 
     // The line in the files' area that adds a folder of the person's own.
-    fn adds(&self, one: &Row, row: &gtk::ListBoxRow) -> Box<dyn Fn()> {
+    fn adds(&self, one: &Row, row: &gtk::ListBoxRow) {
         let name = gtk::Label::builder()
             .label(&one.title)
             .use_underline(true)
@@ -404,29 +483,126 @@ impl List<'_> {
             .build();
         // Below the pictures of the others.
         let none = gtk::Box::builder().css_classes(["sam-sign"]).build();
-        let line = gtk::Box::builder().css_classes(["sam-line"]).spacing(8);
-        let line = line.build();
-        line.append(&none);
-        line.append(&picture(&one.key));
-        line.append(&name);
+        let picture = picture(&one.key);
+        let line = [none.upcast_ref(), picture.upcast_ref(), name.upcast_ref()];
+        let line = beside(8, &line);
+        line.add_css_class("sam-line");
         row.set_child(Some(&line));
         ask::call(row, &one.title.replace('_', ""));
         (self.each)(row.upcast_ref());
-        let (main, set) = (self.main.clone(), self.set.clone());
-        Box::new(move || {
+        let set = self.set.clone();
+        self.main.opens(row, move |main| {
             let set = set.clone();
-            folder(&main, move |_, at| {
+            folder(main, move |_, at| {
                 set(&format!("folder:{at}"), &[], "read-only");
             });
-        })
+        });
+    }
+
+    // What the line of `one` shows behind its switch, each text with its style: a few
+    // words, but before a yes SAM's whole sentence for what is risky; and then what a
+    // person must see at any width.
+    fn few(&self, one: &Row) -> Vec<(String, &'static str)> {
+        let mut all = vec![];
+        let risk = level(one).filter(|risk| *risk > 1);
+        let style = risk.map_or(if on(one) { "" } else { "sam-dim" }, tone);
+        let asks = self.asks.is_some() && risk.is_some();
+        // For a folder they are its path.
+        if !asks || one.choices.len() > 2 {
+            let short = [&one.short, &one.line];
+            let short = short.into_iter().find(|says| !says.is_empty());
+            all.extend(short.map(|says| (says.clone(), style)));
+        }
+        if asks {
+            all.push((one.says(), style));
+        }
+        if unknown(one) {
+            let says = format!("The window does not know SAM's answer \"{}\".", one.value);
+            all.push((says, "error"));
+        }
+        if one.rating == "refused" {
+            let style = if one.off() { "sam-dim" } else { "error" };
+            all.push((format!("SAM refuses this folder: {}", one.words), style));
+        }
+        if !one.reached.is_empty() {
+            all.push((one.reached.clone(), tone(ask::risk(&one.through.rating))));
+        }
+        all
+    }
+
+    // What the `part` of the line of `one` does with a value.
+    fn does(&self, one: &Row, part: &str) -> impl Fn(&str) + 'static {
+        let (set, key, part) = (self.set.clone(), one.key.clone(), [part.to_owned()]);
+        move |value: &str| set(&key, &part, value)
+    }
+
+    // The switch of `one`, of which a screen reader hears all that the line `says`.
+    fn switch(&self, one: &Row, says: &str) -> Option<gtk::Widget> {
+        let at = one.choices.iter().position(|c| c.value == one.value)?;
+        let switch = gtk::Switch::builder().active(at > 0).build();
+        ask::call(&switch, &one.title);
+        switch.update_property(&[Property::Description(says)]);
+        let (set, first) = (self.does(one, "switch"), one.choices.iter().take(2));
+        let first: Vec<_> = first.map(|choice| choice.value.clone()).collect();
+        switch.connect_active_notify(move |switch| {
+            if let Some(value) = first.get(usize::from(switch.is_active())) {
+                set(value);
+            }
+        });
+        Some(switch.upcast())
+    }
+
+    // What the app may do in a folder, only while that is on.
+    fn ways(&self, one: &Row, columns: &Columns) -> Option<gtk::Widget> {
+        let ways = one.choices.get(1..).filter(|ways| ways.len() > 1)?;
+        ways.iter().find(|way| way.value == one.value)?;
+        let both = adw::ToggleGroup::builder()
+            .can_shrink(false)
+            .halign(gtk::Align::Start)
+            .build();
+        for way in ways {
+            let way = adw::Toggle::builder().name(&way.value).label(&way.title);
+            both.add(way.build());
+        }
+        both.set_active_name(Some(&one.value));
+        let says = format!("{}: what the app may do there", one.title);
+        ask::call(&both, &says);
+        columns.below(TINY, &both, "orientation", DOWN);
+        let set = self.does(one, "ways");
+        both.connect_active_name_notify(move |both| {
+            if let Some(way) = both.active_name() {
+                set(&way);
+            }
+        });
+        Some(both.upcast())
+    }
+
+    // What takes a folder of the person's own off the list, whether it is on or off.
+    fn removes(&self, one: &Row, columns: &Columns) -> Option<gtk::Widget> {
+        let path = one.key.strip_prefix("folder:")?;
+        let says = format!(
+            "Remove the folder {path:?} from the list. The folder itself is not deleted from your \
+             disk."
+        );
+        let remove = gtk::Button::builder()
+            .child(&gtk::Label::new(Some("Remove")))
+            .tooltip_text(&says)
+            .css_classes(["sam-remove"])
+            .build();
+        let short = gtk::Image::from_icon_name("window-close-symbolic");
+        columns.below(LESS, &remove, "child", short);
+        ask::call(&remove, &says);
+        let (set, main) = (self.does(one, ""), self.main.clone());
+        remove.connect_clicked(move |_| {
+            // The second click of a double click would remove the next one.
+            ask::calm(&main.toasts);
+            set("remove");
+        });
+        Some(remove.upcast())
     }
 
     // Fills `row` with the line of the setting `one`, and gives its explanation, which is
     // out of sight until the person opens it. Adds what changes the setting to `parts`.
-    //
-    // A folder has one switch more than others beside its own: what the app may do there,
-    // only while it is on. A folder of the person's own has a button that takes it off the
-    // list, whether it is on or off.
     fn line(
         &self,
         one: &Row,
@@ -434,176 +610,68 @@ impl List<'_> {
         columns: &Columns,
         parts: &mut Vec<gtk::Widget>,
     ) -> gtk::Box {
-        let path = one.key.strip_prefix("folder:");
-        let at = one.choices.iter().position(|c| c.value == one.value);
-        let unknown = match at {
-            None if !one.choices.is_empty() => {
-                format!("The window does not know SAM's answer \"{}\".", one.value)
-            }
-            _ => String::new(),
-        };
-        let does = |part: &str| {
-            let (set, key, part) = (self.set.clone(), one.key.clone(), [part.to_owned()]);
-            move |value: &str| set(&key, &part, value)
-        };
-        let mut changes = |part: &gtk::Widget, name: &str| {
-            part.set_widget_name(&named(name, &one.key));
-            part.set_valign(gtk::Align::Center);
-            (self.each)(part);
-            parts.push(part.clone());
-        };
+        let few = self.few(one);
+        let now = one.choices.iter().find(|choice| choice.value == one.value);
+        let now = now.map_or("", |choice| &choice.title);
+        let (says, shown) = (one.says(), few.iter().map(|(says, _)| &says[..]));
+        let all = iter::once(now).chain(shown);
+        let all = said(all.chain([&one.short[..], &one.line, &says, &one.proposal]));
 
-        // Its name. That of a folder's own path is the last part, as the path follows.
-        let last = one.title.rsplit('/').find(|part| !part.is_empty());
-        let last = last.filter(|_| path.is_some());
-        let title = label(last.unwrap_or(&one.title), &[]);
-        title.set_ellipsize(pango::EllipsizeMode::End);
-        title.set_lines(1);
-        title.set_max_width_chars(27);
-        title.set_tooltip_text(Some(&format!("{}\n{}", one.title, one.line)));
-        columns.narrow(&title, "lines", 3);
-        if !on(one) {
-            title.add_css_class("sam-dim");
-        }
-        let (sign, picture) = (sign(one).draw(), picture(&one.key));
-        columns
-            .tiny
-            .add_setter(&picture, "visible", Some(&false.to_value()));
-        let name = gtk::Box::builder().spacing(8).hexpand(true).build();
-        name.append(&sign);
-        name.append(&picture);
-        name.append(&title);
-        columns.names.add_widget(&name);
-
-        let all = said(one);
-        let turns = adw::Bin::builder().css_classes(["sam-switch"]).build();
-        columns.switches.add_widget(&turns);
-        if let Some(at) = at {
-            let switch = gtk::Switch::builder().active(at > 0).build();
-            ask::call(&switch, &one.title);
-            switch.update_property(&[Property::Description(&all)]);
-            let (set, first) = (does("switch"), one.choices.iter().take(2));
-            let first: Vec<_> = first.map(|choice| choice.value.clone()).collect();
-            switch.connect_active_notify(move |switch| {
-                if let Some(value) = first.get(usize::from(switch.is_active())) {
-                    set(value);
-                }
-            });
-            changes(switch.upcast_ref(), "switch");
-            turns.set_child(Some(&switch));
-        }
-        let front = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let [turns, ways, remove] = [
+            ("switch", self.switch(one, &all)),
+            ("ways", self.ways(one, columns)),
+            ("remove", self.removes(one, columns)),
+        ]
+        .map(|(name, part)| {
+            part.inspect(|part| {
+                part.set_widget_name(&named(name, &one.key));
+                part.set_valign(gtk::Align::Center);
+                (self.each)(part);
+                parts.push(part.clone());
+            })
+        });
+        let turned = adw::Bin::builder().css_classes(["sam-switch"]).build();
+        turned.set_child(turns.as_ref());
+        columns.switches.add_widget(&turned);
+        let name = name(one, columns);
+        let front = beside(0, &[name.upcast_ref(), turned.upcast_ref()]);
         front.set_hexpand(false);
-        front.append(&name);
-        front.append(&turns);
 
         // Behind the switch.
-        let rest = gtk::Box::builder().spacing(8).hexpand(true).build();
-        if one.choices.len() > 2 || path.is_some() {
-            let ways = adw::Bin::builder().css_classes(["sam-ways"]).build();
-            if at > Some(0) {
-                let both = adw::ToggleGroup::builder()
-                    .halign(gtk::Align::Start)
-                    .build();
-                for way in &one.choices[1..] {
-                    let way = adw::Toggle::builder().name(&way.value).label(&way.title);
-                    both.add(way.build());
-                }
-                both.set_active_name(Some(&one.value));
-                let says = format!("{}: what the app may do there", one.title);
-                ask::call(&both, &says);
-                let set = does("ways");
-                both.connect_active_name_notify(move |both| {
-                    if let Some(way) = both.active_name() {
-                        set(&way);
-                    }
-                });
-                changes(both.upcast_ref(), "ways");
-                ways.set_child(Some(&both));
-            }
-            rest.append(&ways);
+        let rest = beside(8, &[]);
+        let must = level(one) > Some(1) || ways.is_some() || remove.is_some() || few.len() > 1;
+        if one.choices.len() > 2 {
+            let both = adw::Bin::builder().css_classes(["sam-ways"]).build();
+            both.set_child(ways.as_ref());
+            columns.below(NARROW, &both, "visible", ways.is_some());
+            rest.append(&both);
         }
-        let risk = risk(one).filter(|risk| *risk > 1);
         let words = column(2);
         words.set_hexpand(true);
         words.set_valign(gtk::Align::Center);
-        let few = if one.short.is_empty() {
-            &one.line
-        } else {
-            &one.short
-        };
-        let few = if unknown.is_empty() { few } else { &unknown };
-        let folds = one.choices.len() > 2;
-        if risk.is_none() || folds {
-            let dim = if on(one) { "" } else { "sam-dim" };
-            words.append(&label(few, &["caption", dim]));
+        for (says, style) in &few {
+            words.append(&label(says, &["caption", style]));
         }
-        if let Some(risk) = risk {
-            words.append(&label(&one.says(), &["caption", tone(risk)]));
-        }
-        if refused(one) {
-            let says = format!("SAM refuses this folder: {}", one.words);
-            words.append(&label(&says, &["caption", "error"]));
-        }
-        if !one.reached.is_empty() {
-            words.append(&label(&one.reached, &["caption"]));
-        }
-        let end = gtk::Box::builder().spacing(8).hexpand(true).build();
-        end.append(&words);
-        if let Some(path) = path {
-            let says = format!(
-                "Remove the folder {path:?} from the list. The folder itself is not deleted from \
-                 your disk."
-            );
-            let (long, short) = (
-                gtk::Label::new(Some("Remove")),
-                gtk::Image::from_icon_name("window-close-symbolic"),
-            );
-            short.set_visible(false);
-            let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            both.append(&long);
-            both.append(&short);
-            for point in [&columns.less, &columns.narrow, &columns.tiny] {
-                point.add_setter(&long, "visible", Some(&false.to_value()));
-                point.add_setter(&short, "visible", Some(&true.to_value()));
-            }
-            let remove = gtk::Button::builder()
-                .child(&both)
-                .tooltip_text(&says)
-                .css_classes(["sam-remove"])
-                .build();
-            ask::call(&remove, &says);
-            let (set, main) = (does(""), self.main.clone());
-            remove.connect_clicked(move |_| {
-                // The second click of a double click would remove the next one.
-                ask::calm(&main.toasts);
-                set("remove");
-            });
-            changes(remove.upcast_ref(), "remove");
-            end.append(&remove);
-        }
+        let end = beside(8, &[words.upcast_ref()]);
+        remove.iter().for_each(|remove| end.append(remove));
         rest.append(&end);
+        let line = beside(0, &[front.upcast_ref(), rest.upcast_ref()]);
+        line.add_css_class("sam-line");
+        columns.below(NARROW, &line, "orientation", DOWN);
+        columns.below(NARROW, &rest, "name", "sam-below");
+        columns.below(SLIM, &rest, "orientation", DOWN);
+        columns.below(TINY, &rest, "name", "sam-tiny");
+        columns.below(NARROW, &rest, "visible", must);
 
-        let line = gtk::Box::builder().css_classes(["sam-line"]).build();
-        line.append(&front);
-        line.append(&rest);
-        let down = gtk::Orientation::Vertical;
-        columns.narrow(&line, "orientation", down);
-        columns.narrow(&rest, "orientation", down);
-        columns.narrow(&rest, "name", "sam-below");
-        let must = risk.is_some() || on(one) && folds || path.is_some();
-        if !must && !refused(one) && one.reached.is_empty() && unknown.is_empty() {
-            columns.narrow(&rest, "visible", false);
-        }
-
-        let text = self.explains(one, columns);
-        let is_open = self.opens.borrow().contains(&one.key);
-        text.set_visible(is_open);
+        let more = explains(one);
+        let text = opened(&more, columns);
+        text.set_visible(self.opens.borrow().contains(&one.key));
         let whole = column(0);
         whole.append(&line);
-        if self.asks.is_some() && risk.is_some() {
+        if self.asks.is_some() && level(one) > Some(1) {
             // What is risky stands open before a yes, until a click asks for more.
             let brief = label(&one.line, &["caption", "sam-text"]);
+            columns.below(TINY, &brief, "name", "sam-tiny");
             text.bind_property("visible", &brief, "visible")
                 .invert_boolean()
                 .sync_create()
@@ -613,68 +681,23 @@ impl List<'_> {
         whole.append(&text);
         row.set_child(Some(&whole));
         ask::call(row, &one.title);
+        let (opens, key) = (self.opens.clone(), one.key.clone());
         let tells = clone!(
             #[weak]
             row,
             move |text: &gtk::Box| {
                 let open = text.get_visible();
-                let more = if open { explained(text) } else { String::new() };
-                let says = format!("{all}\n{more}");
-                row.update_property(&[Property::Description(says.trim())]);
+                mark(&opens, &key, open);
+                let more = more.iter().filter(|_| open);
+                let more = more.flat_map(|(name, says)| [&name[..], says]);
+                let says = said(iter::once(&all[..]).chain(more));
+                row.update_property(&[Property::Description(&says)]);
                 row.update_state(&[State::Expanded(Some(open))]);
             }
         );
         tells(&text);
-        let (opens, key) = (self.opens.clone(), one.key.clone());
-        text.connect_visible_notify(move |text| {
-            match text.get_visible() {
-                true => opens.borrow_mut().insert(key.clone()),
-                false => opens.borrow_mut().remove(&key),
-            };
-            tells(text);
-        });
+        text.connect_visible_notify(tells);
         text
-    }
-
-    // What a click on the name of `one` explains, which is more than its line says: what
-    // the app can do with it, what is missing without it, what is good to know, how risky
-    // it is and what that means, and what SAM proposed.
-    fn explains(&self, one: &Row, columns: &Columns) -> gtk::Box {
-        let all = column(4);
-        all.set_css_classes(&["caption", "sam-text"]);
-        let more = &one.more;
-        for (name, says) in [
-            ("With it", &more.with),
-            ("Without it", &more.without),
-            ("Good to know", &more.know),
-        ] {
-            if says.is_empty() {
-                continue;
-            }
-            let name = label(name, &["sam-dim"]);
-            name.set_width_chars(13);
-            name.set_yalign(0.0);
-            let says = label(says, &[]);
-            says.set_hexpand(true);
-            let both = gtk::Box::builder().spacing(10).build();
-            both.append(&name);
-            both.append(&says);
-            columns.narrow(&both, "orientation", gtk::Orientation::Vertical);
-            columns.narrow(&both, "spacing", 0);
-            all.append(&both);
-        }
-        if !one.rating.is_empty() && one.rating != "refused" {
-            let risk = ask::risk(&one.rating);
-            // The line has the whole sentence of what is risky already.
-            all.append(&match one.risky() {
-                true => led(&format!("{}: ", ask::rated(&one.rating)), ASKS[risk]),
-                false => led("", &format!("{}. {}", one.says(), ASKS[risk])),
-            });
-        }
-        if !one.proposal.is_empty() {
-            all.append(&label(&one.proposal, &[]));
-        }
-        all
     }
 
     // The sentence for who reads one line only, in a list of its own, as only a row there
@@ -683,61 +706,54 @@ impl List<'_> {
     // it is named by its rating, also what the app may always do.
     fn sentence(&self) -> (gtk::ListBox, gtk::Widget) {
         let all = &self.settings.rows;
-        let rated = |at: usize| all.iter().filter(move |one| risk(one) == Some(at));
-        let worst = all.iter().filter_map(risk).max();
-        let (words, mut says) = (column(2), vec![]);
-        words.set_hexpand(true);
-        for at in (0..=3).rev().filter(|at| rated(*at).next().is_some()) {
-            let leads = Some(at) == worst.filter(|worst| *worst > 0) || at > 1;
-            if !leads && self.asks.is_none() {
-                continue;
-            }
-            let names = titles(rated(at));
-            words.append(&label(RATED[at], &["heading", tone(at)]));
-            words.append(&label(&format!("{names}."), &[]));
-            says.push(format!("{}: {names}", RATED[at]));
-        }
+        let highest = all.iter().filter_map(level).max();
+        let leads = |at: &usize| self.asks.is_some() || *at > 1 || *at > 0 && Some(*at) == highest;
+        let rated = |at| (at, titles(all.iter().filter(|one| level(one) == Some(at))));
+        let mut says: Vec<_> = (0..=3).rev().filter(leads).map(rated).collect();
+        says.retain(|(_, names)| !names.is_empty());
+        let named = |one: &Row| says.iter().any(|(at, _)| level(one) == Some(*at));
+        let more = |one: &&Row| gives(one) && !one.label.is_empty() && !named(one);
+        let also = titles(all.iter().filter(more).filter(|_| self.asks.is_none()));
         if says.is_empty() {
-            let none = match worst {
+            let none = match highest {
                 Some(_) => "Nothing that is on raises the risk",
                 None => "Nothing is on",
             };
-            words.append(&label(RATED[0], &["heading"]));
-            words.append(&label(&format!("{none}."), &[]));
-            says.push(format!("{}: {none}", RATED[0]));
+            says.push((0, none.into()));
         }
-        let named = |one: &&Row| risk(one) > Some(1) || risk(one) == worst && worst > Some(0);
-        let more = |one: &&Row| on(one) && !one.label.is_empty() && !named(one);
-        let also = titles(all.iter().filter(more).filter(|_| self.asks.is_none()));
-        let shut = |area: &&Area| {
+        let shut = |area: &Area| {
             let mut rows = all.iter().filter(|one| one.area == area.title);
-            area.reached.is_empty() && !rows.any(on)
+            self.ids.is_some() && area.reached.is_empty() && !rows.any(gives)
         };
-        let shut = self.settings.areas.iter().filter(shut);
-        let shut: Vec<_> = shut.map(|area| &area.title[..]).collect();
-        let mut below = vec![];
-        for (leads, names) in [("Also", also), ("All off", shut.join(", "))] {
-            if !names.is_empty() {
-                let line = format!("{leads}: {names}.");
-                words.append(&label(&line, &["caption", "sam-dim"]));
-                below.push(line);
-            }
+        let shut = self.settings.areas().into_iter().filter(shut);
+        let shut: Vec<_> = shut.map(|area| area.title).collect();
+        let below = [("Also", also), ("All off", shut.join(", "))];
+        let below = below.iter().filter(|(_, names)| !names.is_empty());
+        let below: Vec<_> = below
+            .map(|(leads, names)| format!("{leads}: {names}."))
+            .collect();
+
+        let words = column(2);
+        words.set_hexpand(true);
+        for (at, names) in &says {
+            words.append(&label(RATED[*at], &["heading", tone(*at)]));
+            words.append(&label(&format!("{names}."), &[]));
         }
-        let worst = all.iter().map(sign).max().unwrap_or(Sign::Off);
-        let sign = worst.draw();
+        for line in &below {
+            words.append(&label(line, &["caption", "sam-dim"]));
+        }
+        let sign = worst(all).draw();
         sign.set_valign(gtk::Align::Start);
-        let both = gtk::Box::builder().css_classes(["sam-says"]).spacing(10);
-        let both = both.build();
-        both.append(&sign);
-        both.append(&words);
+        let both = beside(10, &[sign.upcast_ref(), words.upcast_ref()]);
+        both.add_css_class("sam-says");
         let row = gtk::ListBoxRow::builder()
             .activatable(false)
             .child(&both)
             .build();
-        ask::call(
-            &row,
-            &format!("Risk of these settings: {}", says.join(". ")),
-        );
+        let says = says.iter();
+        let says = says.map(|(at, names)| format!("{}: {names}", RATED[*at]));
+        let says = says.collect::<Vec<_>>().join(". ");
+        ask::call(&row, &format!("Risk of these settings: {says}"));
         row.update_property(&[Property::Description(&below.join("\n"))]);
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -776,42 +792,55 @@ impl List<'_> {
     }
 }
 
-const RATED: [&str; 4] = ["Harmless", "Some access", "Think twice", "Dangerous"];
-
-// All that a screen reader hears of the line of `one` beside its name: how it stands, what
-// the line shows, and SAM's whole sentence.
-fn said(one: &Row) -> String {
-    let now = one.choices.iter().find(|choice| choice.value == one.value);
-    let now = now.map_or("", |choice| &choice.title);
-    let full = one.says();
-    let mut all = String::new();
-    for says in [
-        now,
-        &one.short,
-        &one.line,
-        &full,
-        &one.reached,
-        &one.proposal,
-    ] {
-        if !all.contains(says) {
-            all += &format!("{says}\n");
-        }
+// The front of the line of `one`: its sign, its picture and its name. The name of a folder
+// of the person's own is the last part of its path, as the path itself follows. It keeps
+// the width of its column, whatever stands behind the switch, and only a longer one than
+// SAM has itself is cut. In a narrow page it has three lines.
+fn name(one: &Row, columns: &Columns) -> gtk::Box {
+    let last = one.title.rsplit('/').find(|part| !part.is_empty());
+    let last = last.filter(|_| one.key.starts_with("folder:"));
+    let style = if on(one) { "" } else { "sam-dim" };
+    let title = label(last.unwrap_or(&one.title), &[style]);
+    title.set_tooltip_text(Some(&format!("{}\n{}", one.title, one.line)));
+    title.set_wrap(false);
+    if title.label().chars().count() > 27 {
+        title.set_ellipsize(pango::EllipsizeMode::End);
+        title.set_width_chars(27);
+        title.set_max_width_chars(27);
     }
-    all.trim().into()
+    columns.below(NARROW, &title, "width-chars", -1);
+    columns.below(NARROW, &title, "ellipsize", pango::EllipsizeMode::End);
+    columns.below(NARROW, &title, "wrap", true);
+    columns.below(NARROW, &title, "lines", 3);
+    let (sign, picture) = (sign(one).draw(), picture(&one.key));
+    columns.below(TINY, &picture, "visible", false);
+    let name = [sign.upcast_ref(), picture.upcast_ref(), title.upcast_ref()];
+    let name = beside(8, &name);
+    name.set_hexpand(true);
+    columns.names.add_widget(&name);
+    name
 }
 
-// What the labels in `text` say.
-fn explained(text: &gtk::Box) -> String {
-    let (mut all, mut next) = (vec![], text.first_child());
-    while let Some(one) = next {
-        if let Some(label) = one.downcast_ref::<gtk::Label>() {
-            all.push(label.label().to_string());
-        } else if let Some(both) = one.downcast_ref::<gtk::Box>() {
-            all.push(explained(both));
-        }
-        next = one.next_sibling();
+// The explanation `more` (explains) below a line: each text right of what it is about, or
+// in a narrow page below that.
+fn opened(more: &[(String, String)], columns: &Columns) -> gtk::Box {
+    let all = column(4);
+    all.set_css_classes(&["caption", "sam-text"]);
+    columns.below(TINY, &all, "name", "sam-tiny");
+    for (name, says) in more {
+        let (name, says) = (label(name, &["sam-dim"]), label(says, &[]));
+        // One that wraps cannot ask for a width: the toolkit warns.
+        name.set_wrap(false);
+        name.set_width_chars(13);
+        name.set_yalign(0.0);
+        name.set_visible(!name.label().is_empty());
+        says.set_hexpand(true);
+        let both = beside(10, &[name.upcast_ref(), says.upcast_ref()]);
+        columns.below(NARROW, &both, "orientation", DOWN);
+        columns.below(NARROW, &both, "spacing", 0);
+        all.append(&both);
     }
-    all.join("\n")
+    all
 }
 
 // What the signs in the list mean, only those that are there.
@@ -822,11 +851,10 @@ fn legend(rows: &[Row]) -> adw::WrapBox {
         .build();
     let rows = rows.iter();
     let rows = rows.filter(|one| !one.area.is_empty() && one.key != "folder:");
-    for sign in rows.map(sign).collect::<BTreeSet<_>>() {
-        let both = gtk::Box::builder().spacing(6).build();
-        both.append(&sign.draw());
-        both.append(&label(sign.says(), &["caption", "sam-dim"]));
-        all.append(&both);
+    let there: Vec<_> = rows.map(sign).collect();
+    for sign in LEGEND.into_iter().filter(|sign| there.contains(sign)) {
+        let says = label(sign.says(), &["caption", "sam-dim"]);
+        all.append(&beside(6, &[sign.draw().upcast_ref(), says.upcast_ref()]));
     }
     all
 }
