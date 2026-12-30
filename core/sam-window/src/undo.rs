@@ -6,7 +6,7 @@
 // back, and what holds after it. For a step it gets both again, compares, leaves what
 // somebody changed since, and asks anew before an app gets something risky.
 
-use crate::app::{Last, Sheet};
+use crate::app::Sheet;
 use crate::ask;
 use crate::call::{Changed, Failed, Row};
 use crate::window::Main;
@@ -16,12 +16,11 @@ use std::cell::RefCell;
 use std::future::Future;
 use std::rc::Rc;
 
-// One change: what it was about, by the name that the page has for it; the row that made
-// it; the words that take it back; and those for what holds since, which sam-jail compares.
+// One change: what it was about, by the name that the page has for it; the words that take
+// it back; and those for what holds since, which sam-jail compares.
 #[derive(Clone)]
 pub struct Step {
     pub title: String,
-    pub last: Last,
     pub back: Vec<String>,
     pub is: Vec<String>,
 }
@@ -152,29 +151,30 @@ impl Main {
         (!preset).then(|| self.steps.clone())
     }
 
-    // Has each button say which step it takes, and be grey where there is none. Then the
-    // keyboard goes from there to the other one. A message goes where the page has other
-    // steps, as its button would take back one of these.
+    // The step that Undo takes back now, or that Redo makes again where that goes `forth`.
+    fn next(&self, forth: bool) -> Option<Step> {
+        self.steps()?.last(forth)
+    }
+
+    // Has each button say which step it takes, and be grey where there is none. The
+    // keyboard then leaves it, for the top of the page (Sheet::shows()): on the other
+    // button, a second Enter would undo what the first one did. A message about a change
+    // goes once Undo takes another one, as its button does the same.
     pub fn tells(&self) {
-        let steps = self.steps();
-        let of = steps.as_ref().map(Rc::as_ptr);
-        if self.of.replace(of) != of {
-            self.hush();
-        }
-        let last = |forth| steps.as_ref().and_then(|steps| steps.last(forth));
-        let mut all = [(0, last(false)), (1, last(true))];
-        // First the one that can take the keyboard.
-        all.sort_by_key(|(_, step)| step.is_none());
-        for (at, step) in all {
-            let ([name, _, does, _, keys], button) = (BUTTONS[at], &self.both[at]);
+        for (forth, button) in [false, true].into_iter().zip(&self.both) {
+            let [name, _, does, _, keys] = BUTTONS[usize::from(forth)];
+            let step = self.next(forth);
             let says = match &step {
                 Some(step) => format!("{name}: {} ({keys})", self.what(step)),
                 None => format!("Nothing to {does}"),
             };
+            if !forth && button.tooltip_text().as_deref() != Some(&says) {
+                self.hush(false);
+            }
             button.set_tooltip_text(Some(&says));
             button.update_property(&[gtk::accessible::Property::Description(&says)]);
             if step.is_none() && button.is_focus() {
-                self.both[1 - at].grab_focus();
+                gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
             }
             let action = self.window.lookup_action(does);
             let action = action.and_downcast::<gio::SimpleAction>();
@@ -191,25 +191,32 @@ impl Main {
         }
     }
 
-    // The app of `ids` by its own name, which so stands in quotes, or how many these are.
+    // The app of `ids` by its own name, which so stands in quotes, with SAM's where another
+    // one calls itself the same; or how many these are.
     fn who(&self, ids: &[String]) -> String {
         let [id] = ids else {
             return format!("{} apps", ids.len());
         };
         let shown = self.shown.borrow();
-        let mut apps = shown.iter().flat_map(|list| &list.apps);
-        let app = apps.find(|app| app.app == *id);
-        app.map_or(id.clone(), |app| format!("{:?}", app.name))
+        let apps = || shown.iter().flat_map(|list| &list.apps);
+        let Some(app) = apps().find(|app| app.app == *id) else {
+            return id.clone();
+        };
+        match apps().filter(|one| one.name == app.name).count() {
+            1 => format!("{:?}", app.name),
+            _ => format!("{:?} ({id})", app.name),
+        }
     }
 
     // Takes the last step back, or makes it again where it goes `forth`: one at a time,
-    // and never beneath a question. The row that has the keyboard keeps it, or else, as
-    // after a click in the message, that of the step gets it.
+    // and never beneath a question. The row that has the keyboard keeps it, but on the page
+    // of a new app it goes to the top. From elsewhere it comes to no setting, as the next
+    // key would change that, maybe of another app.
     fn step(self: &Rc<Self>, forth: bool) {
         if self.changes.get() > 0 || self.window.visible_dialog().is_some() {
             return;
         }
-        let Some(step) = self.steps().and_then(|steps| steps.last(forth)) else {
+        let Some(step) = self.next(forth) else {
             return;
         };
         if let Some(new) = self.fresh() {
@@ -217,16 +224,15 @@ impl Main {
         }
         let sheet = self.sheet();
         if let Some(sheet) = &sheet {
-            let at = sheet.place();
-            let none = at.0.is_empty() && !self.keeps();
-            sheet.last.replace(if none { step.last } else { at });
+            sheet.last.replace(sheet.place());
         }
         let words = [&step.back[..], &["--where".into()], &step.is].concat();
         self.alters(sheet, words, step.title, Some(forth));
     }
 
     // Has sam-jail change settings by `words`, as sets() does, says why where it did not,
-    // and has all read anew. Who said no knows.
+    // and of which app, whose page may not be open, and has all read anew. Who said no
+    // knows.
     pub fn alters(
         self: &Rc<Self>,
         sheet: Option<Rc<Sheet>>,
@@ -234,13 +240,15 @@ impl Main {
         title: String,
         by: Option<bool>,
     ) {
+        let ids = words.iter().take_while(|word| *word != "--where");
+        let ids: Vec<_> = ids.filter(|word| !word.contains('=')).cloned().collect();
+        let fails = format!("SAM Did Not Finish the Change of {}", self.who(&ids));
         let done = self.sets(sheet.as_ref(), words, title, by);
         let main = self.clone();
         glib::spawn_future_local(async move {
             match done.await {
                 Err(e) if e.answer != "needs-yes" => {
-                    let title = "SAM Did Not Finish the Change";
-                    ask::tell(&main.window, title, &e.why).await;
+                    ask::tell(&main.window, &fails, &e.why).await;
                 }
                 _ => {}
             }
@@ -270,7 +278,6 @@ impl Main {
         title: String,
         by: Option<bool>,
     ) -> impl Future<Output = Result<(), Failed>> {
-        let last = sheet.map_or_else(Last::default, |sheet| sheet.last.borrow().clone());
         let off = by.is_none() && words.iter().any(|word| word.ends_with("=remove"));
         let done = self.makes::<Changed>(sheet, [vec!["set".into()], words].concat());
         let main = self.clone();
@@ -283,13 +290,10 @@ impl Main {
             }
             // After a change the buttons say so only once the new step is there, too:
             // with none for a moment, the keyboard would have to leave them.
-            let done = done.map_err(|mut e| {
-                if let Some((_, old)) = old.as_ref().filter(|_| since) {
-                    e.why = format!("{}: {}", main.what(old), e.why);
-                    main.tells();
-                }
-                e
-            })?;
+            if since {
+                main.tells();
+            }
+            let done = done?;
             let apps = &done.apps;
             // What SAM said at the add may hold no more.
             main.notes.borrow_mut().retain(|id, _| !apps.contains(id));
@@ -319,7 +323,6 @@ impl Main {
             let (back, is) = (done.undo, done.redo);
             let mut step = Step {
                 title,
-                last,
                 back,
                 is: is.clone(),
             };
@@ -334,7 +337,9 @@ impl Main {
                 ask::tell(&main.window, title, &done.left_out.join("\n\n")).await;
             }
             if changed {
-                main.says(&says, is_step && by.is_none());
+                // Another page with steps of its own may be open by now.
+                let next = main.next(false).is_some_and(|step| step.is == is);
+                main.says(&says, is_step && by.is_none() && next);
             }
             Ok(())
         }

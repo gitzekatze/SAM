@@ -53,7 +53,7 @@ button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }
 .sam-area { background-color: rgba(128, 128, 128, 0.1); }
 .sam-name { min-width: 14.5em; min-height: 30px; padding: 0 8px 0 12px; }
 .sam-every { min-width: 10.5em; padding: 0 4px 0 12px; }
-#sam-slim.sam-name { min-width: 8em; }
+#sam-slim.sam-name { min-width: 8em; min-height: 2.8em; }
 #sam-slim.sam-every { min-width: 5em; padding: 2px 4px; }
 .sam-cell, .sam-cell > button, .sam-head {
   min-width: 3.4em;

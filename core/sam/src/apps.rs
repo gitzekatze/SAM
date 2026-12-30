@@ -98,14 +98,9 @@ const NESTED: &str = "engine.nested_sandboxes";
 // what it is for, its choices, and whether it is `usual` (tell()): what almost every
 // app with a window has, or what says little, but never something risky. An extra
 // folder's key is "folder:" and its path. The line of a folder is empty here, as it
-// names places (about()). Last comes the row's `scope`: PRESET for what a person sets
-// for several apps at once and a preset holds; ALL for what they set so too, but no
-// preset holds, as an app may not start without it or have no use for it; and ONE for
-// what only an app's own page changes, as it is no permission.
-type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'static str);
-pub(crate) const PRESET: &str = "preset";
-const ALL: &str = "apps";
-const ONE: &str = "app";
+// names places (about()). Last comes whether a preset holds it, but for what an app may
+// not start without or have no use for, and for what is no permission.
+type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, bool);
 
 const SETTINGS: [Row<'static>; 25] = [
     (
@@ -114,7 +109,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "The internet, your local network and services on this computer.",
         FULL,
         false,
-        PRESET,
+        true,
     ),
     (
         "desktop.wayland",
@@ -122,7 +117,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Windows on your screen, each app apart from the others.",
         ON,
         true,
-        ALL,
+        false,
     ),
     (
         "desktop.x11",
@@ -130,7 +125,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "The older way to show windows. Apps that use it can read each other's typing and windows.",
         ON,
         false,
-        ALL,
+        false,
     ),
     (
         "desktop.sound",
@@ -138,7 +133,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Playing sound, recording the microphone and other apps' sound, and stopping that.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "desktop.gpu",
@@ -146,7 +141,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Fast graphics. Most games, browsers and editors need it.",
         ON,
         false,
-        ALL,
+        false,
     ),
     (
         "devices.camera",
@@ -154,7 +149,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Pictures from your cameras. The app can film you while it runs.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "devices.game_controllers",
@@ -162,7 +157,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Gamepads and joysticks, also those that you plug in later.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "files.user_folders.documents",
@@ -170,7 +165,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "",
         LEVELS,
         false,
-        PRESET,
+        true,
     ),
     (
         "files.user_folders.downloads",
@@ -178,7 +173,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "",
         LEVELS,
         false,
-        PRESET,
+        true,
     ),
     (
         "files.user_folders.pictures",
@@ -186,23 +181,16 @@ const SETTINGS: [Row<'static>; 25] = [
         "",
         LEVELS,
         false,
-        PRESET,
+        true,
     ),
-    (
-        "files.user_folders.music",
-        "Music",
-        "",
-        LEVELS,
-        false,
-        PRESET,
-    ),
+    ("files.user_folders.music", "Music", "", LEVELS, false, true),
     (
         "files.user_folders.videos",
         "Videos",
         "",
         LEVELS,
         false,
-        PRESET,
+        true,
     ),
     (
         "files.user_folders.desktop",
@@ -210,7 +198,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "",
         LEVELS,
         false,
-        PRESET,
+        true,
     ),
     (
         "files.opened_files",
@@ -218,7 +206,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Each file that you hand to it, for example from the file manager.",
         LEVELS,
         true,
-        ALL,
+        false,
     ),
     (
         "desktop.dbus",
@@ -226,7 +214,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Links, file dialogs, printing, notifications and the tray.",
         ON,
         true,
-        ALL,
+        false,
     ),
     (
         "desktop.show_in_folder",
@@ -234,7 +222,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Shows a file that the app saved, in your file manager.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "desktop.media_keys",
@@ -242,7 +230,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Media keys, and a screen that stays on while something plays.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "desktop.screen_sharing",
@@ -250,7 +238,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Your screen or a window, for a video call. Your desktop asks, but often only once.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "desktop.saved_logins",
@@ -258,7 +246,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Your keyring or KWallet. The app can read and change every password in it.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         "desktop.ssh_agent",
@@ -266,7 +254,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Your SSH keys, for example for Git. The app can use them as you, but not copy them.",
         ON,
         false,
-        ALL,
+        false,
     ),
     (
         "desktop.input_method",
@@ -274,7 +262,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
         ON,
         true,
-        ALL,
+        false,
     ),
     (
         "desktop.links_unasked",
@@ -282,7 +270,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Links and files open in other programs without a question.",
         ON,
         false,
-        PRESET,
+        true,
     ),
     (
         HIDE,
@@ -290,7 +278,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Entries of other programs that start it without a sandbox, from the menu or at login.",
         ON,
         true,
-        ONE,
+        false,
     ),
     (
         "files.all_of_usr",
@@ -298,7 +286,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "The programs in /usr and what you keep there, read-only. For editors that run compilers.",
         ON,
         false,
-        ALL,
+        false,
     ),
     (
         NESTED,
@@ -306,7 +294,7 @@ const SETTINGS: [Row<'static>; 25] = [
         "Browsers, and apps built on a browser engine, usually need this to start.",
         ON,
         true,
-        ALL,
+        false,
     ),
 ];
 
@@ -315,15 +303,12 @@ fn known(key: &str) -> Option<&'static Row<'static>> {
     SETTINGS.iter().find(|row| row.0 == key)
 }
 
-// The `scope` of the row with the key `key`. A folder that a person added is like the
+// Whether a preset holds what has the key `key`. A folder that a person added is like the
 // usual ones. What else is not in SETTINGS is for one app alone: a line that only says
 // something of it, and a start option, which is made for one program and may hold a
 // password. So nothing new gets into a preset unnoticed.
-pub(crate) fn scope(key: &Value) -> &'static str {
-    let key = key.as_str().unwrap_or_default();
-    let folder = key.starts_with("folder:");
-    let other = if folder { PRESET } else { ONE };
-    known(key).map_or(other, |row| row.5)
+pub(crate) fn shares(key: &str) -> bool {
+    known(key).map_or(key.starts_with("folder:"), |row| row.5)
 }
 
 // Where people keep AppImages, below the home; found() adds Downloads and what
@@ -566,16 +551,14 @@ const RISKS: [Risk; 4] = [
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
 // those that it does not name; the `areas` in which that places them, each with the
-// titles of what is on elsewhere and has `reached` into it; how risky all that is on is
-// together (`risk`), as the riskiest row, or empty where nothing is; and what `raises`
-// it, in a sentence. Both name a setting only once, also where it has several rows. A
-// folder that a place rule refuses has no rating of its own: with it no app starts. "off"
-// is a value like any other where a row has no choices, and one with choices but without
-// a value is off too. Each row gets its `area`, or an empty one, what words.rs says of it
-// (`short` and `more`), whether it is `usual`, so that who sums up what is on need not
-// name it, its `scope`, which tells whether the setting is one for several apps, and for
-// a preset (Row), and an empty list of `apps` where it has none yet: only a page of
-// several apps names them (several()).
+// titles of what is on elsewhere and has `reached` into it, once also where that has
+// several rows; and how risky all that is on is together (`risk`), as the riskiest row, or
+// empty where nothing is. A folder that a place rule refuses has no rating of its own: with
+// it no app starts. "off" is a value like any other where a row has no choices, and one
+// with choices but without a value is off too. Each row gets its `area`, or an empty one,
+// what words.rs says of it (`short` and `more`), whether it is `usual`, so that who sums
+// up what is on need not name it, and an empty list of `apps` where it has none yet: only
+// a page of several apps names them (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
@@ -588,7 +571,6 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
-        row["scope"] = scope(&row["key"]).into();
         if row["apps"].is_null() {
             row["apps"] = json!([]);
         }
@@ -606,18 +588,11 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
         json!({"title": title, "reached": on.join(", ")})
     });
     data["areas"] = json!(areas);
-    (data["risk"], data["raises"]) = ("".into(), "".into());
+    data["risk"] = "".into();
     for risk in RISKS {
-        let on = rows.iter().filter(is_on);
-        let on = on.filter(|row| row["rating"] == json!(risk));
-        let mut titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
-        titles.dedup();
-        if !titles.is_empty() {
+        let mut on = rows.iter().filter(is_on);
+        if on.any(|row| row["rating"] == json!(risk)) {
             data["risk"] = json!(risk);
-            data["raises"] = match risk {
-                Risk::Harmless => "Nothing that is on raises it".into(),
-                _ => format!("Set by the riskiest: {}", titles.join(", ")).into(),
-            };
         }
     }
     data["rows"] = rows.into();
@@ -940,8 +915,8 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> (String, [String; 2])
 }
 
 // What stands beside the switch of a folder: its path, where it leads, and why SAM
-// shows it read-only. Where more than the path stands there, that is in quotes, or a
-// folder's name could pass for words of SAM's.
+// shows it read-only. Where more than the path stands there, that is in quotes, so that
+// a program can tell a folder's name from words of SAM's.
 fn beside([path, leads]: &[String; 2], read_only: &[String]) -> String {
     let more = read_only.iter().map(|why| format!("; {why}"));
     let more = leads.clone() + &more.collect::<String>();
@@ -1165,7 +1140,7 @@ fn wanted<'a>(
 // Each key comes once: "off" and then on again would make what the app has already new
 // (Change::new).
 fn instead(was: &Permissions, to: &Permissions, all: bool) -> Vec<(String, &'static str)> {
-    let keys = SETTINGS.iter().filter(|row| all || row.5 == PRESET);
+    let keys = SETTINGS.iter().filter(|row| all || row.5);
     let own = [was, to].into_iter().flat_map(|of| &of.files.extra_folders);
     // As paths, since put() finds a folder also where it is spelled in another way.
     let own: BTreeSet<_> = own.map(|folder| &folder.path).collect();
@@ -1213,7 +1188,7 @@ pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
         let key = format!("folder:{}", path.display());
         put(&mut all, &key, LEVELS[access as usize + 1].0)?;
     }
-    for row in SETTINGS.iter().filter(|row| row.5 != PRESET) {
+    for row in SETTINGS.iter().filter(|row| !row.5) {
         put(&mut all, row.0, "off")?;
     }
     Ok(all)
@@ -1223,7 +1198,7 @@ pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
 pub(crate) fn sheet(host: &Host, preset: &Permissions) -> Vec<Value> {
     let led = places::judge(host, preset, &[]).map(|all| all.granted());
     let mut rows = rows(host, vec![], &led.unwrap_or_default(), preset, "", None);
-    rows.retain(|row| scope(&row["key"]) == PRESET);
+    rows.retain(|row| row["key"].as_str().is_some_and(shares));
     rows
 }
 
@@ -1531,7 +1506,7 @@ pub fn set(
                         let may = alone.grants(home, &[], &[]);
                         may.iter().any(|(risk, _)| *risk >= Risk::ThinkTwice)
                     };
-                    let on = SETTINGS.iter().filter(|row| row.5 != PRESET).filter(risky);
+                    let on = SETTINGS.iter().filter(|row| !row.5).filter(risky);
                     let text = was.launch != Default::default();
                     for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                         if !stays.contains(&title) {

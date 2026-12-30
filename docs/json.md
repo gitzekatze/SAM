@@ -58,8 +58,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `raises`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -105,16 +105,13 @@ window or for people, and may change or go at any time.
   area names the settings that are on in another one, but by which the app also gets at
   what this one is about, as by X11 at your files. `short` says a row in a few words, or
   holds the path of a folder. SAM adds there where the folder leads, if elsewhere, and
-  why it shows the folder read-only although more is set; only then the path stands in
-  quotes, so that no folder's name passes for SAM's words. `more` explains the row in
-  three texts, which stand in [Permissions](permissions.md) too: what the app can do
-  `with` it, what is missing `without` it, and what is good to `know`. All of these may
-  be empty. `usual` is whether almost every app with a window has the setting, or it says
-  little, so that who sums up what is on need not name it.
-- `scope` in a row is `preset` for a setting that the window changes for several
-  apps at once and that a preset holds, `apps` for one that it changes so too, but
-  no preset holds, and `app` for one that it shows only on an app's own page. The
-  list `apps` in a row is empty, except where `info` names several apps (below).
+  why it shows the folder read-only although more is set. Only then the path stands in
+  quotes: without them, all of `short` is the folder's path, whatever its name says.
+  `more` explains the row in three texts, which stand in [Permissions](permissions.md)
+  too: what the app can do `with` it, what is missing `without` it, and what is good to
+  `know`. All of these may be empty. `usual` is whether almost every app with a window has
+  the setting, or it says little, so that who sums up what is on need not name it.
+- `apps` in a row is an empty list, except where `info` names several apps (below).
 - `undo` in the reply of `set` is what takes the change back, in the form that the
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as
@@ -140,9 +137,10 @@ window or for people, and may change or go at any time.
   change back. Hand them to `set` as they are, each as one argument. SAM judges that
   like any other change, so it may ask again. The list is empty where every app had
   the same values before. `redo`: the words that make it again. An app that SAM must
-  review first, as it could not store all of the change, is not in it. The same change
-  for several apps needs the person's yes also where it takes from one what SAM proposed
-  for it, so a script gets the answer `needs-yes` then.
+  review first, as it could not store all of the change, is not in it, but `undo` can
+  name that app all the same. The same change for several apps needs the person's yes
+  also where it takes from one what SAM proposed for it, so a script gets the answer
+  `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
   `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`
