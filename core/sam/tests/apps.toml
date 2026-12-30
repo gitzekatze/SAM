@@ -5,7 +5,8 @@
 # signs that show as nothing as numbers. `look` names what SAM has in the home,
 # down to its apps' folders and their logs, and the earlier SAM's folders. On a
 # slow computer SAM may say beside the lists that it did not find all: `list`
-# and `quick` leave that out.
+# and `quick` leave that out. `drive` in drive.py mounts a drive that takes a
+# question and never answers by itself, as a network's may.
 tools = '''
 exec 2>&1
 app=appimage-app-1 apps=.local/share/sam-jail/apps
@@ -26,6 +27,19 @@ for name, all in data.items():
     print(f"{name}:")
     for one in all:
         print(json.dumps(one, sort_keys=True))
+END
+cat >drive.py <<'END'
+import ctypes, os, struct, sys
+
+def drive(at, kind):
+    drive = os.open("/dev/fuse", os.O_RDWR)
+    options = f"fd={drive},rootmode={kind},user_id=0,group_id=0".encode()
+    if ctypes.CDLL(None, use_errno=True).mount(b"none", at, b"fuse", 0, options):
+        sys.exit(f"no drive: {os.strerror(ctypes.get_errno())}")
+    # It says once that it is there (FUSE_INIT).
+    first = struct.unpack_from("<IIQ", os.read(drive, 1 << 16))[2]
+    os.write(drive, struct.pack("<IiQ4I2H2I2H2I24x", 80, 0, first, 7, 31, 0, 0, 0, 0, 4096, 1, 0, 0, 0, 0))
+    return drive
 END
 '''
 
@@ -355,7 +369,7 @@ list | sed 1,/^found/d; [ ! -e ran ] || echo "SAM ran it"
 left:
 ''']
 
-# Two drives that take a question and never answer, as a network's may: one lies
+# Two drives that take a question and never answer: one lies
 # in the place of a usual folder, so the program that looks there waits and cannot
 # be ended; the other in the place of a file, and falls silent only when SAM opens
 # it, as it says before what file it is. The list comes all the same, with what the
@@ -368,17 +382,8 @@ format = 1
 Name=App
 ''', '''
 cat >drives.py <<'END'
-import ctypes, os, signal, struct, subprocess, sys
-
-def drive(at, kind):
-    drive = os.open("/dev/fuse", os.O_RDWR)
-    options = f"fd={drive},rootmode={kind},user_id=0,group_id=0".encode()
-    if ctypes.CDLL(None, use_errno=True).mount(b"none", at, b"fuse", 0, options):
-        sys.exit(f"no drive: {os.strerror(ctypes.get_errno())}")
-    # It says once that it is there (FUSE_INIT).
-    first = struct.unpack_from("<IIQ", os.read(drive, 1 << 16))[2]
-    os.write(drive, struct.pack("<IiQ4I2H2I2H2I24x", 80, 0, first, 7, 31, 0, 0, 0, 0, 4096, 1, 0, 0, 0, 0))
-    return drive
+import os, signal, struct, subprocess, sys
+from drive import drive
 
 signal.alarm(40)
 folder, file = drive(b"Applications", "40000"), drive(b"bin/Slow.AppImage", "100000")
@@ -523,6 +528,123 @@ appimage-app-1
 SAM removed the app appimage-app-1
 sam-jail: SAM has no app appimage-app-1
 sam-jail: SAM has no app appimage-app-1
+''']
+
+# How much an app takes on the disk, and where it saves: one that never started has
+# saved nothing. A file with two names counts once, one with a hole of 1 GB by what it
+# takes, and what a link leads to, and what is mounted there, not at all. Of a folder
+# that is closed to SAM it says so by "At least", and leaves it closed. Of an app that was
+# removed there is only what it saved. A link in the place of its home is no folder to
+# open, and an app that SAM does not have takes nothing.
+takes = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fill() { head -c $1 /dev/urandom >"$2"; }
+add App.AppImage; fill 3000000 $at/app/more; "$0" size $app
+mkdir -p $at/home/.in/at; fill 5000000 $at/home/.in/one; ln $at/home/.in/one $at/home/two
+truncate -s 1G $at/home/hole; fill 9000000 big; ln -s "$HOME/big" "$HOME" $at/home
+"$0" --json size $app | sed 's/:[0-9]\{7\},/:N,/g'
+unshare -Urm /bin/sh -c 'mount -t tmpfs none $2/home/.in/at; cp big $2/home/.in/at; "$0" size $1' "$0" $app $at
+mkdir -m 0 $at/home/closed; "$0" size $app; stat -c %a $at/home/closed
+"$0" --json size $app | grep -o '"all":[a-z]*'
+"$0" remove $app --keep-data; "$0" size $app
+mv $at/home home; ln -s . $at/home; "$0" size $app; "$0" size appimage-no-1
+''', '''
+The unpacked app: 3.0 MB
+Files this app saved: Nothing
+{"data":{"all":true,"app":"appimage-app-1","path":"{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home","saved":N,"saved_says":"5.0 MB","unpacked":N,"unpacked_says":"3.0 MB"},"ok":true}
+The unpacked app: 3.0 MB
+Files this app saved: 5.0 MB in "{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home"
+The unpacked app: 3.0 MB
+Files this app saved: At least 5.0 MB in "{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home"
+0
+"all":false
+SAM removed the app appimage-app-1 and kept what it saved
+The unpacked app: Nothing
+Files this app saved: At least 5.0 MB in "{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home"
+The unpacked app: Nothing
+Files this app saved: Nothing
+sam-jail: SAM has no app appimage-no-1
+''']
+
+# An app can put 2,000 folders into each other. The system's tool may not get to the end
+# there, as the one of Ubuntu 26.04 holds each of them open, and a program may have 1,024
+# files open as a rule. SAM then never passes for having counted all: it says so, and
+# its number is all of it only with the 30 MB that lie at the end.
+deep = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >deep.py <<'END'
+import json, os, resource, subprocess, sys
+
+sam, app, home = sys.argv[1:]
+resource.setrlimit(resource.RLIMIT_NOFILE, (1024, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
+here = os.getcwd()
+os.chdir(home)
+for _ in range(2000):
+    os.mkdir("in")
+    os.chdir("in")
+with open("end", "wb") as file:
+    file.write(os.urandom(30_000_000))
+os.chdir(here)
+said = json.loads(subprocess.run([sam, "--json", "size", app], stdout=subprocess.PIPE).stdout)["data"]
+print(said["all"] == (said["saved"] > 30_000_000))
+print(said["all"] != said["saved_says"].startswith(("At least ", "SAM could not count them")))
+END
+add App.AppImage; mkdir $at/home; python3 deep.py "$0" $app $at/home; "$0" remove $app --yes
+''', '''
+True
+True
+SAM removed the app appimage-app-1
+''']
+
+# A drive in what the app saved that never answers. Who ends SAM's count there, as the
+# window does once the person leaves the page, ends the system's tool with it: nobody
+# waits for the drive any more. Else SAM itself ends it after 30 seconds, and says that it
+# could not count.
+waits = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >waits.py <<'END'
+import select, signal, subprocess, sys, time
+from drive import drive
+
+signal.alarm(100)
+slow, asks = drive(sys.argv[3].encode(), "40000"), select.poll()
+asks.register(slow, select.POLLIN)
+count = [sys.argv[1], "size", sys.argv[2]]
+
+def ends():
+    for _ in range(50):
+        if not asks.poll(0):
+            return True
+        time.sleep(0.1)
+    return False
+
+sam = subprocess.Popen(count)
+print("the tool waits", asks.poll(20_000) != [])
+sam.terminate()
+print("code", sam.wait(), "and the tool ended", ends(), flush=True)
+start = time.monotonic()
+subprocess.run(count)
+print("after 30 seconds", 29 < time.monotonic() - start < 40, "the tool ended", ends())
+END
+add App.AppImage; mkdir -p $at/home/drive
+unshare -Urm python3 waits.py "$0" $app $at/home/drive | grep -v '^The unpacked app: '
+''', '''
+the tool waits True
+code -15 and the tool ended True
+Files this app saved: SAM could not count them in "{root}/waits/.local/share/sam-jail/apps/appimage-app-1/home"
+after 30 seconds True the tool ended True
 ''']
 
 # An uninstall takes every app, with what an add that was ended left, and the

@@ -1,0 +1,4 @@
+{"ok": true, "data": {
+  "app": "appimage-example-1", "path": "/home/u/no folder", "all": false,
+  "saved": 1300000000, "saved_says": "At least 1.3 GB", "unpacked": 412000000, "unpacked_says": "412.0 MB"
+}}

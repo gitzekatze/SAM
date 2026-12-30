@@ -154,7 +154,7 @@ END
 
 [rows]
 
-# The replies of `info` and `list` have the fields of the examples the window
+# The replies of `info`, `list` and `size` have the fields of the examples the window
 # is built from, no more and no less, and of the same kinds, also of an app that
 # was removed with its files kept; each setting in the example of `info` is as
 # SAM really gives it; and `info` says the same of the app as `list`. So have the
@@ -185,7 +185,7 @@ def reply(*args):
     return json.loads(subprocess.run([sys.argv[1], "--json", *args], capture_output=True).stdout)
 
 info, apps = reply("info", sys.argv[2]), reply("list")
-for name, real in ("info", info), ("list", apps):
+for name, real in ("info", info), ("list", apps), ("size", reply("size", sys.argv[2])):
     with open(f"{replies}/{name}.json", encoding="utf-8") as file:
         fixed = json.load(file)
     print(name, shape(fixed) == shape(real) or (shape(fixed), shape(real)))
@@ -202,6 +202,7 @@ END
 SAM saved your group "Mine"
 info True
 list True
+size True
 both True
 groups True
 ''']
@@ -3364,6 +3365,7 @@ run True []
 open True []
 stop True []
 logs True []
+size True []
 doctor True []
 version True []
 help True []
@@ -3438,7 +3440,7 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  locations  info  set  set  presets  set  set  set  remove  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
+  add  list  locations  info  set  set  presets  set  set  set  remove  set  set  remove  review  run  open  stop  logs  size  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
      56 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
