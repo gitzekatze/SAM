@@ -1,7 +1,7 @@
-# What the two halves of the test of SAM's window have in common (flow.py, late.py):
-# how they find its parts, press keys and wait. The parts are found by their names
-# through the accessibility interface, as a screen reader finds them, and pressed
-# there or with keys alone. Each step has a line in the log, after the seconds since
+# What flow.py, several.py and late.py, the three parts of the test of SAM's window, have in
+# common: how they find what the window shows, press keys and wait. The window's parts are
+# found by their names through the accessibility interface, as a screen reader finds them,
+# and pressed there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
 import collections, glob, json, os, re, socket, struct, subprocess, sys, time
 import gi
@@ -10,7 +10,7 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib
 
 START = time.monotonic()
-# The seconds that this half of the test may take. After 600 flow.sh cuts it off, and
+# The seconds that this part of the test may take. After 600 flow.sh cuts it off, and
 # then it could not say any more where it was.
 LIMIT = 540
 Box = collections.namedtuple("Box", "x y width height")
@@ -870,6 +870,27 @@ def nothing():
 
 def creates(works):
     see("Create Sandbox", lambda part: button(part, "Create Sandbox", works))
+
+
+# The page of "asks" takes a yes once the person came past its last risky line, here with
+# the keyboard: the window has room for the first of the two alone.
+def passes():
+    creates(False)
+    line_at("X11 / XWayland")
+    creates(True)
+
+
+# The name of the button that takes a folder off the list, which its hover text says too.
+# Among several apps it says of which ones it is the list.
+def removes(folder, *apps):
+    path, of = f"{GLib.get_current_dir()}/{folder}", " of " * bool(apps) + ", ".join(apps)
+    return f'Remove the folder "{path}" from the list{of}. The folder itself is not deleted from your disk.'
+
+
+# Presses the button `name` in the bar with the keyboard alone, which then is there.
+def bar(name):
+    walk(lambda part: part.get_name() == name and part.get_description(), lambda part: "Tab", f"go to {name}")
+    key("Return")
 
 
 # Whether the part is wholly in sight in the smallest window.

@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-# The other half of the steps in SAM's window (flow.py): in a copy of it beside
-# stand-in.sh, for answers that are late or wrong, and with large text. flow.sh runs
+# The steps that the real sam-jail (flow.py, several.py) cannot show: in a copy of SAM's
+# window beside stand-in.sh, for answers that are late or wrong, and with large text. flow.sh runs
 # it, in the folder it works in.
 import json, os, subprocess, sys, time
 
