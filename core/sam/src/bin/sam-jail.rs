@@ -12,6 +12,7 @@
 //   sam-jail [--json] info ID...
 //   sam-jail [--json] set ID... KEY=VALUE... [ID... KEY=VALUE...]...
 //                                  [--where ID... KEY=VALUE... [ID... KEY=VALUE...]...]
+//   sam-jail [--json] set ID -
 //   sam-jail [--json] presets
 //   sam-jail [--json] set preset:NAME [like=ID | KEY=VALUE...]
 //   sam-jail [--json] set ID... like=preset:NAME
@@ -84,7 +85,10 @@
 // KEY: VALUE is one of the row's choices, and "off" takes away; folder:PATH is
 // the folder PATH, one the app has or a new one, which "off" keeps in the app's
 // list and "remove" takes off that (apps::set). For launch.arguments and
-// variable:NAME it is a text, and an empty one takes away. It refuses while
+// variable:NAME it is a text, and an empty one takes away. As every user can read the
+// words of a command, "-" in their place has set read these two, for one app, as a line
+// on stdin: a list in JSON of each key and its text behind it. What is no such line is a
+// wrong argument, of which SAM repeats nothing. It refuses while
 // the app runs, and where the settings changed outside SAM until a review. It
 // writes the permissions file anew, without comments. The words may name several
 // apps, before what changes for them all, and then others with changes of their
@@ -323,6 +327,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
                        change what one app may do, or several
       --where ID... KEY=VALUE...
                            only what still has these values, as for an undo
+  set ID -             change an app's start options by a line on the input, which
+                       other users of the computer cannot read
   presets              show your presets, settings to give to apps, and groups
   set preset:NAME [like=ID | KEY=VALUE...]
                        save a preset, empty or like an app, or change one
@@ -458,6 +464,17 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         }
         ("locations", [at]) if id == "--add" || id == "--remove" => {
             return ended(located(Some((at.as_ref(), id == "--add"))));
+        }
+        // SAM has the whole line before it takes the app's lock (changed()), so one that
+        // stays open holds up nothing.
+        ("set", [from]) if from == "-" => {
+            let all = pairs(&answered()?)?;
+            let all = all.as_chunks().0.iter();
+            let all: Vec<_> = all.map(|[key, to]| (&**key, &**to)).collect();
+            let starts = all.iter().all(|change| apps::takes_text(change.0));
+            return starts
+                .then(|| changed(&[(vec![&id], all, vec![])]))
+                .and_then(ended);
         }
         ("set", _) => {
             let words: Option<Vec<_>> = rest.iter().map(|c| c.to_str()).collect();
@@ -1286,8 +1303,7 @@ fn agreed(
         let asked = writeln!(std::io::stdout(), "{asked}");
         let line = asked.ok().and_then(|()| answered()).unwrap_or_default();
         if !question.page.is_null() {
-            let all = serde_json::from_slice(&line).ok();
-            *change = all.filter(|all: &Vec<_>| !all.is_empty() && all.len() % 2 == 0);
+            *change = pairs(&line);
         }
         keep = keeps(&line);
         keep || line == b"yes"
@@ -1330,14 +1346,22 @@ fn agreed(
     })
 }
 
-// The line that a program answers with, without its end; none where it breaks
-// off or is longer than 16 KiB. SAM reads it byte by byte from the input itself
-// and nothing after it. So what comes too early for the next question still
-// waits there, where agreed() sees it, and not unseen in a buffer. Nothing else
-// in SAM reads this input.
+// The changes in `line`: a list in JSON of each key and its value behind it. None for
+// anything else, without a word on what stands there, which may be a secret.
+fn pairs(line: &[u8]) -> Option<Vec<String>> {
+    let all: Vec<_> = serde_json::from_slice(line).ok()?;
+    (!all.is_empty() && all.len() % 2 == 0).then_some(all)
+}
+
+// The line that a program answers with, or the one with its changes, without its end;
+// none where it breaks off or is longer than 1 MiB, so that a long text pasted by
+// mistake still comes to where SAM says why it refuses it. SAM reads it byte by byte
+// from the input itself and nothing after it. So what comes too early for the next
+// question still waits there, where agreed() sees it, and not unseen in a buffer.
+// Nothing else in SAM reads this input.
 fn answered() -> Option<Vec<u8>> {
     let (mut line, mut byte) = (vec![], [0]);
-    while line.len() <= 16 << 10 {
+    while line.len() <= 1 << 20 {
         match retry_on_intr(|| rustix::io::read(std::io::stdin(), &mut byte)) {
             Ok(1) if byte == *b"\n" => return Some(line),
             Ok(1) => line.extend(byte),
