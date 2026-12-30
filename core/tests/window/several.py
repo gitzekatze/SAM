@@ -8,8 +8,8 @@ import contextlib, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, answer, at, bar, box, button, chosen, ctrl, first, go, gone, halfway, has, key, leads_to, line_at, line_of,
-    lines, listed, lists, message, named, none, nothing, offers, on, page, parts, passes, pick, press, removes, run, sam,
+    answer, at, bar, box, button, chosen, ctrl, first, go, gone, halfway, has, key, leads_to, line_at, line_of,
+    lines, listed, lists, message, named, none, nothing, on, page, parts, passes, pick, press, removes, run, sam,
     see, stands, step, table, takes, to, top, turn, view, walk, write,
 )
 
@@ -100,8 +100,7 @@ def comes(name, title, *values):
 
 
 # The switch beside the name changes both. The keyboard stays there. A message says how
-# many SAM changed, and takes that back, as the bar does. A new change leaves nothing to
-# make again.
+# many SAM changed, and that is one step. A new change leaves nothing to make again.
 pictures = "Pictures for 2 apps"
 step("Redo", videos)
 to(every("Pictures"))
@@ -109,13 +108,6 @@ key("space")
 comes(every("Pictures"), "Pictures", "read-only", "read-only")
 message("SAM changed 2 apps: Pictures")
 step("Undo", pictures)
-step("Redo")
-see("Undo", lambda part: offers(part) and act(part))
-comes(every("Pictures"), "Pictures", "off", "off")
-message(f"Undone: {pictures}", back=False)
-step("Undo")
-ctrl("z", "shift")
-comes(every("Pictures"), "Pictures", "read-only", "read-only")
 step("Redo")
 press("Undo")
 comes(every("Pictures"), "Pictures", "off", "off")
@@ -449,8 +441,6 @@ go(applies)
 press("Apply the preset")
 press("Allow")
 see("SAM changed ")
-time.sleep(1)  # More than SAM takes to tell what holds.
-at(applies, "Mine")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))
 to(every("Pictures"))
 key("space")

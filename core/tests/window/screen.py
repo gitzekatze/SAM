@@ -365,11 +365,11 @@ def line_of(part):
     return part
 
 
-# What gives the key that leads on from a part to the `wanted` line. Tab goes through one
-# line, and then to the next area, whose lines the arrow keys go through. So who is past what
-# they want in the line itself goes to the next one, and back. In the table these keys stay in
-# their column, and the key Left leads back to the line.
-def leads(wanted):
+# What gives the key that leads on from a part to the `wanted` line, and to the part `name` in
+# it. Tab goes through one line, and then to the next area, whose lines the arrow keys go
+# through. So who is past what they want in the line itself goes to the next one, and back. In
+# the table these keys stay in their column, and the key Left leads back to the line.
+def leads(wanted, name=None):
     def by(part):
         here = line_of(part)
         rows = here.parent.inside if here else []
@@ -377,7 +377,8 @@ def leads(wanted):
         if there is None or part is rows[there]:
             return "Tab"
         if here is not part and here.parent.get_name() == TABLE:
-            return "Left"
+            inside = parts(here)
+            return "Tab" if name in [one.get_name() for one in inside[inside.index(part) :]] else "Left"
         return "Down" if rows.index(here) < there or here is rows[there] is not rows[-1] else "Up"
 
     return by
@@ -893,7 +894,8 @@ def first(may):
 # Goes to what changes the setting `name`, and not to the line that it stands in.
 def to(name):
     there = lambda part: part.get_name() == name and part.get_role_name() != "list item"
-    walk(there, leads(lambda row: row.get_name() == name), f"go to the setting {name}")
+    has_it = lambda row: row.get_name() == name or row.parent.get_name() == TABLE and any(map(there, parts(row)))
+    walk(there, leads(has_it, name), f"go to the setting {name}")
 
 
 # Chooses `level` in the menu of the part `name` of the table.

@@ -163,18 +163,43 @@ def column(id, on, wide):
     see(cell(id, on), fits, f"the column of {id} is in sight")
 
 
+# The part `name` gets the keyboard at once, as a screen reader can give it: through fifty
+# columns the keys take too long. Through eight of them they go below.
+def lands(name):
+    see(name, lambda part: part.get_name() == name and part.do("Component", "GrabFocus")[0], f"straight to {name}")
+
+
 # The columns scroll with the keyboard, to the last one and back, in the smallest window
 # and in a wide one. The arrow keys stay in the column.
 for wide, high in (360, 294), (1800, 600):
     size(f"{wide}x{high}")
-    to(cell(ids[-1], True))
+    lands(cell(ids[-1], True))
     column(ids[-1], True, wide)
     run("grim", f"large-text-end-{wide}.png")
     key("Down")
     at(f"Example of {ids[-1]}, Documents: ")
     key("Up")
-    walk(lambda part: part.get_name() == cell(ids[0], False), lambda part: "Left", "go to the first column")
+    column(ids[-1], True, wide)
+    lands(cell(ids[0], False))
     column(ids[0], False, wide)
+
+
+# The Tab key led to a part with a name, in a line of the table or not.
+def stops(inside, step):
+    see("", lambda part: has(part, "FOCUSED") and part.get_name() != "" and bool(line_of(part)) == inside, step)
+
+
+# For the Tab key all heads are one stop, both ways.
+lands(cell(ids[-1], True))
+key("Tab")
+stops(False, "Tab leads on from the last cell")
+opens = "Open the page of Example of "
+lands(opens + ids[0])
+key("Tab")
+stops(True, "Tab leads from the heads to the lines")
+for there in True, False:
+    run("wtype", "-M", "shift", "-k", "Tab", "-m", "shift")
+    see("", lambda part, there=there: has(part, "FOCUSED") and (opens in part.get_name()) == there and not line_of(part))
 size("360x294")
 to(x11)
 key("space")
