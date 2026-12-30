@@ -386,8 +386,8 @@ with Mouse() as mouse:
     see("", lambda part: listed(part, three) and goes(box(part)), "the mouse goes to its row")
     time.sleep(1)  # More than the window takes to know the mouse.
     gui.send_signal(signal.SIGSTOP)
-    with subprocess.Popen(["wtype", "-M", "shift", "-k", "space", "-s", "2000", "-m", "shift"]):
-        time.sleep(1)  # More than the desktop takes for these keys.
+    with subprocess.Popen(["wtype", "-M", "shift", "-k", "space", "-s", "4000", "-m", "shift"]):
+        time.sleep(2)  # More than the desktop takes for these keys.
         for down in 1, 0:
             mouse.does(2, 0x110, down)
     time.sleep(1)  # And for the end of Shift.
