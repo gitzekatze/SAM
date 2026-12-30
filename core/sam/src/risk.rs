@@ -325,9 +325,9 @@ impl Launch {
             .chain(variables)
             .map(|(key, text, what)| {
                 let words = format!(
-                "start with {what}, which can weaken the app's own protections or send its data \
-                 elsewhere"
-            );
+                    "start with {what}, which can weaken the app's own protections, send its data \
+                     elsewhere or let others control the app"
+                );
                 (key, text, words)
             })
     }

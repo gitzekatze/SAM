@@ -505,8 +505,10 @@ You can also store
 [launch arguments and variables](permissions.md#launch-arguments-and-variables) for
 an app. They take the same way: SAM hands the arguments only to the app's own
 program, and the helper sets the variables only for the app. So a variable such as
-`LD_PRELOAD`, which makes a program load foreign code, acts on what runs in the
-app's sandbox, and not on SAM, Bubblewrap or the helper. The helper reads the
+`LD_PRELOAD`, which makes a program load foreign code, acts on the app and all that it
+starts in its sandbox, and not on SAM, Bubblewrap or the helper that sets up the sandbox. SAM's
+stand-ins for a few programs, such as the one that opens links, run in the sandbox as
+part of the app, so it acts on them too. They may do no more than the app. The helper reads the
 variables from a file in memory that the app does not get. So they stand in no
 command of the start, which other users of the computer could read. Where SAM sets a
 variable itself, its value counts, and SAM says at the start, and in the app's log,
@@ -517,7 +519,9 @@ that yours does not.
 - Other users of the computer can usually read the launch arguments while the app
   runs. So they can without SAM, as every program's arguments stand in its command.
 - They can also read the command `sam-jail set`, by which you store a variable, for as
-  long as it runs, also while it waits for your answer.
+  long as it runs, also while it waits for your answer. With `sam-jail set ID -` they
+  cannot, as SAM then reads the text from its input. SAM repeats nothing of a line that
+  it cannot use.
 
 *Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 
@@ -1514,7 +1518,8 @@ that names the removed app:
   and advises you to agree only if you know who made the file. Where another app
   has come from that path since, the file is that app's.
 - An AppImage at any other path becomes an app of its own with an empty home,
-  unless you name the removed app with `--for`.
+  unless you name the removed app with `--for`, or choose the file on that app's page
+  in the window.
 - The list offers no file for a removed app.
 
 **Limit.** Where the AppImage at the old path is unchanged, SAM cannot tell
