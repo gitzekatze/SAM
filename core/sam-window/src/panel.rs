@@ -607,7 +607,7 @@ impl List<'_> {
     fn removes(&self, one: &Row, columns: &Columns) -> Option<gtk::Widget> {
         let path = one.key.strip_prefix("folder:")?;
         let set = self.does(one, "");
-        let remove = removes(self.main, path, move || set("remove"));
+        let remove = removes(self.main, path, "", move || set("remove"));
         let short = gtk::Image::from_icon_name("window-close-symbolic");
         columns.below(LESS, &remove, "child", short);
         Some(remove.upcast())
@@ -753,6 +753,8 @@ impl List<'_> {
                 switch.set_valign(gtk::Align::Center);
                 row.add_suffix(&switch);
                 row.set_activatable_widget(Some(&switch));
+                // With that a screen reader hears only what the row shows, and not the rest.
+                switch.reset_relation(gtk::AccessibleRelation::DescribedBy);
                 (self.each)(&switch);
                 group.add(&row);
                 parts.push(switch);
@@ -858,9 +860,8 @@ impl Area {
     }
 }
 
-// Fills `row` with the `line` that adds a folder of the person's own, by `one`, for the app
-// or for all apps that `set` is about.
-pub fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, set: &Set) {
+// Fills `row` with the `line` that adds a folder of the person's own, by `one`.
+fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, set: &Set) {
     let name = gtk::Label::builder()
         .label(&one.title)
         .use_underline(true)
@@ -880,11 +881,12 @@ pub fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, 
     });
 }
 
-// The button that takes the folder `path` off the list, which `does` that.
-pub fn removes(main: &Rc<Main>, path: &str, does: impl Fn() + 'static) -> gtk::Button {
+// The button that takes the folder `path` off the list, or off those `of` some apps, which
+// `does` that.
+pub fn removes(main: &Rc<Main>, path: &str, of: &str, does: impl Fn() + 'static) -> gtk::Button {
     let says = format!(
-        "Remove the folder {path:?} from the list. The folder itself is not deleted from your \
-         disk."
+        "Remove the folder {path:?} from the list{of}. The folder itself is not deleted from \
+         your disk."
     );
     let remove = gtk::Button::builder()
         .child(&gtk::Label::new(Some("Remove")))

@@ -147,18 +147,28 @@ fn chooses(button: &gtk::MenuButton, ways: &[Choice], now: &str, does: impl Fn(&
     });
 }
 
+// The name of `app` in quotes, as it may call itself "all 3" or "A, B". The ID that tells it
+// from another of that name (Several::show()) stands behind them.
+pub fn quoted(app: &App) -> String {
+    let id = format!(" ({})", app.app);
+    match app.name.strip_suffix(&id) {
+        Some(name) => format!("{name:?}{id}"),
+        None => format!("{:?}", app.name),
+    }
+}
+
 impl Table<'_> {
     // The names of the apps `ids`.
-    fn names(&self, ids: &[String]) -> Vec<&str> {
+    fn names(&self, ids: &[String]) -> Vec<String> {
         let apps = self.apps.iter().filter(|app| ids.contains(&app.app));
-        apps.map(|app| &app.name[..]).collect()
+        apps.map(quoted).collect()
     }
 
     // The same in a few words.
     fn few(&self, ids: &[String]) -> String {
         let names = self.names(ids);
         match names.len() {
-            all if all == self.apps.len() => format!("all {all}"),
+            all if all > 1 && all == self.apps.len() => format!("all {all}"),
             0..=4 => names.join(", "),
             many => format!("{} and {} more", names[..3].join(", "), many - 3),
         }
@@ -205,24 +215,23 @@ impl Table<'_> {
         ask::call(&list, "Permissions");
         let advice = ask::advice();
         let (mut parts, mut seen, mut differ, mut odd) = (vec![], vec![], 0, false);
+        let mut near = None;
         for area in &areas {
             let mut keys: Vec<_> = rows.iter().filter(|one| one.area == area.title).collect();
             keys.dedup_by(|one, other| one.key == other.key);
-            // One app's page adds a variable, as its text is for that app alone.
-            keys.retain(|one| one.key != "variable:");
             let band = gtk::ListBoxRow::new();
             list.append(&band);
+            // One app's page adds a folder or a variable, so that this is for that app alone.
+            // Where a folder goes from all lists, the keyboard comes to the heading.
+            if keys.iter().any(|one| one.key == "folder:") {
+                near = Some(band.clone().upcast());
+            }
+            keys.retain(|one| !["folder:", "variable:"].contains(&&one.key[..]));
             let mut inside = vec![];
             for one in keys {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
                 list.append(&row);
                 parts.push(row.clone().upcast());
-                if one.key == "folder:" {
-                    panel::adds(self.main, one, &row, &beside(8, &[]), self.set);
-                    row.set_sensitive(!self.still());
-                    inside.push((row.downgrade(), false));
-                    continue;
-                }
                 let Some(line) = self.line(&one.key) else {
                     continue;
                 };
@@ -281,7 +290,8 @@ impl Table<'_> {
         climbs(&list, &parts);
         turn(&turns);
         // A line that is out of sight by now leaves the keyboard to the one above it.
-        let mut changed = panel::find(self.last, &parts);
+        let gone = || near.filter(|_| self.last.0.starts_with("folder:"));
+        let mut changed = panel::find(self.last, &parts).or_else(gone);
         let line = |part: &gtk::Widget| part.ancestor(gtk::ListBoxRow::static_type());
         while let Some(row) = changed.as_ref().and_then(line).filter(|r| !r.get_visible()) {
             changed = row.prev_sibling();
@@ -290,7 +300,7 @@ impl Table<'_> {
     }
 
     // Whether all apps run, so that SAM would change none.
-    fn still(&self) -> bool {
+    pub fn still(&self) -> bool {
         self.apps.iter().all(|app| app.running)
     }
 
@@ -350,7 +360,7 @@ impl Table<'_> {
         views.set_valign(gtk::Align::Center);
         ask::call(views, "What the table shows");
         columns.below(TINY, views, "orientation", DOWN);
-        let areas: Vec<_> = self.settings.areas().into_iter().collect();
+        let areas = self.settings.areas();
         let place = self.place.clone();
         views.connect_active_name_notify(clone!(
             #[strong]
@@ -447,12 +457,15 @@ impl Table<'_> {
     // does not.
     fn whole(&self, list: &gtk::ListBox, page: &Page, columns: &Columns) -> gtk::Box {
         let head = |app: &App| {
-            let name = label(&app.name, &["caption"]);
-            name.set_justify(gtk::Justification::Center);
-            name.set_xalign(0.5);
-            name.set_lines(2);
-            name.set_ellipsize(EllipsizeMode::End);
-            name.set_max_width_chars(1);
+            // It has the room of two lines (sam.css), however long the name is. A label would
+            // ask for one, and in that for more width than the cells below.
+            let name = gtk::Inscription::builder()
+                .text(&app.name)
+                .text_overflow(gtk::InscriptionOverflow::EllipsizeEnd)
+                .xalign(0.5)
+                .yalign(0.0)
+                .css_classes(["caption"])
+                .build();
             let both = column(4);
             both.append(&self.main.small(&app.icon));
             both.append(&name);
@@ -713,8 +726,13 @@ impl Table<'_> {
         text.prepend(&has);
         if let Some(path) = one.key.strip_prefix("folder:") {
             let ids = self.ids(line, |cell| cell.is_some_and(|cell| !cell.value.is_empty()));
+            let of = match ids.len() == self.apps.len() && ids.len() > 1 {
+                true => format!(" of all {} apps", ids.len()),
+                false => format!(" of {}", self.few(&ids)),
+            };
             let (set, key) = (self.set.clone(), one.key.clone());
-            let remove = panel::removes(self.main, path, move || set("", &key, &ids, "remove"));
+            let does = move || set("", &key, &ids, "remove");
+            let remove = panel::removes(self.main, path, &of, does);
             remove.set_halign(gtk::Align::Start);
             remove.set_sensitive(!self.still());
             text.append(&remove);

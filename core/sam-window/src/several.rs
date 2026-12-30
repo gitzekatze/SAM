@@ -8,13 +8,13 @@
 // the chosen ones. So to choose an app asks nothing, and the search finds an app also by
 // what it may do. The page rates nothing: how risky each row is comes from sam-jail.
 
-use crate::app::{Set, Sheet};
+use crate::app::{self, Set, Sheet};
 use crate::call::{sam, App, Row, Settings};
 use crate::left::{boxed, column, search, text};
 use crate::list::row;
 use crate::look::{room, state};
 use crate::panel::{gives, Page};
-use crate::table::{Place, Table};
+use crate::table::{quoted, Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
 use crate::{ask, ID};
@@ -492,10 +492,12 @@ impl Several {
         let page = Page::wide(888.max(400 + 88 * apps.len() as i32));
         let warns = ask::group("");
         let warn = |says: &str, about: &str| {
-            warns.add(&ask::signed("dialog-warning-symbolic", &[], says, about));
+            let row = ask::signed("dialog-warning-symbolic", &[], says, about);
+            warns.add(&row);
+            row
         };
         let runs = apps.iter().filter(|app| app.running);
-        let runs: Vec<_> = runs.map(|app| &app.name[..]).collect();
+        let runs: Vec<_> = runs.map(quoted).collect();
         if !runs.is_empty() {
             let runs = runs.join(", ");
             warn(
@@ -503,7 +505,8 @@ impl Several {
                 "",
             );
         }
-        // SAM knows nothing of what a broken app may do, for example: it has no column.
+        // SAM knows nothing of what a broken app may do, for example: it has no column, whose
+        // head would lead to its page.
         let known = |app: &App| info.rows.iter().any(|row| row.apps.contains(&app.app));
         for app in &apps {
             let says = match &app.says[..] {
@@ -511,7 +514,12 @@ impl Several {
                 "" => "SAM cannot tell what this app may do",
                 says => says,
             };
-            warn(says, &format!("{}, {}", app.name, app.app));
+            let row = warn(says, &format!("{}, {}", app.name, app.app));
+            let (main, id) = (self.main.clone(), app.app.clone());
+            ask::goes(&row, &format!("Open the page of {}", app.name), move || {
+                main.turns();
+                app::open(&main, &id);
+            });
         }
         let (mut top, mut changed) = (None, None);
         if !runs.is_empty() || apps.iter().any(|app| !app.says.is_empty() || !known(app)) {
@@ -548,8 +556,7 @@ impl Several {
             let first;
             (first, changed) = table.shows(&page);
             top = top.or(first);
-            let still = apps.iter().all(|app| app.running);
-            let waits = |row: &gtk::Widget| row.set_sensitive(!still);
+            let waits = |row: &gtk::Widget| row.set_sensitive(!table.still());
             let [block, like] = (self.main).block(&chosen, &set, &waits);
             page.add(&block);
             changed = changed.or((last.0 == "like").then_some(like));
@@ -570,13 +577,12 @@ impl Several {
             ));
         }
         // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting, or if a narrow window shows nothing else.
-        let here = !last.0.is_empty()
-            || self.sheet.content.focus_child().is_some()
-            || match self.split.is_collapsed() {
-                true => self.split.shows_content(),
-                false => nowhere,
-            };
+        // row of its setting. A narrow window shows one side alone, and in the other one the
+        // keyboard would be out of sight, and out of reach.
+        let here = match self.split.is_collapsed() {
+            true => self.split.shows_content(),
+            false => !last.0.is_empty() || self.sheet.content.focus_child().is_some() || nowhere,
+        };
         (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
@@ -607,10 +613,10 @@ fn of(info: &Settings, ids: &[String]) -> Settings {
     for row in &mut all.rows {
         row.apps.retain(|app| ids.contains(app));
     }
-    (all.rows).retain(|row| !row.area.is_empty() && !row.apps.is_empty());
+    (all.rows).retain(|row| !row.apps.is_empty());
     let has = |one: &&Row| !one.value.is_empty();
-    let has: Vec<_> = all.rows.iter().filter(has).map(|one| &one.key).collect();
-    let has: Vec<_> = has.into_iter().cloned().collect();
+    let has = all.rows.iter().filter(has).map(|one| one.key.clone());
+    let has: Vec<_> = has.collect();
     (all.rows).retain(|row| !row.key.starts_with("folder:/") || has.contains(&row.key));
     all
 }

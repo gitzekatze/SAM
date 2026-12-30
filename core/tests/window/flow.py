@@ -479,7 +479,7 @@ to("X11 / XWayland")
 key("space")
 see("With this change, appimage-calm-1 may")
 ctrl("z")
-time.sleep(1)  # More than SAM takes to change something.
+time.sleep(2)  # More than SAM takes to change something.
 answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
 step("Undo", folder)
@@ -511,7 +511,7 @@ see("No AppImages Match")
 ctrl("z")
 gone("No AppImages Match")
 ctrl("z")
-time.sleep(1)  # More than SAM takes to change something.
+time.sleep(2)  # More than SAM takes to change something.
 none("With this change")
 step("Undo", 'X11 / XWayland for "calm"')
 
@@ -690,5 +690,5 @@ for by, then, has_it in ("Undo", "Redo", False), ("Redo", "Undo", True), ("Undo"
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Risk of these settings")
     key("Return")
-    time.sleep(1)  # More than SAM takes to change something.
+    time.sleep(2)  # More than SAM takes to change something.
     assert ('videos = "read-only"' in open(settings).read()) == has_it

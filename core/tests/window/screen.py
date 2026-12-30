@@ -394,22 +394,34 @@ def leads(wanted, name=None):
 # the focus is `there`. After each key it waits until that part lost the focus, a
 # second at most, so that a slow computer gets no second key before the first one's
 # work. At the end the focus has a moment, in which a page that just came may take it.
+#
+# A key mostly moves the focus alone, and a picture takes far longer than a key. So one
+# picture does for a second of keys, and only the states of what can have the focus are
+# asked anew after each. If one of these parts is gone, or none that shows has the focus,
+# as on a page that came, there is a new picture before the next key. The end is always
+# seen on a new one.
 def walk(there, by, step):
     moved = False
 
     def comes():
         nonlocal moved
+        can, until = [part for part in parts() if has(part, "FOCUSABLE")], time.monotonic() + 1
         here = [part for part in parts() if has(part, "FOCUSED")]
-        if any(there(part) for part in here):
-            if not moved:
-                return True
-            moved = False
-            time.sleep(0.2)
-        elif here and (name := by(here[0])):
+        while here and time.monotonic() < until:
+            if any(there(part) for part in here):
+                if not moved:
+                    return True
+                moved = False
+                time.sleep(0.2)
+                break
+            if not (name := by(here[0])):
+                break
             run("wtype", "-k", name)
             moved, end = True, time.monotonic() + 1
             while holds(here[0].do("Accessible", "GetState")[0], "FOCUSED") and time.monotonic() < end:
                 time.sleep(0.01)
+            states = [one.unpack()[0] for one in ask([(part, "Accessible", "GetState", None) for part in can])]
+            here = [part for part, now in zip(can, states) if holds(now, "FOCUSED") and holds(now, "SHOWING")]
         return False
 
     see("", lambda part: part is parts()[0] and comes(), step)
@@ -515,9 +527,11 @@ def is_on(row):
     return row["value"] != "off" if row["choices"] else row["value"] != ""
 
 
-# How risky it is, from 0 for "Harmless" to 3, or -1 where it is off.
+# How risky it is, from 0 for "Harmless" to 3, or -1 where it is off. What the app may always do
+# has no key.
 def risk(row):
-    return RATINGS.index(rated(row["rating"])) if is_on(row) and row["rating"] in RATED else -1
+    on = is_on(row) or row["key"] == ""
+    return RATINGS.index(rated(row["rating"])) if on and row["rating"] in RATED else -1
 
 
 RATINGS = "Harmless", "Some access", "Think twice", "Dangerous"
@@ -684,17 +698,17 @@ def stand(row):
 # The table on the page "Several Apps" is about the apps `ids`, and each of its cells says what
 # the real sam-jail says of that app alone, with a rating where the app gets something risky. The
 # lines stand in SAM's areas and their order, each with how many of the apps have it. A folder
-# that is in the list of another app only is off.
+# that is in the list of another app only is off. A folder is added on the page of one app.
 def table(*ids):
     infos = [sam("info", id) for id in ids]
     both = sam("info", *ids)
     order, first = {area["title"]: [] for area in areas(both)}, {}
     for row in both["rows"]:
-        if row["area"] and row["key"] != "variable:" and row["key"] not in first:
+        if row["area"] and row["key"] not in ("variable:", "folder:", *first):
             first[row["key"]] = row
-            order[row["area"]] += [row["title"].replace("_", "") if row["key"] == "folder:" else row["title"]]
+            order[row["area"]] += [row["title"]]
     risks = max(risk(row) for info in infos for row in info["rows"])
-    wanted = [(f"Risk of these settings: {RATINGS[max(risks, 0)]}: ", lambda part: True)]
+    wanted = [(f"Risk of these settings: {RATINGS[risks]}: ", lambda part: True)]
     lines = [name for title, names in order.items() for name in (title, *names)]
 
     def whole(_):
@@ -703,8 +717,6 @@ def table(*ids):
 
     wanted += [("sam-jail-gui", whole)]
     for key, row in first.items():
-        if key == "folder:":
-            continue
         own = [next((one for one in info["rows"] if one["key"] == key), None) for info in infos]
         for info, one in zip(infos, own):
             of = f"{info['name']}, {row['title']}: "
@@ -723,12 +735,16 @@ def table(*ids):
 
 # Whether each sign of the table stands below the head of its app, the middle of one below that
 # of the other, so that nobody takes it for another app's; and level with the name of its line.
-# Each head is whole.
+# Each head has its whole height in what scrolls around it.
 def below_heads(_):
     opens, middle = "Open the page of ", lambda one: one.x + one.width / 2
-    heads = {part.get_name().removeprefix(opens): box(part) for part in parts() if part.get_name().startswith(opens)}
-    tops = [box(part).y for part in parts() if (part.get_role_name(), part.get_name()) == ("list", TABLE)]
-    wrong[:] = [f"The head of {app} is cut" for app, one in heads.items() if one.y + one.height > min(tops, default=0)]
+    whole = {part.get_name().removeprefix(opens): part for part in parts() if part.get_name().startswith(opens)}
+    heads, wrong[:] = {app: box(part) for app, part in whole.items()}, []
+    for app, part in whole.items():
+        while part.get_role_name() != "scroll pane":
+            part = part.parent
+        if heads[app].height > box(part).height:
+            wrong.append(f"The head of {app} is cut")
     signs = [part for part in parts() if line_of(part) and part.get_role_name() not in ("label", "list item")]
     for app, head in heads.items():
         own = [(part.get_name(), box(part)) for part in signs if part.get_name().startswith(f"{app}, ")]
@@ -812,8 +828,8 @@ def in_sight(part):
 def on(id, by=""):
     def way(part):
         rows = part.parent.inside
-        above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
-        return "Up" if by and above else by
+        there = next((at for at, row in enumerate(rows) if part in rows and listed(row, id)), None)
+        return by if not by or there is None else "Up" if there < rows.index(part) else "Down"
 
     walk(lambda part: listed(part, id), way, f"on {id}")
 
@@ -929,9 +945,10 @@ def to(name):
 def takes(name, level):
     to(name)
     key("space")
-    here = lambda part: part.get_name() == level and "menu item" in part.get_role_name()
-    walk(here, lambda part: "Down", f"go to {level} in the menu")
-    key("Return")
+    see("", lambda part: "menu item" in part.get_role_name() and has(part, "FOCUSED"), "the menu is open")
+    # The toolkit tells no name of an entry. The menu for all apps has no "No access".
+    ways = ["No access", "Read-only", "Read & write"][" for all " in name :]
+    key("Down " * ways.index(level) + "Return")
 
 
 # Goes to the line of the setting `name`, where Enter explains it.
@@ -967,9 +984,9 @@ def passes():
 
 
 # The name of the button that takes a folder off the list, which its hover text says too.
-def removes(folder):
+def removes(folder, of=""):
     path = f"{GLib.get_current_dir()}/{folder}"
-    return f'Remove the folder "{path}" from the list. The folder itself is not deleted from your disk.'
+    return f'Remove the folder "{path}" from the list{of}. The folder itself is not deleted from your disk.'
 
 
 # Presses the button `name` in the bar with the keyboard alone, which then is there.
