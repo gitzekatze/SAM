@@ -209,7 +209,7 @@ use crate::links::{self, Portal};
 use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
-use crate::places::{self, var, Host};
+use crate::places::{self, session_var, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
 use crate::risk::{always, Question, Yes};
@@ -385,7 +385,7 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         tell(line);
     };
     let mut once = |app| {
-        let (host, bwrap) = (Host::new(var)?, Bubblewrap::find()?);
+        let (host, bwrap) = (Host::new(session_var)?, Bubblewrap::find()?);
         let mut service = rooms::SERVICE.map(OsString::from).to_vec();
         service.push(bwrap.path().into());
         let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &service);
@@ -474,7 +474,7 @@ pub fn start(
         network,
         all_of_usr: permissions.files.all_of_usr,
     };
-    let mut b = boxes::base(bwrap, host, var, helper, kind)?;
+    let mut b = boxes::base(bwrap, host, session_var, helper, kind)?;
     let at = host.home();
     match new_private_folder(folder.join("home")) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),
@@ -631,7 +631,7 @@ pub fn start(
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
-    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
+    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, session_var, tell)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
     let twin = (!service.is_empty()).then(|| {
         let mut twin = b.twin(record.x86_32)?;
@@ -648,7 +648,7 @@ pub fn start(
         crate::cameras::show(&mut b);
     }
     if desktop.ssh_agent {
-        let at = var("SSH_AUTH_SOCK").unwrap_or_default();
+        let at = session_var("SSH_AUTH_SOCK").unwrap_or_default();
         match host.own_socket(at.as_ref()) {
             Ok(agent) => b.socket(agent, "ssh-agent.sock", "SSH_AUTH_SOCK", ""),
             Err(_) if at.is_empty() => tell("SAM found no SSH agent, as SSH_AUTH_SOCK is not set"),

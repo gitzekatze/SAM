@@ -53,6 +53,7 @@
 // process group of its own, so Ctrl-C in SAM's terminal does not end it
 // before the app.
 
+use crate::apps::failed;
 use crate::boxes::{self, Base, Beside, Bubblewrap};
 use crate::intake::{by, open_folder};
 use crate::places::{self, Host};
@@ -164,7 +165,6 @@ pub(crate) fn started(
     folder: &Path,
 ) -> Result<(Beside, OwnedFd), Error> {
     let not = |why: &str| Error::Failed(why.into());
-    let fail = |e: io::Error| Error::Failed(e.to_string());
     if !Path::new(PIPEWIRE).is_file() {
         return Err(not("PipeWire is not installed"));
     }
@@ -172,8 +172,8 @@ pub(crate) fn started(
     let server = server.map_err(|e| not(&format!("PipeWire does not answer: {e}")))?;
     // What a killed start of the same number left goes first.
     let _ = fs::remove_dir_all(folder);
-    new_private_folder(folder).map_err(fail)?;
-    let own = open_folder(folder, libc::O_PATH).map_err(fail)?;
+    new_private_folder(folder).map_err(failed)?;
+    let own = open_folder(folder, libc::O_PATH).map_err(failed)?;
     let kind = boxes::Kind::App {
         nested_sandboxes: false,
         x86_32: false,
@@ -184,9 +184,9 @@ pub(crate) fn started(
     b.data(Path::new(SETTINGS), "0400", CONFIG)?;
     b.bind(server, format!("{}/pipewire-0", boxes::runtime_folder()));
     b.place(own.into(), Path::new(FOLDER), true);
-    let (report, write) = io::pipe().map_err(fail)?;
+    let (report, write) = io::pipe().map_err(failed)?;
     let mut inside = b.helper(write)?;
-    let (sam, _) = b.stays(&mut inside, false).map_err(fail)?;
+    let (sam, _) = b.stays(&mut inside, false).map_err(failed)?;
     let run = ["--write", FOLDER, "--", PIPEWIRE, "-c", SETTINGS];
     inside.extend(run.map(Into::into));
     let mut command = b.command(inside);
@@ -195,7 +195,7 @@ pub(crate) fn started(
     let child = command.stderr(Stdio::null()).process_group(0).spawn();
     drop(command);
     let mut relay = Beside {
-        child: child.map_err(fail)?,
+        child: child.map_err(failed)?,
         end: report,
         sam: Some(sam),
     };
@@ -204,7 +204,7 @@ pub(crate) fn started(
         if let Ok(socket) = places::open_file(&folder.join("native")).and_then(answering) {
             return Ok((relay, socket));
         }
-        if let Some(ended) = relay.child.try_wait().map_err(fail)? {
+        if let Some(ended) = relay.child.try_wait().map_err(failed)? {
             return Err(not(&format!("it ended at its start: {ended}")));
         }
         if Instant::now() > until {

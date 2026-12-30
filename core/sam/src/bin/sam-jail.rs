@@ -274,7 +274,7 @@ use rustix::termios::{tcflush, QueueSelector};
 use sam::display;
 use sam::inspect::unquoted;
 use sam::intake::{self, Added, Asked, Known, Prepared};
-use sam::places::{self, var, Host};
+use sam::places::{self, session_var, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record, APPS, DATA, PRESETS, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk, Yes};
@@ -522,7 +522,7 @@ fn keeps(yes: &OsString) -> Option<bool> {
 // The folder that the variable `name` names (places::needed), for a command
 // that starts nothing and so needs no Host, which fails where a start would.
 fn needed(name: &str) -> Result<PathBuf, Error> {
-    places::needed(var, name)
+    places::needed(session_var, name)
 }
 
 // SAM's apps, a line each with its state and, below it, what that says; those
@@ -582,7 +582,7 @@ fn brief(app: &Value) -> Vec<String> {
 // What the app `ids` names may do (apps::info), or several (apps::several), as page()
 // tells it. Of several, SAM first says whom it leaves out.
 fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
-    let host = Host::new(var)?;
+    let host = Host::new(session_var)?;
     let (data, id) = match ids {
         [id] => (apps::info(&host, id)?, *id),
         _ => (apps::several(&host, ids)?, "ID..."),
@@ -750,7 +750,7 @@ fn preset(
 // All presets (presets::list), each with what it turns on, as page() tells it, or why
 // SAM cannot use it.
 fn shelf() -> Result<(String, Value), Error> {
-    let data = presets::list(&Host::new(var)?);
+    let data = presets::list(&Host::new(session_var)?);
     let mut lines = vec![];
     for preset in each(&data["presets"]) {
         lines.push(match text(preset, "says") {
@@ -779,7 +779,7 @@ fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
          --for {} --permissions FILE --checksum SUM --yes",
         one.unwrap_or("ID")
     );
-    let host = Host::new(var)?;
+    let host = Host::new(session_var)?;
     let done = apps::set(&host, all, |yes, asked| {
         agreed(yes, &next, asked, &mut None)
     })?;
@@ -838,7 +838,7 @@ fn add(
                    the AppImage you agree to, as sha256sum prints it";
         return Err(Error::Failed(why.into()));
     }
-    let host = Host::new(var)?;
+    let host = Host::new(session_var)?;
     // It holds the app's lock until all is stored.
     let held = Known::of(&host, appimage, by)?;
     let known = held.as_ref();
@@ -848,7 +848,8 @@ fn add(
     // SAM knows too little of the app to recommend anything later.
     let prepare = || -> Result<_, Error> {
         let mut it = intake::prepare(&host, &helper()?, appimage, checksum, itself)?;
-        let x11_only = display::offers_x11(var) && !display::offers_wayland(&host, var);
+        let x11 = display::offers_x11(session_var);
+        let x11_only = x11 && !display::offers_wayland(&host, session_var);
         let (asked, tell) = propose(&host, &it.seen, x11_only)?;
         if it.seen.facts.is_some() {
             it.proposed = asked.text().into();
@@ -1018,7 +1019,8 @@ fn add(
                 // A page may stay open for hours, so SAM reads this computer's
                 // places anew for what the app has not yet, and for each change
                 // below. What it has is as the question lists it.
-                question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
+                question.page =
+                    apps::page(&Host::new(session_var)?, p, &asked, &calls, anyway, &may);
                 question.page["refused"] = refused.as_str().into();
                 question.page["undo"] = std::mem::take(&mut undo).into();
             }
@@ -1040,7 +1042,7 @@ fn add(
         };
         let pairs = change.as_chunks().0.iter();
         let change: Vec<_> = pairs.map(|[key, to]| (&**key, &**to)).collect();
-        let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &change));
+        let then = Host::new(session_var).and_then(|host| apps::changed(&host, &asked, &change));
         refused = match then {
             Ok(then) => {
                 ((asked, before, undo), own) = (then, true);
@@ -1302,7 +1304,7 @@ fn reviewed(
     yes: bool,
     more: &mut Value,
 ) -> Result<(String, Value), Error> {
-    let host = Host::new(var)?;
+    let host = Host::new(session_var)?;
     run::review(&host, id, |asked, text, sum| {
         let (.., says) = sam::menu::others(&host, &AppId::new(id)?, false);
         says.iter().for_each(|line| told(line));
@@ -1344,7 +1346,7 @@ fn seen(home: &Path, id: &AppId) -> Option<(PathBuf, String, bool)> {
 // stopped (run::remove), SAM asks as the first time.
 fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
-    let data = places::data(var, &home);
+    let data = places::data(session_var, &home);
     let app = AppId::there(&home, id)?;
     let was = seen(&home, &app);
     let still = || seen(&home, &app) == was;
@@ -1450,7 +1452,7 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // (`keep`).
 fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
-    let data = places::data(var, &home);
+    let data = places::data(session_var, &home);
     intake::sweep(&home.join(APPS));
     let own = |id: &AppId| {
         let at = id.folder(&home);

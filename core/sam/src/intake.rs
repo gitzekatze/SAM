@@ -201,7 +201,7 @@
 use crate::boxes::{self, Bubblewrap};
 use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
-use crate::places::{self, Host, Judged};
+use crate::places::{self, session_var, Host, Judged};
 use crate::record::{self, AppId, Fingerprint, Record, APPS};
 use crate::run::locked;
 use crate::{apps, escaped, failed, menu, new_private_folder, no_box, open_read_only};
@@ -1189,7 +1189,7 @@ pub fn unpack_box(
 ) -> Result<(Command, PipeReader, Option<PipeWriter>), Error> {
     let itself = tool == Tool::Itself;
     let kind = boxes::Kind::Unpack { itself };
-    let mut b = boxes::base(&Bubblewrap::find()?, host, places::var, helper, kind)?;
+    let mut b = boxes::base(&Bubblewrap::find()?, host, session_var, helper, kind)?;
     b.bind(
         File::open(image).map_err(|e| failed(image, e))?.into(),
         IMAGE,

@@ -172,7 +172,8 @@ fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
 }
 
 // What can be read of the folder `folder`: nothing where it cannot be, and without a
-// word. So this is never for a place rule, which has to fail there (places::entries).
+// word. Never for a place rule or any other check that protects: that has to fail there,
+// as places::entries does.
 pub fn readable_in(folder: &Path) -> impl Iterator<Item = fs::DirEntry> {
     fs::read_dir(folder).into_iter().flatten().flatten()
 }
