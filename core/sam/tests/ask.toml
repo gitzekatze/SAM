@@ -11,9 +11,8 @@
 # has the last line that it got, SAM's reply. A field that is missing in the
 # question, or one more, is an error. Of a question's page it shows first why SAM
 # refused a change, if it did; it keeps the rows in the file `rows`, and shows the
-# rest, but for the groups, which are the same for every app (set.toml, `beside`),
-# and beside it each thing
-# the app may do that no row tells which is on, and the key of each row that its
+# rest, but for the areas and the groups (set.toml, `areas` and `beside`), and beside
+# it each thing the app may do that no row tells which is on, and the key of each row that its
 # own choice rates otherwise. `stored` says whether the app has just these rows
 # by now, and the one that a new app does not have yet. terminal.py answers "y"
 # on a terminal. `review` shows what a script gets from a review: its exit code,
@@ -86,7 +85,7 @@ for line in sam.stdout:
         for grant in may:
             print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
         if page:
-            rows, _ = page.pop("rows"), page.pop("groups")
+            rows, _, _ = page.pop("rows"), page.pop("groups"), page.pop("areas")
             with open("rows", "w") as file:
                 json.dump(rows, file)
             on = [row for row in rows if row["value"] != "off"]
@@ -287,7 +286,7 @@ With these permissions, the app may
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
-page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, GPU acceleration, Files you open with the app, {root}/changed/a\\nb', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
+page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'raises': 'Set by the riskiest: Sound & microphone, Files you open with the app, {root}/changed/a\\nb, GPU acceleration', 'risk': 'some-access', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 done: appimage-app-1
 stored as shown: True
 ''']
@@ -332,7 +331,7 @@ ask '["folder:'$PWD'/shared","read-only"]\n|["folder:'$PWD'/two","read-write"]\n
 python3 -c 'import json
 for row in json.load(open("rows")):
     if row["key"].endswith(("/shared", "/two")):
-        print(row["rating"], row["words"], row["line"], sep="\n")'
+        print(row["rating"], row["words"], row["line"], row["short"], sep="\n")'
 readlink shared; grep ^granted $at/record.toml
 ''', '''
 - [Some access] read "{root}/back/shared", which leads to "{root}/back/one" now
@@ -342,9 +341,11 @@ done: appimage-app-1
 think-twice
 read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
 A folder beside those above, which leads to "{root}/back/two" now.
+~/shared, which leads to "{root}/back/two" now
 think-twice
 read and change "{root}/back/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
 A folder beside those above.
+~/two; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
 one
 granted = ["{root}/back/two", "{root}/back/two"]
 ''']
@@ -444,10 +445,10 @@ not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with 
 done: appimage-app-1
 stored as shown: True
     Network access: full
-    Wayland: true
     Sound & microphone: true
     Documents: read-only
     Files you open with the app: read-write
+    Wayland: true
     Desktop services: true
     Input method: true
     Hide other menu entries for this AppImage: true
