@@ -38,13 +38,13 @@ disallowed-types = [
     { path = "libadwaita::Banner", reason = "ask::banner() shows the text as it is" },
     { path = "libadwaita::ComboRow", reason = "ask::choice() shows the text as it is" },
     { path = "libadwaita::EntryRow", reason = "it reads its text as markup" },
-    { path = "libadwaita::ExpanderRow", reason = "ask::expander() makes one" },
+    { path = "libadwaita::ExpanderRow", reason = "it reads its text as markup" },
     { path = "libadwaita::PasswordEntryRow", reason = "it reads its text as markup" },
     { path = "libadwaita::PreferencesGroup", reason = "ask::group() shows the text as it is" },
     { path = "libadwaita::PreferencesRow", reason = "ask::row() shows the text as it is" },
     { path = "libadwaita::SpinRow", reason = "it reads its text as markup" },
     { path = "libadwaita::StatusPage", reason = "ask::status() shows the text as it is" },
-    { path = "libadwaita::SwitchRow", reason = "ask::switch() shows the text as it is" },
+    { path = "libadwaita::SwitchRow", reason = "ask::sure() shows the text as it is" },
     { path = "libadwaita::Toast", reason = "ask::toast() shows the text as it is" },
 ]
 disallowed-methods = [

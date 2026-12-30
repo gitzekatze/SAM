@@ -9,7 +9,8 @@
 
 use crate::app::Sheet;
 use crate::ask;
-use crate::call::{Changed, Failed, Row};
+use crate::call::{App, Changed, Failed, Row};
+use crate::parts::beside;
 use crate::window::Main;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -111,9 +112,7 @@ pub fn title(rows: &[Row], key: &str, value: &str) -> String {
 pub fn buttons() -> [(gtk::Button, gtk::Label); 2] {
     BUTTONS.map(|[name, icon, does, ..]| {
         let word = gtk::Label::new(Some(name));
-        let both = gtk::Box::builder().spacing(6).build();
-        both.append(&gtk::Image::from_icon_name(icon));
-        both.append(&word);
+        let both = beside(6, &[&gtk::Image::from_icon_name(icon), &word]);
         let button = gtk::Button::builder().child(&both).build();
         button.set_action_name(Some(&format!("win.{does}")));
         ask::call(&button, name);
@@ -194,7 +193,7 @@ impl Main {
                 self.hush(false);
             }
             button.set_tooltip_text(Some(&says));
-            button.update_property(&[gtk::accessible::Property::Description(&says)]);
+            ask::describe(button, &says);
             if step.is_none() && button.is_focus() {
                 gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
             }
@@ -220,14 +219,9 @@ impl Main {
             return format!("{} apps", ids.len());
         };
         let shown = self.shown.borrow();
-        let apps = || shown.iter().flat_map(|list| &list.apps);
-        let Some(app) = apps().find(|app| app.app == *id) else {
-            return id.clone();
-        };
-        match apps().filter(|one| one.name == app.name).count() {
-            1 => format!("{:?}", app.name),
-            _ => format!("{:?} ({id})", app.name),
-        }
+        let mut apps = shown.iter().flat_map(|list| &list.apps);
+        let app = apps.find(|app| app.app == *id);
+        app.map_or(id.clone(), App::quoted)
     }
 
     // Takes the last step back, or makes it again where it goes `forth`: one at a time,
@@ -252,9 +246,8 @@ impl Main {
         self.alters(sheet, words, step.title, Some(forth), None);
     }
 
-    // Has sam-jail change settings by `words`, as sets() does, says why where it did not,
-    // and of which app, whose page may not be open, and has all read anew. Who said no
-    // knows.
+    // Has sam-jail change settings by `words`, as sets() does. Where it does not, a message
+    // says of which app, as its page may not be open (Main::ends()).
     pub fn alters(
         self: &Rc<Self>,
         sheet: Option<Rc<Sheet>>,
@@ -270,22 +263,7 @@ impl Main {
             false => "SAM Did Not Change Your Groups".into(),
         };
         let done = self.sets(sheet.as_ref(), words, title, by, says);
-        let main = self.clone();
-        glib::spawn_future_local(async move {
-            match done.await {
-                Err(e) if e.answer != "needs-yes" => {
-                    ask::tell(&main.window, &fails, &e.why).await;
-                }
-                _ => {}
-            }
-            if let Some(sheet) = sheet {
-                // It may have been built anew beneath the message: a grey one gets the
-                // keyboard again (Sheet::shows()).
-                sheet.greys();
-                sheet.again.set(true);
-            }
-            main.refresh();
-        });
+        self.ends(sheet, fails, None, done);
     }
 
     // Has sam-jail change settings by `words`, for which the page `sheet` waits, and notes

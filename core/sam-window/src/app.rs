@@ -18,7 +18,7 @@ use crate::call::{in_terminal, said, sam, until, Ended, Failed, Info};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
 use crate::undo::title;
-use crate::window::{below, focus, grey, Main, Run};
+use crate::window::{below, focus, grey, tree, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -163,8 +163,10 @@ pub fn open(main: &Rc<Main>, id: &str) {
     main.refresh();
 }
 
-// The same, with the line of the setting `key` open and the keyboard on it.
-pub fn open_at(main: &Rc<Main>, id: &str, key: &str) {
+// The same, with the line of the setting `key` open and the keyboard on it, also where the
+// person folded its `area` before.
+pub fn open_at(main: &Rc<Main>, id: &str, area: &str, key: &str) {
+    panel::mark(&main.folds, area, false);
     open(main, id);
     if let Some(now) = &*main.open.borrow() {
         now.sheet.last.replace((key.into(), String::new()));
@@ -198,18 +200,19 @@ impl Sheet {
         self.content.set_sensitive(false);
     }
 
-    // Shows `shown` as the page's settings. The row that was `changed` gets the
-    // focus, also where the keyboard has not come to it yet from the left, or else the
-    // one at the `top`. But where the person is on the left side, the focus stays there,
-    // unless this page is grey: it is new then, or changed, and a question that closed
-    // above a grey page leaves the focus on the left. Undo, Redo and what turns to this
-    // page keep it in any case.
+    // Shows `shown` as the page's settings, and gives what was changed `last` there, if
+    // anything (find()). That gets the focus, also where the keyboard has not come to it yet
+    // from the left, or else the row at the `top`. But where the person is on the left side,
+    // the focus stays there, unless this page is grey: it is new then, or changed, and a
+    // question that closed above a grey page leaves the focus on the left. Undo, Redo and
+    // what turns to this page keep it in any case.
     pub fn shows(
         &self,
         shown: &impl IsA<gtk::Widget>,
-        changed: Option<gtk::Widget>,
+        last: &Last,
         top: Option<gtk::Widget>,
-    ) {
+    ) -> Option<gtk::Widget> {
+        let changed = find(shown, last);
         let opens = changed.is_none();
         let aside = opens && self.content.get_sensitive() && self.main.aside();
         let aside = aside || self.main.keeps();
@@ -224,7 +227,8 @@ impl Sheet {
         self.content.set_sensitive(on_top);
         // Also of the new rows where the page was not grey before.
         grey(self.content.upcast_ref());
-        if let Some(row) = changed.or(top).filter(|_| on_top && !aside) {
+        let row = changed.clone().or(top);
+        if let Some(row) = row.filter(|_| on_top && !aside) {
             // At once, and to its place once that has a layout: a list that is
             // built anew in between would put the keyboard back to its own row.
             // Not after a change, whose row a screen reader would tell second.
@@ -233,6 +237,7 @@ impl Sheet {
             }
             focus(&row);
         }
+        changed
     }
 
     // Takes the setting whose row is to get the keyboard's focus after a change, or else
@@ -246,9 +251,7 @@ impl Sheet {
         self.of(self.main.keyboard())
     }
 
-    // The setting that the part `at` belongs to. It is empty where there is none. Only the
-    // row of a setting, or a part of its line, or the row of the presets to apply has a
-    // name of two lines (panel.rs, table.rs, Main::block()).
+    // The setting that the part `at` belongs to. It is empty where there is none.
     fn of(&self, mut at: Option<gtk::Widget>) -> Last {
         while let Some(one) = at.filter(|at| at.is_ancestor(&self.content)) {
             if let Some((part, key)) = one.widget_name().split_once('\n') {
@@ -258,6 +261,35 @@ impl Sheet {
         }
         Last::default()
     }
+}
+
+// The name of the `part` that changes the setting `key`, or of its line where that is empty,
+// by which find() has it once the page is built anew. Whatever may get the keyboard back has
+// such a name of two lines, and nothing else has one.
+pub fn named(part: &str, key: &str) -> String {
+    format!("{part}\n{key}")
+}
+
+// What was changed last in `shown`, if anything, and can have the keyboard: that very part,
+// or else its line. A folder that is gone, or never came, leaves its place to the line that
+// adds one, and a line that is out of sight by now to the one above it.
+pub fn find(shown: &impl IsA<gtk::Widget>, (key, part): &Last) -> Option<gtk::Widget> {
+    if key.is_empty() {
+        return None;
+    }
+    let parts = tree(shown.upcast_ref());
+    let find = |part: &str, key: &str| {
+        let name = named(part, key);
+        let is = |one: &&gtk::Widget| one.widget_name() == name && one.is_sensitive();
+        parts.iter().find(is).cloned()
+    };
+    let adds = || find("", "folder:").filter(|_| key.starts_with("folder:"));
+    let mut found = find(part, key).or_else(|| find("", key)).or_else(adds);
+    let line = |part: &gtk::Widget| part.ancestor(gtk::ListBoxRow::static_type());
+    while let Some(row) = found.as_ref().and_then(line).filter(|r| !r.get_visible()) {
+        found = row.prev_sibling();
+    }
+    found
 }
 
 impl AppPage {
@@ -505,53 +537,32 @@ impl AppPage {
         self.ends("Change", done);
     }
 
-    // Has sam-jail review or remove the app, as `how` says.
+    // Has sam-jail review or remove the app, as `how` says. An app that SAM removed loses
+    // its page.
     fn change(self: &Rc<Self>, how: &str) {
         let args = vec![how.to_owned(), self.id.clone()];
         let done = self.main.makes::<IgnoredAny>(Some(&self.sheet), args);
-        let what = if how == "remove" { "Removal" } else { "Review" };
-        self.ends(what, async { done.await.map(|_| ()) });
+        let (app, goes) = (self.clone(), how == "remove");
+        self.ends(if goes { "Removal" } else { "Review" }, async move {
+            done.await?;
+            // What it said at the add may hold no more.
+            app.main.notes.borrow_mut().remove(&app.id);
+            if goes {
+                app.main.toast(&format!("SAM removed {}", app.id));
+                if app.stays() {
+                    app.main.split.set_show_content(false);
+                }
+            }
+            Ok(())
+        });
     }
 
-    // Shows what holds once the change `done` has ended, which is a `what`; the page waits
-    // meanwhile. After a no, or a refusal, that is the same as before. An app that SAM
-    // removed loses its page.
-    fn ends(
-        self: &Rc<Self>,
-        what: &'static str,
-        done: impl Future<Output = Result<(), Failed>> + 'static,
-    ) {
-        let app = self.clone();
-        glib::spawn_future_local(async move {
-            let done = done.await;
-            // What it said at the add may hold no more.
-            if done.is_ok() {
-                app.main.notes.borrow_mut().remove(&app.id);
-            }
-            match done {
-                Ok(()) if what == "Removal" => {
-                    app.main.toast(&format!("SAM removed {}", app.id));
-                    if app.stays() {
-                        app.main.split.set_show_content(false);
-                    }
-                }
-                // Who said no knows. SAM may have done a part of it.
-                Err(e) if e.answer != "needs-yes" => {
-                    // Another app's page may be open by now.
-                    let title = format!("SAM Did Not Finish the {what} of {}", app.id);
-                    let on = ask::offer(&app.main.window, &title, &e.why, way(&e.answer)).await;
-                    // The page may have been built anew beneath the message: a
-                    // grey one gets the focus again (Sheet::shows()).
-                    app.sheet.greys();
-                    if on {
-                        app.leads(&e.answer);
-                    }
-                }
-                _ => {}
-            }
-            app.sheet.again.set(true);
-            app.main.refresh();
-        });
+    // Main::ends() for the change `done` of this app, which is a `what`. Another app's page
+    // may be open by then, so a message names this one.
+    fn ends(self: &Rc<Self>, what: &str, done: impl Future<Output = Result<(), Failed>> + 'static) {
+        let fails = format!("SAM Did Not Finish the {what} of {}", self.id);
+        let (sheet, app) = (Some(self.sheet.clone()), Some(self.clone()));
+        self.main.ends(sheet, fails, app, done);
     }
 
     // Keeps `row` grey while the app runs.
@@ -594,7 +605,6 @@ impl AppPage {
         }
         seen.iter().for_each(|row| group.add(row));
         let mut top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
-        let mut changed = None;
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
@@ -607,15 +617,13 @@ impl AppPage {
             ids: Some(std::slice::from_ref(&self.id)),
             asks: None,
             opens: &self.sheet.opens,
-            // Once only: a later page is built anew without a change of this line.
-            last: &self.sheet.last.take(),
             set: &set,
             each: &|part| self.waits(part),
         };
         // SAM knows nothing of what a broken app may do.
         if !info.settings.rows.is_empty() {
-            let shown = list.shows(&page);
-            (top, changed) = (top.or(Some(shown.top)), shown.changed);
+            let (first, _) = list.shows(&page);
+            top = top.or(Some(first));
         }
         let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
         let ways = ways.build();
@@ -627,7 +635,9 @@ impl AppPage {
             ways.append(&update);
         }
         page.add(&ways);
-        self.sheet.shows(&page.bin, changed, top);
+        // Once only: a later page is built anew without a change of this line.
+        let last = self.sheet.last.take();
+        self.sheet.shows(&page.bin, &last, top);
         self.shown.replace(Some(now));
     }
 }
@@ -662,6 +672,40 @@ impl Main {
             main.changes.set(main.changes.get() - 1);
             done
         }
+    }
+
+    // Waits until the change `done` has ended, for which the page `sheet` waits, and has all
+    // read and shown anew, as SAM may have done a part of it. Where it failed, SAM says why
+    // under the title `fails`, and on the page of an `app` what leads on from there; but who
+    // said no knows.
+    pub fn ends(
+        self: &Rc<Self>,
+        sheet: Option<Rc<Sheet>>,
+        fails: String,
+        app: Option<Rc<AppPage>>,
+        done: impl Future<Output = Result<(), Failed>> + 'static,
+    ) {
+        let main = self.clone();
+        glib::spawn_future_local(async move {
+            let fault = done.await.err().filter(|e| e.answer != "needs-yes");
+            let last = sheet.as_ref().map(|sheet| sheet.last.borrow().clone());
+            let mut on = false;
+            if let Some(e) = &fault {
+                let way = app.as_ref().and_then(|_| way(&e.answer));
+                on = ask::offer(&main.window, &fails, &e.why, way).await;
+            }
+            if let (Some(sheet), Some(last)) = (sheet, last) {
+                // It may have been built anew beneath the message: a grey one gets the
+                // focus again (Sheet::shows()), and what was changed last there.
+                sheet.last.replace(last);
+                sheet.greys();
+                sheet.again.set(true);
+            }
+            if let (Some(app), Some(e), true) = (app, fault, on) {
+                app.leads(&e.answer);
+            }
+            main.refresh();
+        });
     }
 }
 

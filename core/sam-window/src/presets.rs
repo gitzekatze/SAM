@@ -7,9 +7,9 @@
 // sam-jail keeps the presets, and says what each one holds and how risky that is. It
 // also refuses a name, and asks before a preset is replaced, deleted or applied.
 
-use crate::app::{Last, Set, Sheet};
-use crate::call::{sam, Failed, Preset, Presets};
-use crate::left::sign;
+use crate::app::{named, Last, Set, Sheet};
+use crate::call::{sam, Preset, Presets};
+use crate::parts::sign;
 use crate::window::{bar, page, Main};
 use crate::{ask, head, look, panel};
 use adw::prelude::*;
@@ -119,13 +119,13 @@ impl Main {
 
     // The block "My Presets" for the page of the apps `ids`: the field that saves the
     // settings of one app, and the list to apply a preset from, which does `set`, once
-    // there is a preset. `each` gets that list, and so does who asks for the block.
+    // there is a preset. `each` gets that list.
     pub fn block(
         self: &Rc<Self>,
         ids: &[String],
         set: &Set,
         each: &dyn Fn(&gtk::Widget),
-    ) -> [gtk::Widget; 2] {
+    ) -> impl IsA<gtk::Widget> {
         let group = ask::leads(
             "My Presets",
             "A preset is a set of permissions under a name.",
@@ -133,8 +133,6 @@ impl Main {
         let row = ask::choice(
             "Apply one of your presets",
             "It replaces the settings that a preset can hold.",
-            &[],
-            0,
         );
         let apply = ask::button("_Apply", "Apply the preset");
         // By itself, as the toolkit tells a screen reader only of what is grey so.
@@ -149,8 +147,7 @@ impl Main {
             .bidirectional()
             .sync_create()
             .build();
-        // Like the row of a setting, by which a new read finds it (Sheet::place()).
-        row.set_widget_name("\nlike");
+        row.set_widget_name(&named("", "like"));
         let hides: &gtk::Widget = if let [id] = ids {
             group.add(&field(self, Some(format!("like={id}"))));
             row.upcast_ref()
@@ -175,9 +172,8 @@ impl Main {
         ));
         row.add_suffix(&apply);
         group.add(&row);
-        let row = row.upcast();
-        each(&row);
-        [group.upcast(), row]
+        each(row.upcast_ref());
+        group
     }
 }
 
@@ -186,51 +182,39 @@ impl Main {
 // does the name where SAM does not save it.
 fn field(main: &Rc<Main>, like: Option<String>) -> impl IsA<gtk::Widget> + IsA<gtk::Editable> {
     let row = ask::entry("Name for the new preset");
-    let main = main.clone();
+    let to = main.clone();
     row.connect_entry_activated(move |row| {
-        let (main, row, like) = (main.clone(), row.clone(), like.clone());
-        glib::spawn_future_local(async move {
+        let (main, row, like) = (to.clone(), row.clone(), like.clone());
+        to.ends(None, FAILS.into(), None, async move {
             let (name, empty) = (row.text(), like.is_none());
             let mut args = vec!["set".into(), format!("preset:{name}")];
             args.extend(like);
-            let done = sam::<IgnoredAny>(&main.window, &args, &gio::Cancellable::new()).await;
-            match done {
-                Ok(_) if empty => opens(&main, &name),
-                Ok(_) => {
-                    row.set_text("");
-                    // That was no typing, so the button goes again.
-                    row.set_show_apply_button(false);
-                    row.set_show_apply_button(true);
-                    main.toast(&format!("SAM saved your preset {name:?}"));
-                    main.refresh();
-                }
-                Err(e) => tells(&main, &e).await,
+            sam::<IgnoredAny>(&main.window, &args, &gio::Cancellable::new()).await?;
+            if empty {
+                opens(&main, &name);
+                return Ok(());
             }
+            row.set_text("");
+            // That was no typing, so the button goes again.
+            row.set_show_apply_button(false);
+            row.set_show_apply_button(true);
+            main.toast(&format!("SAM saved your preset {name:?}"));
+            Ok(())
         });
     });
     row
 }
 
-// Says why SAM did not make, change or delete a preset. Who said no knows.
-async fn tells(main: &Main, e: &Failed) {
-    if e.answer != "needs-yes" {
-        ask::tell(&main.window, "SAM Did Not Change Your Presets", &e.why).await;
-    }
-}
+// The title of what says why SAM did not make, change or delete a preset.
+const FAILS: &str = "SAM Did Not Change Your Presets";
 
 // Has sam-jail change or delete a preset by `args`, on the page `sheet`, where `last`
 // then gets the keyboard's focus.
 fn change(main: &Rc<Main>, sheet: &Rc<Sheet>, last: Last, args: Vec<String>) {
     sheet.last.replace(last);
     let done = main.makes::<IgnoredAny>(Some(sheet), args);
-    let (main, sheet) = (main.clone(), sheet.clone());
-    glib::spawn_future_local(async move {
-        if let Err(e) = done.await {
-            tells(&main, &e).await;
-        }
-        sheet.again.set(true);
-        main.refresh();
-    });
+    let done = async { done.await.map(|_| ()) };
+    main.ends(Some(sheet.clone()), FAILS.into(), None, done);
 }
 
 // Builds the page of all. After a preset was open, or deleted, its row gets the
@@ -243,7 +227,7 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
          of an app on its page. Apply it there, or to several apps on their page.",
     );
     shown.add(&group);
-    let (last, _) = sheet.last.take();
+    let last = sheet.last.take();
     let mut top = None;
     if main.shelf.adds.get() {
         let field = field(main, None);
@@ -291,10 +275,10 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
     for row in &rows {
         group.add(row);
     }
-    let at = all.iter().flatten().position(|one| one.name >= last);
-    let at = at.unwrap_or(rows.len() - 1);
-    let changed = (!last.is_empty()).then(|| rows[at].clone());
-    sheet.shows(&shown, changed, top.or(rows.first().cloned()));
+    let at = all.iter().flatten().position(|one| one.name >= last.0);
+    // It takes the name, too, by which the page finds it (find()).
+    rows[at.unwrap_or(rows.len() - 1)].set_widget_name(&named("", &last.0));
+    sheet.shows(&shown, &last, top.or(rows.first().cloned()));
 }
 
 // Opens the page of the preset `name`, which the next read shows, but not over another
@@ -349,10 +333,9 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         ids: None,
         asks: None,
         opens: &sheet.opens,
-        last: &sheet.place(),
         set: &set,
         each: &|_| {},
     };
-    let shown = list.shows(&page);
-    sheet.shows(&page.bin, shown.changed, Some(shown.top));
+    let (top, _) = list.shows(&page);
+    sheet.shows(&page.bin, &sheet.place(), Some(top));
 }

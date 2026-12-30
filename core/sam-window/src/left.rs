@@ -8,9 +8,10 @@
 // its field ends it. The list asks takes() of each row, and has tell() say the
 // rest.
 
+use crate::parts::{beside, column, list, search, sign, text, Parts};
 use adw::gtk;
 use adw::prelude::*;
-use gtk::{accessible, AccessibleAnnouncementPriority, Button, Label, ToggleButton};
+use gtk::{AccessibleAnnouncementPriority, Button, Label, ToggleButton};
 
 pub struct Left {
     pub all: gtk::Box,
@@ -28,73 +29,29 @@ pub struct Left {
     told: Label,
 }
 
-// A flat button that shows the icon `sign` alone, and does the action `does`. The
-// toolkit takes the tooltip for its name, as it has no other.
-pub fn sign(sign: &str, tip: &str, does: &str) -> Button {
-    Button::builder()
-        .icon_name(sign)
-        .tooltip_text(tip)
-        .action_name(does)
-        .css_classes(["flat", "image-button"])
-        .build()
-}
-
-// A text that takes the room there is, and goes on in the next line where one is
-// full.
-pub fn text(says: &str, styles: &[&str]) -> Label {
-    Label::builder()
-        .label(says)
-        .css_classes(styles.to_vec())
-        .xalign(0.0)
-        .wrap(true)
-        .hexpand(true)
-        .build()
-}
-
-// A search field that `says` what it searches, to a screen reader too.
-pub fn search(says: &str) -> gtk::SearchEntry {
-    let search = gtk::SearchEntry::builder().placeholder_text(says).build();
-    search.update_property(&[accessible::Property::Label(says)]);
-    search
-}
-
-// A list in a frame, called `name`. Tab leads to what a row holds, too.
-pub fn boxed(name: &str) -> gtk::ListBox {
-    let list = gtk::ListBox::builder()
-        .css_classes(["boxed-list"])
-        .selection_mode(gtk::SelectionMode::None)
-        .tab_behavior(gtk::ListTabBehavior::Item)
-        .build();
-    list.update_property(&[accessible::Property::Label(name)]);
-    list
-}
-
-// What a left side holds, one below the other, with room `above` and `below`.
-pub fn column(above: i32, below: i32) -> gtk::Box {
-    gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .margin_start(12)
-        .margin_end(12)
-        .margin_top(above)
-        .margin_bottom(below)
-        .build()
+// The `parts` of a left side, with room `above` and `below` them.
+pub fn side(above: i32, parts: Parts, below: i32) -> gtk::Box {
+    let side = column(8, parts);
+    side.set_margin_start(12);
+    side.set_margin_end(12);
+    side.set_margin_top(above);
+    side.set_margin_bottom(below);
+    side
 }
 
 // The heading `title`, with `button` at its end.
 fn head(title: &str, button: &Button) -> gtk::Box {
-    let head = gtk::Box::default();
-    head.append(&text(title, &["heading"]));
-    head.append(button);
-    head
+    let title = text(title, &["heading"]);
+    title.set_hexpand(true);
+    beside(0, &[&title, button])
 }
 
 impl Left {
-    // Everything above `list`, and the list itself.
-    pub fn new(list: &adw::Bin) -> Left {
+    // Everything above the list, and what holds that, `shown`.
+    pub fn new(shown: &adw::Bin) -> Left {
         let tip = "Search a folder for AppImages";
         let folder = sign("folder-new-symbolic", tip, "win.folder");
-        let named = boxed("AppImage locations");
+        let named = list("AppImage locations", &["boxed-list"]);
         let grey = ["caption", "dim-label"];
         let none = text("No locations yet: add a folder or a file.", &grey);
         none.set_margin_start(10);
@@ -121,17 +78,10 @@ impl Left {
         let seeks = search("Search AppImages");
         let told = text("", &[]);
         told.set_visible(false);
-        let above = column(18, 6);
-        above.append(&head("AppImage locations", &folder));
-        above.append(&named);
-        above.append(&text(always, &grey));
-        above.append(&found);
-        above.append(&three);
-        above.append(&seeks);
-        above.append(&told);
-        let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        all.append(&above);
-        all.append(list);
+        let places = head("AppImage locations", &folder);
+        let always = text(always, &grey);
+        let above: Parts = &[&places, &named, &always, &found, &three, &seeks, &told];
+        let all = column(0, &[&side(18, above, 6), shown]);
         seeks.set_key_capture_widget(Some(&all));
         // A letter from elsewhere, which may hide the row that has the keyboard.
         seeks.connect_changed(|seeks| {

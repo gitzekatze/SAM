@@ -106,9 +106,22 @@ pub struct App {
     #[serde(default)]
     pub failed: bool,
     pub lost: Vec<String>,
+    // Its ID behind its name, where another one has the same name (List::sorted()).
+    #[serde(skip)]
+    apart: String,
 }
 
 impl App {
+    // Its name, with its ID where another one has the same.
+    pub fn called(&self) -> String {
+        format!("{}{}", self.name, self.apart)
+    }
+
+    // That with the name in quotes, as an app may call itself "all 3" or "A, B".
+    pub fn quoted(&self) -> String {
+        format!("{:?}{}", self.name, self.apart)
+    }
+
     // How it is, for its label (look::state): SAM's word for its state, but
     // "lost" while it runs without a part of SAM's protection.
     pub fn is(&self) -> &str {
@@ -144,9 +157,15 @@ pub struct List {
 }
 
 impl List {
-    // The same, each part by name, whatever its case.
+    // The same, each part by name, whatever its case, and apps of one name told apart.
     pub fn sorted(mut self) -> List {
         self.apps.sort_by_key(|app| app.name.to_lowercase());
+        let names: Vec<_> = self.apps.iter().map(|app| app.name.clone()).collect();
+        for app in &mut self.apps {
+            if names.iter().filter(|name| **name == app.name).count() > 1 {
+                app.apart = format!(" ({})", app.app);
+            }
+        }
         let name = |file: &Found| file.shown.rsplit('/').next().map(str::to_lowercase);
         self.found.sort_by_key(name);
         self

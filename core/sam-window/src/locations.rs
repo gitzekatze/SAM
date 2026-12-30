@@ -9,7 +9,7 @@
 
 use crate::ask;
 use crate::call::{sam, Location, Locations};
-use crate::left::text;
+use crate::parts::text;
 use crate::window::{focus, Main};
 use adw::prelude::*;
 use adw::{glib, gtk};
@@ -59,6 +59,7 @@ impl Main {
         let path = text(shown, &["caption"]);
         path.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
         path.set_wrap(false);
+        path.set_hexpand(true);
         let off = gtk::Button::builder()
             .icon_name("window-close-symbolic")
             .tooltip_text("Take it off the list. SAM deletes no file.")
@@ -88,7 +89,7 @@ impl Main {
             .tooltip_text(shown)
             .name(&one.path)
             .build();
-        row.update_property(&[gtk::accessible::Property::Label(shown)]);
+        ask::call(&row, shown);
         row
     }
 

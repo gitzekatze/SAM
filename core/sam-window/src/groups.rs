@@ -10,8 +10,8 @@
 
 use crate::ask;
 use crate::call::Group;
-use crate::left::{boxed, text};
 use crate::look::room;
+use crate::parts::{column, list, text};
 use crate::several::Several;
 use crate::window::focus;
 use adw::prelude::*;
@@ -66,13 +66,9 @@ impl Several {
         let at = (self.main.at(&card.all)).filter(|at| *at != "AdwEntryRow");
         let had = card.all.focus_child();
         let last = at.clone().unwrap_or(card.last.borrow().as_str().into());
-        let (all, list) = (
-            gtk::Box::new(gtk::Orientation::Vertical, 8),
-            boxed("Groups"),
-        );
-        all.append(&text("Groups", &["heading"]));
+        let list = list("Groups", &["boxed-list"]);
         list.set_widget_name("sam-groups");
-        all.append(&list);
+        let all = column(8, &[&text("Groups", &["heading"]), &list]);
         let none = text(
             "Select several apps to save them as a group.",
             &["caption", "dim-label", "sam-says"],

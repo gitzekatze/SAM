@@ -28,7 +28,7 @@ where
     // The toolkit names the subtitle as what describes the row, but then finds
     // no description in it, and a screen reader hears none.
     row.reset_relation(gtk::AccessibleRelation::DescribedBy);
-    row.update_property(&[gtk::accessible::Property::Description(subtitle)]);
+    describe(&row, subtitle);
     row
 }
 
@@ -50,18 +50,9 @@ pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
     signed("dialog-information-symbolic", &["accent"], title, subtitle)
 }
 
-pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
-    let row = plain(adw::SwitchRow::new(), title, subtitle);
-    row.set_active(on);
-    row
-}
-
-// A list of `choices`, of which the one of the number `now` holds.
-pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw::ComboRow {
-    let row = plain(adw::ComboRow::new(), title, subtitle);
-    row.set_model(Some(&gtk::StringList::new(choices)));
-    row.set_selected(now as u32);
-    row
+// A list to choose from, once it has a model.
+pub fn choice(title: &str, subtitle: &str) -> adw::ComboRow {
+    plain(adw::ComboRow::new(), title, subtitle)
 }
 
 // A field for a text, with a pencil, and with the toolkit's button once the person types;
@@ -92,7 +83,7 @@ pub fn leads(title: &str, says: &str) -> adw::PreferencesGroup {
 pub fn advice() -> adw::PreferencesGroup {
     let says = "What SAM noticed. An arrow leads to the setting, and changes nothing.";
     let advice = group("Advice");
-    advice.update_property(&[gtk::accessible::Property::Description(says)]);
+    describe(&advice, says);
     advice
 }
 
@@ -148,6 +139,11 @@ pub fn call(part: &impl IsA<gtk::Accessible>, name: &str) {
     part.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
+// Has a screen reader hear what `part` `says` after its name.
+pub fn describe(part: &impl IsA<gtk::Accessible>, says: &str) {
+    part.update_property(&[gtk::accessible::Property::Description(says)]);
+}
+
 // A page that only says something, with one button, if any.
 pub fn status(title: &str, says: &str, button: Option<&gtk::Button>) -> adw::StatusPage {
     let status = adw::StatusPage::builder()
@@ -179,7 +175,7 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str) -> gtk::Widget {
         says += &format!("\n{full}");
     }
     row.set_tooltip_text(Some(full));
-    row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
+    describe(row, says.trim());
     row.clone().upcast()
 }
 
@@ -223,7 +219,8 @@ fn line(rating: &str, words: &str) -> gtk::Widget {
 // something in that is dangerous, so that nobody grants it by habit.
 pub fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
     let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
-    let sure = dangerous.then(|| switch("I understand what is Dangerous here", "", false));
+    let switch = |says: &str| plain(adw::SwitchRow::new(), says, "");
+    let sure = dangerous.then(|| switch("I understand what is Dangerous here"));
     sure.inspect(|sure| all.add(sure))
 }
 
