@@ -803,8 +803,8 @@ def in_sight(part):
 def on(id, by=""):
     def way(part):
         rows = part.parent.inside
-        above = part in rows and any(listed(row, id) for row in rows[: rows.index(part)])
-        return "Up" if by and above else by
+        there = next((at for at, row in enumerate(rows) if part in rows and listed(row, id)), None)
+        return by if not by or there is None else "Up" if there < rows.index(part) else "Down"
 
     walk(lambda part: listed(part, id), way, f"on {id}")
 
