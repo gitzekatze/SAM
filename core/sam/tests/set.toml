@@ -77,7 +77,7 @@ replied() {
 groups() {
     "$0" --json presets | python3 -c 'import json, sys
 for one in json.load(sys.stdin)["data"]["groups"]:
-    print(one["says"] or " ".join([one["name"], *one["apps"], str(one["changes"])]))'
+    print(one["says"] or " ".join([one["name"], *one["apps"], str(sum(one["changes"].values()))]))'
 }
 unused() {
     python3 -c 'import socket, sys
@@ -105,7 +105,7 @@ for line in sam.stdout:
     keep = asked["keep"] and f" [{asked['keep']}]"
     print("{title} [{button}]".format(**asked) + keep, asked["says"])
     deletes = asked.get("deletes")
-    if deletes != (not asked["may"] and not asked["title"].startswith(("Some", "Set Back"))):
+    if deletes != (not asked["may"] and not asked["title"].startswith(("Some", "Set"))):
         print("deletes:", deletes)
     for grant in asked["may"]:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
@@ -2402,6 +2402,98 @@ SAM removed the app appimage-two-1
 Three.group
 ''']
 
+# The way back to how the person saved a group always asks, also where it only takes
+# something away. What was off then goes off again, also a folder and the files that the
+# person opens, and what was on comes back; start options stay as they are. Undo takes it
+# back. Which apps have a change since, `presets` tells; one that has none SAM leaves out,
+# as one that runs, and the person can keep those that would lose what SAM proposed. A
+# setting that a group's file lacks is off there and gives nothing, nor does a folder
+# without its full path. An app that is not in the group, or a group that is not there or
+# that SAM cannot use, changes nothing.
+returning = ['''
+format = 1
+network.access = "full"
+desktop = { wayland = true, dbus = true }
+files = { extra_folders = [{ path = "/own", access = "read-only" }], folders_off = ["/old"] }
+launch.arguments = "--new"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Music;
+''', '''
+changes() { "$0" --json presets | grep -o '"changes":{[^}]*}'; }
+add; add Two; group Office no $app $two; changes
+other network.access=off folder:/own=off folder:/old=read-only files.opened_files=read-only launch.arguments=--other
+changes; ask no true like=group:Office; stored
+undo=1 python3 ask.py "$0" $app yes true like=group:Office | tee reply; stored; changes
+back yes | tail -n 1; stored
+echo; ask no true $two like=group:Office
+python3 ask.py "$0" $two yes true network.access=off >/dev/null; changes; ask keep true $two like=group:Office; each $app $two
+ask yes true like=group:Office >/dev/null; ask yes true $two like=group:Office
+echo; cat >$presets/Bare.group <<'END'
+format = 1
+[apps.appimage-app-1]
+format = 1
+files.extra_folders = [{ path = "own", access = "read-write" }]
+END
+changes; ask no true like=group:Bare; ask yes true like=group:None
+ask yes true like=group:../Office | cut -c1-62; echo secret >$presets/Office.group; ask yes true like=group:Office; stored
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+"changes":{}
+"changes":{"appimage-app-1":4}
+Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
+Start options stay as they are
+With this change, appimage-app-1 may
+- [Some access] read "/own"
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
+Start options stay as they are
+With this change, appimage-app-1 may
+- [Some access] read "/own"
+- [Think twice] use every network, and services on this computer
+{"note": "There is no folder \"/own\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "files.opened_files=read-only", "folder:/old=read-only", "folder:/own=listed", "network.access=off"]}, "ok": true}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--other network.access=full
+"changes":{}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+
+Set "Office" Back as You Saved It? [Go Back] One app may stop working, as SAM takes away what it proposed for it:
+appimage-app-1: "Files you open with the app"
+SAM also takes from appimage-app-1: "/old"
+Start options stay as they are
+SAM leaves out appimage-two-1: All is as you saved it already
+With this change, the apps named in each line may
+- [Some access] read "/own": appimage-app-1
+- [Think twice] use every network, and services on this computer: appimage-app-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+"changes":{"appimage-app-1":4,"appimage-two-1":1}
+Set "Office" Back as You Saved It? [Go Back] [Change Only the Others] One app may stop working, as SAM takes away what it proposed for it:
+appimage-app-1: "Files you open with the app"
+SAM also takes from appimage-app-1: "/old"
+Start options stay as they are
+With this change, the apps named in each line may
+- [Some access] read "/own": appimage-app-1
+- [Think twice] use every network, and services on this computer: appimage-app-1, appimage-two-1
+{"data": {"apps": ["appimage-two-1"], "kept": 1, "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others"], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--new network.access=full
+{"data": null, "error": "SAM leaves out appimage-app-1: All is as you saved it already\nSAM leaves out appimage-two-1: All is as you saved it already", "ok": false}
+
+"changes":{"appimage-app-1":4}
+"changes":{}
+Set "Bare" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Network access", "Wayland", "Desktop services", "/own"
+Start options stay as they are
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": null, "error": "You have no group \"None\" with appimage-app-1", "ok": false}
+{"data": null, "error": "\"../Office\" is no name for a preset
+{"data": null, "error": "SAM cannot use your group \"Office\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--other network.access=full
+''']
+
 # Other programs can write a group's file, and a newer SAM another form of it. SAM takes
 # such a file whole or not at all: not one with a value or a setting that it does not
 # know. It says so without a word of the file, changes it in no byte, also as it removes
@@ -3036,8 +3128,8 @@ uninstall True []
 # that is no ID, such as a change. So it is with a variable without a "=", which SAM
 # would else take away, with `info` for an app named twice, and with a word that
 # could be no app's ID. And so it is with a preset for an app beside another change,
-# an app's settings for another app, or a preset's or SAM's proposal for a preset, a preset beside
-# an app, and a removal of one that says what to do with files, as a preset has none. The
+# an app's settings for another app, or a preset's, a group's or SAM's proposal for a
+# preset, a preset beside an app, and a removal of one that says what to do with files, as a preset has none. The
 # words behind --where name the very apps and settings before it, each with a value, or
 # SAM would change what it was to compare first; a preset has none of them. A group has
 # one app at least and nothing beside its apps, what it was is compared for the same
@@ -3071,6 +3163,7 @@ for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "
     "set $app like=preset:One desktop.gpu=true" "set $app like=preset:One like=preset:Two" \
     "set $app like=$two" "set $app $two like=$app" "set preset:One like=preset:Two" \
     "set preset:One like=proposal" "set $app like=proposal desktop.gpu=true" \
+    "set preset:One like=group:Two" "set $app like=group:One desktop.gpu=true" "set group:One like=group:Two" \
     "set preset:One like=$app network.access=off" "set preset:One $app network.access=off" \
     "remove preset:One --keep-data" "remove preset:One --yes --yes" "lst --help" "add App.AppImage --help" \
     "set $app --where $app desktop.gpu=off" "set $app desktop.gpu=true --where" \
@@ -3095,10 +3188,10 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  locations  info  set  presets  set  set  set  remove  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
+  add  list  locations  info  set  presets  set  set  set  remove  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     53 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     56 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True

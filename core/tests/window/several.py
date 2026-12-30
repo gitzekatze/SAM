@@ -390,7 +390,7 @@ lists(*both)
 # back. What is no name SAM refuses in its own words. Then the group stands above the apps,
 # and the table names it. No app changed, and still it is a step.
 saves, of, cross = "Save These 2 as a Group…", 'the group "Office"', "Delete the group Office"
-groups = lambda: [(one["name"], one["apps"], one["changes"]) for one in sam("presets")["groups"]]
+groups = lambda: [(one["name"], one["apps"], len(one["changes"])) for one in sam("presets")["groups"]]
 
 
 # The row of the group says how many `apps` it has, and which. It is low, as five of them
@@ -437,10 +437,24 @@ see(cross, lambda part: min(box(part).height, box(part).width) >= 24)
 step("Undo", of)
 
 # A change of one of its apps works at once, as ever, and the group says that there is one
-# since. "Keep It" has the group remember it, and is a step of its own.
+# since. "Go Back…" asks, sets the app that has it as the group was saved, and names no
+# other. "Keep It" has the group remember the change. Each is a step of its own.
 takes("asks, Pictures: No access", "Read-only")
 see("1 change since you saved this group. It already works.")
 run("grim", "group-changed.png")
+go("Go Back…")
+key("Return")
+see('Set "Office" Back as You Saved It?')
+see('SAM takes from appimage-asks-1: "Pictures"')
+run("grim", "group-back.png")
+answer("Cancel", "Escape")
+press("Go Back…")
+press("Go Back")
+message('SAM changed "asks": back to the group "Office"')
+at("Office")
+gone("since you saved")
+press("Undo")
+see('Undone: back to the group "Office" for "asks"')
 go("Keep It")
 key("Return")
 message('The group "Office" remembers the settings as they are now')

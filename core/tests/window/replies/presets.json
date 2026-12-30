@@ -7,6 +7,6 @@
   {"name": "Old", "says": "SAM cannot use your preset \"Old\": it holds a word that SAM does not know", "risk": "", "areas": [], "rows": []},
   {"name": "Quiet", "says": "", "risk": "harmless", "areas": [], "rows": []}
 ], "groups": [
-  {"name": "Mine", "says": "", "apps": ["appimage-example-1"], "changes": 1},
-  {"name": "Old", "says": "SAM cannot use your group \"Old\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "apps": [], "changes": 0}
+  {"name": "Mine", "says": "", "apps": ["appimage-example-1"], "changes": {"appimage-example-1": 1}},
+  {"name": "Old", "says": "SAM cannot use your group \"Old\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "apps": [], "changes": {}}
 ]}}
