@@ -2,10 +2,10 @@
   "refused": "", "undo": [],
   "risk": "think-twice",
   "areas": [
-    {"title": "Goes out", "reached": ""},
-    {"title": "Sees and hears you", "reached": ""},
-    {"title": "Your files and passwords", "reached": ""},
-    {"title": "Your computer", "reached": ""}
+    {"title": "Goes out", "reached": []},
+    {"title": "Sees and hears you", "reached": []},
+    {"title": "Your files and passwords", "reached": []},
+    {"title": "Your computer", "reached": []}
   ],
   "rows": [
     {"area": "Goes out", "key": "network.access", "title": "Network access", "line": "The internet, your local network and services on this computer.", "short": "Internet and your local network", "more": {"with": "The app can load pages.", "without": "The app has no internet.", "know": ""}, "value": "full", "rating": "think-twice", "words": "use every network, and services on this computer", "asks": "SAM asks you before it gives it.", "usual": false, "changed": false, "proposal": "", "hint": "", "lacks": "", "reached": "", "through": {"value": "", "rating": ""}, "apps": [], "choices": [{"value": "off", "title": "No network", "rating": ""}, {"value": "full", "title": "Full network", "rating": "think-twice"}]},

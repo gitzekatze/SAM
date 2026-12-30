@@ -65,12 +65,11 @@ pub struct Settings {
     pub rows: Vec<Row>,
 }
 
-// An area, and the titles of the settings that are on and reach into it from another
-// one, or none.
+// An area, and the keys of the settings that are on and reach into it from another one.
 #[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Area {
     pub title: String,
-    pub reached: String,
+    pub reached: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -280,7 +279,7 @@ impl Settings {
         let mut all = self.areas.clone();
         for Row { area, .. } in &self.rows {
             if !area.is_empty() && all.iter().all(|one| one.title != *area) {
-                let (title, reached) = (area.clone(), String::new());
+                let (title, reached) = (area.clone(), vec![]);
                 all.push(Area { title, reached });
             }
         }

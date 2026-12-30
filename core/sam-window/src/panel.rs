@@ -452,7 +452,7 @@ impl List<'_> {
 
     // How many of an area's `rows` are on, but for the usual ones, which SAM gives almost
     // every app; and what is on elsewhere and has `reached` in.
-    fn sum(&self, rows: &[&Row], reached: &str) -> String {
+    fn sum(&self, rows: &[&Row], reached: &[String]) -> String {
         let on = rows.iter().filter(|one| gives(one));
         let usual = on.clone().filter(|one| one.usual).count();
         let more = on.count() - usual;
@@ -464,7 +464,9 @@ impl List<'_> {
             (n, _) => says.push(format!("{n} on and the usual")),
         }
         if more == 0 && !reached.is_empty() {
-            says.push(format!("reached by {reached}"));
+            let all = self.settings.rows.iter();
+            let by = titles(all.filter(|one| reached.contains(&one.key)));
+            says.push(format!("reached by {by}"));
         }
         match self.ids {
             _ if !says.is_empty() => says.join(", "),
@@ -844,9 +846,8 @@ impl Area {
     // The sign of the setting in `rows` that gives the app the most here, also from another
     // area.
     pub fn worst<'a>(&self, rows: impl IntoIterator<Item = &'a Row>) -> Sign {
-        let reach = |one: &Row| self.reached.split(", ").any(|title| title == one.title);
         let rows = rows.into_iter();
-        worst(rows.filter(|one| one.area == self.title || reach(one)))
+        worst(rows.filter(|one| one.area == self.title || self.reached.contains(&one.key)))
     }
 }
 

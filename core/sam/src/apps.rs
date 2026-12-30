@@ -568,7 +568,7 @@ const RISKS: [(Risk, &str); 4] = [
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
 // those that it does not name; the `areas` in which that places them, each with the
-// titles of what is on elsewhere and has `reached` into it, once also where that has
+// keys of what is on elsewhere and has `reached` into it, once also where that has
 // several rows; and how risky all that is on is together (`risk`), as the riskiest row, or
 // empty where nothing is. A folder that a place rule refuses has no rating of its own: with
 // it no app starts. "off" is a value like any other where a row has no choices, and one
@@ -609,10 +609,10 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     };
     let areas = words::AREAS.map(|(title, reach, _)| {
         let on = rows.iter().filter(is_on);
-        let on = on.filter(|row| reach.iter().any(|key| row["key"] == *key));
-        let mut on: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        let on = on.filter_map(|row| row["key"].as_str());
+        let mut on: Vec<_> = on.filter(|key| reach.contains(key)).collect();
         on.dedup();
-        json!({"title": title, "reached": on.join(", ")})
+        json!({"title": title, "reached": on})
     });
     data["areas"] = json!(areas);
     data["risk"] = "".into();

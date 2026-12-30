@@ -4,10 +4,10 @@
   "failed": false, "lost": [], "others": [],
   "risk": "harmless",
   "areas": [
-    {"title": "Goes out", "reached": ""},
-    {"title": "Sees and hears you", "reached": ""},
-    {"title": "Your files and passwords", "reached": ""},
-    {"title": "Your computer", "reached": ""}
+    {"title": "Goes out", "reached": []},
+    {"title": "Sees and hears you", "reached": []},
+    {"title": "Your files and passwords", "reached": []},
+    {"title": "Your computer", "reached": []}
   ],
   "rows": [
     {"area": "Goes out", "key": "desktop.links_unasked", "title": "Open links without asking", "line": "Links and files open in other programs without a question.", "short": "Opens links in other programs by itself", "more": {"with": "Links and files that the app opens start in other programs at once. By a link it can also send data out, even without \"Network access\".", "without": "Links still open, as long as \"Desktop services\" is on. Your desktop asks you first about files, about unusual links such as one that starts a game shop, and, where the app has no network, about every web link.", "know": "You can usually leave this off: a file may start as a program outside the sandbox. It does nothing without \"Desktop services\"."}, "value": "off", "rating": "dangerous", "words": "start other programs and send data out by links, without a question", "asks": "SAM asks you, and a simple yes is not enough.", "usual": false, "changed": false, "proposal": "", "hint": "", "lacks": "", "reached": "", "through": {"value": "", "rating": ""}, "apps": [], "choices": [{"value": "off", "title": "Off", "rating": ""}, {"value": "true", "title": "On", "rating": "dangerous"}]},

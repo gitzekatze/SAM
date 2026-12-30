@@ -102,10 +102,10 @@ window or for people, and may change or go at any time.
   through several, these are the widest value and the highest rating.
 - `areas` are the parts of an app's page, and `rows` stand in their order. The `area` of
   a row is the title of one, or empty where the row is no permission. `reached` of an
-  area names the settings that are on in another one, but by which the app also gets at
-  what this one is about, as by X11 at your files. `short` says a row in a few words, or
-  holds the path of a folder. SAM adds there where the folder leads, if elsewhere, and
-  why it shows the folder read-only although more is set. Only then the path stands in
+  area has the `key` of each setting that is on in another one, but by which the app also
+  gets at what this one is about, as by X11 at your files. `short` says a row in a few
+  words, or holds the path of a folder. SAM adds there where the folder leads, if elsewhere,
+  and why it shows the folder read-only although more is set. Only then the path stands in
   quotes: without them, all of `short` is the folder's path, whatever its name says.
   `more` explains the row in three texts, which stand in [Permissions](permissions.md)
   too: what the app can do `with` it, what is missing `without` it, and what is good to
