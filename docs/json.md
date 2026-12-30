@@ -58,8 +58,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -111,6 +111,15 @@ window or for people, and may change or go at any time.
   `with` it, what is missing `without` it, and what is good to `know`. All of these may
   be empty. `usual` is whether almost every app with a window has the setting, or it says
   little, so that who sums up what is on need not name it.
+- `proposal` in a row is a sentence where the setting is not as SAM proposed for the app,
+  and else empty. `changed` is whether the person changed such a setting: with `set`, in
+  the window, by a preset, or by a permissions file. To take a change back is a change
+  like any other, so a setting that is as proposed again is not `changed`. An update
+  keeps what is `changed`, except where the new proposal has the same, and a setting that
+  only the new proposal has otherwise is not `changed`. If the person sets such a one as
+  proposed and takes that back, it is `changed`, although all is as before: they decided it.
+  Without a proposal, as after a change outside SAM, both say nothing in any row, but
+  what the person changes from then on counts once SAM has a new one.
 - `scope` in a row is `preset` for a setting that the window changes for several
   apps at once and that a preset holds, `apps` for one that it changes so too, but
   no preset holds, and `app` for one that it shows only on an app's own page. The

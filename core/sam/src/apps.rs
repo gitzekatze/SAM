@@ -482,7 +482,8 @@ fn own(host: &Host, id: &AppId, r: &Record, permissions: &Permissions) -> Vec<Va
     let always = always(&r.appimage, r.x86_32);
     let shows = id.folder(host.home()).join("hidden").is_file();
     let hides = (!r.removed).then_some(!shows);
-    rows(host, always, &r.granted, permissions, &r.proposed, hides)
+    let proposed = (&r.proposed[..], &r.changed);
+    rows(host, always, &r.granted, permissions, proposed, hides)
 }
 
 // One page for the apps `ids`, each named once, in the form of info(), but with
@@ -651,12 +652,13 @@ pub fn page(
          unless you create its sandbox. SAM also hides menu entries of other programs that start \
          this AppImage without a sandbox, and you can bring them back."
     );
+    let changed = marks(BTreeSet::new(), None, &asked.permissions, &it.proposed);
     let mut rows = rows(
         host,
         always,
         &asked.judged.granted(),
         &asked.permissions,
-        &it.proposed,
+        (&it.proposed, &changed),
         None,
     );
     let folders = iter::zip(folders(&asked.permissions), &asked.judged.shown);
@@ -735,8 +737,10 @@ pub fn changed(
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
-// turn off, as it goes by what the app says of itself (propose.rs), and it says
-// nothing of an extra folder, which it never proposes. `hint` is what the app
+// turn off, as it goes by what the app says of itself (propose.rs), and of an extra
+// folder and a start option that is on it says that it proposed none, as it never
+// does. `changed` is whether the person did that (`marks`, marks()); without a
+// proposal neither says anything. `hint` is what the app
 // may miss by the setting (hint()), and `lacks` what this computer lacks for one
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
 // as many apps know nothing else; and a folder that is not there. `reached` says of a
@@ -754,12 +758,14 @@ fn rows(
     always: Vec<(Risk, String)>,
     led: &[String],
     permissions: &Permissions,
-    proposed: &str,
+    (proposed, marks): (&str, &BTreeSet<String>),
     hides: Option<bool>,
 ) -> Vec<Value> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
     let proposed = Permissions::parse(proposed).ok();
+    let changed = |key: &str| proposed.is_some() && marks.contains(key);
+    let none = proposed.as_ref().map_or("", |_| "SAM proposed none.");
     let missed = hint(permissions);
     // Where each folder that is on leads: as the person confirmed it, else as SAM looks,
     // as for an app that needs a review.
@@ -778,12 +784,12 @@ fn rows(
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |key: &str, title: &str, line: &str| {
         json!({"key": key, "title": title, "line": line, "short": "", "value": "",
-               "rating": "", "words": "", "proposal": "", "hint": "", "lacks": "",
-               "reached": "", "through": {"value": "", "rating": ""}, "choices": []})
+               "rating": "", "words": "", "changed": changed(key), "proposal": "", "hint": "",
+               "lacks": "", "reached": "", "through": {"value": "", "rating": ""}, "choices": []})
     };
     let setting = |(key, title, line, choices): (&str, &str, &str, Choices), at: usize| {
         let mut through = json!({"value": "", "rating": ""});
-        let (line, path, reached, none) = match line {
+        let (line, path, reached, not_there) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
@@ -845,6 +851,7 @@ fn rows(
         let then = then.map_or(at, |then| value(then, key, choices));
         let proposal = match then.cmp(&at) {
             Less => format!("SAM recommends: {}", choices[then].1),
+            Equal if at > 0 && key.starts_with("folder:") => none.into(),
             Equal => String::new(),
             Greater => format!("SAM proposed: {}", choices[then].1),
         };
@@ -860,11 +867,11 @@ fn rows(
             "desktop.sound" if !sound::offered(host) => {
                 "PipeWire is not installed or does not run, so the app has no sound"
             }
-            _ => &none,
+            _ => &not_there,
         };
         json!({"key": key, "title": title, "line": line, "short": short,
                "value": choices[at].0, "rating": rating, "words": words,
-               "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
+               "changed": changed(key), "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
                "lacks": lacks, "reached": reached, "through": through,
                "choices": each.collect::<Vec<_>>()})
     };
@@ -902,7 +909,7 @@ fn rows(
         let mut row = line(&key, title, about);
         if !value.is_empty() {
             (row["value"], row["words"]) = (value.into(), words.into());
-            row["rating"] = json!(Risk::ThinkTwice);
+            (row["rating"], row["proposal"]) = (json!(Risk::ThinkTwice), none.into());
         }
         rows.push(row);
     }
@@ -1030,6 +1037,38 @@ fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTr
         [key.clone(), to.into()]
     };
     changes.iter().map(has).collect()
+}
+
+// The keys of the settings that the person changed in an app and that are not as SAM
+// proposed: those `marked` before, and those that are other in its settings `is` than
+// they `was`, or, as in a new app, than SAM `proposed`. A folder in the list that is off
+// is as one that is not there. Without a proposal nothing says which of them still
+// count, so all stay for the next one, and no page shows them (rows()).
+pub(crate) fn marks(
+    mut marked: BTreeSet<String>,
+    was: Option<&Permissions>,
+    is: &Permissions,
+    proposed: &str,
+) -> BTreeSet<String> {
+    let proposed = Permissions::parse(proposed).ok();
+    let was = was.or(proposed.as_ref()).unwrap_or(is);
+    let has = |of: &Permissions, key: &str| match takes_text(key) {
+        true => of.launch.starts().find(|s| s.0 == key).map(|s| s.1.into()),
+        false => Some(set_to(of, key).to_owned()).filter(|to| to != "off"),
+    };
+    let own = [was, is].into_iter().flat_map(|of| {
+        let folders = of.files.extra_folders.iter();
+        let folders = folders.map(|folder| format!("folder:{}", folder.path.display()));
+        folders.chain(of.launch.starts().map(|start| start.0))
+    });
+    let all = own.chain(SETTINGS.iter().map(|row| row.0.into()));
+    marked.extend(all.filter(|key| has(was, key) != has(is, key)));
+    marked.retain(|key| {
+        proposed
+            .as_ref()
+            .is_none_or(|of| has(of, key) != has(is, key))
+    });
+    marked
 }
 
 // Sets `key` to `value` in `permissions`, both as a row holds them. A folder that is
@@ -1214,7 +1253,8 @@ pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
 // The rows of the preset `preset`, as an app's page has them.
 pub(crate) fn sheet(host: &Host, preset: &Permissions) -> Vec<Value> {
     let led = places::judge(host, preset, &[]).map(|all| all.granted());
-    let mut rows = rows(host, vec![], &led.unwrap_or_default(), preset, "", None);
+    let led = led.unwrap_or_default();
+    let mut rows = rows(host, vec![], &led, preset, ("", &BTreeSet::new()), None);
     rows.retain(|row| scope(&row["key"]) == PRESET);
     rows
 }
@@ -1494,6 +1534,9 @@ pub fn set(
                     return Err(Error::Declined { answer, why });
                 }
                 let mut change = Change::new(host, &was, &record.granted, &changes)?;
+                let marked = mem::take(&mut record.changed);
+                let is = Permissions::parse(&change.text)?;
+                record.changed = marks(marked, Some(&was), &is, &record.proposed);
                 let note = &mut change.read_only;
                 note.extend((!other.is_empty()).then_some(why));
                 let proposed = if ids.len() > 1 { &record.proposed } else { "" };

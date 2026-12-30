@@ -207,7 +207,8 @@
 //   "variable:NAME" with the one that is set as `value`, or adds what follows the
 //   key, "folder:" a folder and "variable:" a variable. Four sentences of a row
 //   are empty where there is nothing to say: `proposal`, what SAM recommends where
-//   more is on than it proposed, or what it proposed where less is; `hint`, what
+//   more is on than it proposed, or what it proposed where less is, and `changed` is
+//   whether it is the person who changed that (apps::marks); `hint`, what
 //   the app may miss by the setting, which at most one row says; `lacks`, what
 //   this computer lacks for it; and `reached`, through which folder that is on the
 //   app still reaches one that is off, and at which level, which `through` holds as

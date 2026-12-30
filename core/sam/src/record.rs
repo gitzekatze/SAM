@@ -60,6 +60,12 @@
 // anew. It is the text, not its values, or the check of every record would no
 // longer fit once SAM knows another permission. It grants nothing.
 //
+// changed holds the keys of the settings that the person changed and that are not
+// as SAM proposed, or that they changed while SAM had no proposal (apps::marks). It
+// grants nothing either, and only tells on the app's page what is the person's own
+// choice. A SAM from before this field calls an app with such a record broken, but
+// loses nothing of it.
+//
 // check is the SHA-256 of the record's other fields and the exact text of
 // permissions.toml: whatever writes the record seals both files with it
 // (write()). Where it does not fit, something other than SAM changed one of
@@ -77,6 +83,7 @@ use crate::permissions::Permissions;
 use crate::{failed, quoted, replace, Error};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -182,6 +189,7 @@ pub struct Record {
     pub name: String,
     pub adding: bool,
     pub proposed: String,
+    pub changed: BTreeSet<String>,
     pub removed: bool,
 }
 
@@ -236,6 +244,7 @@ impl Record {
             name: stored.name,
             adding: stored.adding,
             proposed: stored.proposed,
+            changed: stored.changed,
             removed: stored.removed,
         };
         Ok((record, stored.check))
@@ -246,8 +255,9 @@ impl Record {
     // it fails with the answer "review" (Error::Declined), where the check
     // does not fit, and without it the record then comes without its places
     // `granted`, which prove nothing and may belong to other grants, and
-    // without what SAM `proposed`, which somebody else may have written. Each
-    // error names its file, and for an app that is there, what to do.
+    // without what SAM `proposed` and the person `changed`, which somebody else
+    // may have written. Each error names its file, and for an app that is there,
+    // what to do.
     pub fn kept(
         home: &Path,
         id: &AppId,
@@ -284,6 +294,7 @@ impl Record {
             }
             record.granted.clear();
             record.proposed.clear();
+            record.changed.clear();
         }
         Ok((record, permissions, text))
     }
@@ -328,6 +339,7 @@ impl Record {
             name: self.name.clone(),
             adding: self.adding,
             proposed: self.proposed.clone(),
+            changed: self.changed.clone(),
             removed: self.removed,
             fingerprint: self.fingerprint.clone(),
         };
@@ -375,6 +387,10 @@ pub(crate) struct Stored {
     // look at the app's programs, and after a review of changed settings.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     proposed: String,
+    // Missing in a record of a SAM that did not keep it yet, and where the person
+    // changed nothing.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    changed: BTreeSet<String>,
     // Each missing unless it is true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     adding: bool,
