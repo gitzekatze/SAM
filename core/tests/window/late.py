@@ -777,7 +777,7 @@ point = {"name": "Bubblewrap", "state": "missing", "says": "It is not there"}
 write("stand-in/doctor.json", json.dumps({"ok": True, "data": {"can_run": False, "points": [point]}}))
 replies = open("stand-in/list.json").read()
 lacks = "SAM may not have found every AppImage."
-write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "found": [], "says": lacks}}))
+write("stand-in/list.json", json.dumps({"ok": True, "data": {"apps": [], "left": [], "found": [], "says": lacks}}))
 run("touch", "stand-in/hangs")
 gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")

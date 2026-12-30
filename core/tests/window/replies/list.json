@@ -3,10 +3,7 @@
     {"app": "appimage-example-1", "name": "Example", "icon": "", "running": false, "state": "ready", "says": "",
      "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false, "failed": false, "lost": []}
   ],
-  "left": [
-    {"app": "appimage-old-1", "name": "Old", "icon": "", "running": false, "state": "add-again", "says": "You removed it and kept what it saved. Add its AppImage again to use that.",
-     "path": "/home/u/Old-1.AppImage", "shown": "/home/u/Old-1.AppImage", "terminal": false, "failed": false, "lost": []}
-  ],
+  "left": [],
   "found": [
     {"path": "/home/u/Downloads/Example-2.AppImage", "shown": "/home/u/Downloads/Example-2.AppImage", "for": "appimage-example-1"}
   ],

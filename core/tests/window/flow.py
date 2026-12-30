@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     BACK, MARK, act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key, label,
-    line_at, line_of, lines, listed, marked, message, named, none, nothing, on, page, paints, parts, passes, pick, press,
-    removes, run, sam, see, size, stands, step, switches, to, top, turn, view, walk, ways, write,
+    line_at, line_of, lines, listed, lists, marked, message, named, none, nothing, on, page, paints, parts, passes, pick,
+    press, removes, run, sam, see, size, stands, step, switches, to, top, turn, view, walk, ways, write,
 )
 
 from gi.repository import GLib
@@ -692,3 +692,53 @@ for by, then, has_it in ("Undo", "Redo", False), ("Redo", "Undo", True), ("Undo"
     key("Return")
     time.sleep(2)  # More than SAM takes to change something.
     assert ('videos = "read-only"' in open(settings).read()) == has_it
+
+# The bin asks what becomes of all that the app saved, and Cancel has the keyboard. An app
+# whose files stay is the last in the list, with the keyboard on it, but no app any more.
+kept = "Removed, files kept"
+none(kept)
+press("Remove…")
+see("Remove, Delete Its Files")
+run("grim", "remove.png")
+answer("Cancel", "Escape")
+top("calm")
+press("Remove…")
+press("Remove, Keep Its Files")
+message("SAM removed appimage-calm-1 and kept what it saved", back=False)
+see(kept)
+on("appimage-calm-1")
+files = sorted((one["shown"].split("/")[-1] for one in sam("list")["found"]), key=str.lower)
+lists("appimage-asks-1", *files, "appimage-calm-1")
+run("grim", "kept-list.png")
+press("Sandboxed")
+lists("appimage-asks-1")
+press("All")
+view("Several Apps")
+lists("appimage-asks-1")
+view("One App")
+
+# Its page has only the ways to add it again, which bring back what it saved, and to delete that.
+pick("appimage-calm-1")
+at("You removed it and kept what it saved.")
+label("Removed")
+see("Update from a File…")
+none("Launch", "Documents", "Show the Log")
+run("grim", "kept.png")
+press("Add Again…")
+see("Add This App With What It Saved?")
+agree("Add With Its Files")
+see('SAM added "calm"')
+top("calm")
+none(kept)
+run("ls", f"{apps}calm-1/home/saved")
+press("Remove…")
+press("Remove, Keep Its Files")
+on("appimage-calm-1")
+key("Return")
+press("Delete…")
+see("Delete What It Saved?")
+press("Delete")
+message("SAM deleted what appimage-calm-1 saved", back=False)
+gone(kept)
+at(single)
+assert not os.path.exists(f"{apps}calm-1")
