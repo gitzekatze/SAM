@@ -66,24 +66,28 @@
 # first raise holds for this one too: it serves nothing else, and both budgets are
 # lowered at the end.
 #
-# Raised a third time, by 2,600, for one purpose: the owner decided that the window
-# gets a new design, which shows at one glance what an app can do. Its parts are an
-# app's settings as one list with signs and explanations, one bar with undo and redo,
-# one table for several apps, marks for a person's own changes with a way back to
-# what SAM proposed, and groups of apps that remember their settings. In code units,
-# when this was written:
-# - the shipped code with the list and its explanations, counted: 20,979, which is
-#   1,495 more than without them. A reader who had not written the list wrote it
-#   anew to find what can be spared, and that came to about 45;
+# Raised a third time, by 2,500, for one purpose: the owner decided that the window
+# gets a new design, which shows at one glance what an app can do, and approved up to
+# 3,000 more for it than the 19,484 counted before. Its parts are an app's settings as
+# one list with signs and explanations, one bar with undo and redo, one table for
+# several apps, a search for the apps that have a permission, marks for a person's own
+# changes with a way back to what SAM proposed, and groups of apps that remember their
+# settings. In code units, when this was written:
+# - the shipped code with the list and its explanations, which are written but not
+#   merged yet, counted: 20,979, so 1,495 for them. A reader who had not written them
+#   wrote the window's part anew to find what can be spared, which was about 45;
 # - the repairs that this reading asks for, estimated: 100;
-# - the parts that are not built yet: 710 by their plan. The list came to almost
-#   three times its plan, so these count twice: 1,420.
-# Together 22,499, rounded to 22,500. About 270 of today's code goes when the table
-# for several apps replaces its page; that is the only reserve. This raise serves
-# nothing else either, and both budgets are lowered to what the code and the tests
-# then count when the last of these parts is merged or dropped.
+# - the parts that are not written yet: 710 lines of code by their plan. The list and
+#   its explanations were planned at 510 lines and came to almost three units for each,
+#   so each planned line counts as two units here: 1,420.
+# Together 22,499. The limit is 22,400 all the same: about 270 of today's code can go
+# when the table for several apps replaces its page. Parts of the first raise's list
+# that are still open, such as printers and USB, are not in this number. This raise
+# serves nothing else either. It also moves the day on which the budgets are lowered to
+# what the code and the tests then count: once for all three raises, when the last part
+# of the new design is merged or dropped.
 core_paths = ["core", ".github"]
-core_budget = 22500
+core_budget = 22400
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
