@@ -17,7 +17,7 @@ app that means harm could do with it.
 | Rating | What it means for a question |
 |---|---|
 | Harmless | `sam-jail set` gives it without a question. |
-| Some access | `sam-jail set` gives it without a question, but asks about a [new folder that leads to another place](#files). |
+| Some access | `sam-jail set` gives it without a question, but asks about a [new folder that leads to another place](#all-folders), and before several apps get "Sandboxes of its own". |
 | Think twice | SAM asks before it gives it. |
 | Dangerous | SAM asks, and a plain "y" is not enough: you type `yes` in full, or turn on a switch in the window first. |
 
@@ -27,102 +27,114 @@ when you give an app a changed AppImage, and rates that "Think twice", because
 the new file can read and change all that the app saved. The
 [guide](guide.md#update-an-app) says how a script answers these questions.
 
-## Files
+The permissions stand in four areas. Each is in the one where the worst that an
+app can do with it belongs, so X11 is under "Sees and hears you", although it also
+shows windows. The first three points on each permission are SAM's own words for it.
 
-| Key | Name in SAM | Values | Rating |
+## Goes out
+
+| Key | Name in SAM | In a few words | Rating |
 |---|---|---|---|
-| `files.opened_files` | Files you open with the app | `off`, `read-only`, `read-write` | read: Harmless; change: Some access |
-| `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | `off`, `read-only`, `read-write` | read: Harmless; change: Some access |
-| `folder:PATH` | The folder's path | `off`, `read-only`, `read-write` | read: Some access; change: Think twice |
+| `network.access` | Network access | The internet and your local network | Think twice |
+| `desktop.links_unasked` | Open links without asking | Opens links in other programs by itself | Dangerous |
+| `desktop.ssh_agent` | SSH agent | Uses your SSH keys, but cannot copy them | Dangerous |
+| `desktop.show_in_folder` | Open the file manager | Shows a saved file in your file manager | Harmless; without the network Think twice |
 
-- **Files you open with the app** are the files that you hand to it, by "Open
-  With" in the file manager or by `sam-jail open` and `sam-jail run --open`.
-  The app gets each of these files and nothing else of its folder.
-- **Your folders** are the ones that your desktop knows by these names, also
-  where you moved them.
-- **Other folders** are named by their full path, for example
-  `folder:/mnt/photos`, and never with a `~`. You can allow one that is not there,
-  such as one on a drive that is not plugged in. SAM says so. Create the folder or
-  connect its drive, and the app sees it at its next start. One that is `off` gives
-  the app nothing, but stays in the app's list. `remove` takes it off that list,
-  whether it is on or off. "Off" does not shut a folder out of a larger one that is
-  on: the app still reaches it through that one, and SAM says so beside the folder.
+The values of the network are `off` and `full`. Those of all others on this page
+are `off` and `true`, but for folders and files.
 
-A folder gets a higher rating in two cases:
+An app with "X11 / XWayland" can go out, too, through the windows of others.
 
-- It is Dangerous where it lies in `/root` or `/var`, which belong to the
-  system and its administrator. `/var/home`, `/var/mnt` and `/var/srv` are
-  excepted, as some systems keep people's own folders there.
-- It is at least "Think twice" where it leads to another place than the one
-  that you agreed to, because a link on the way changed.
+### Network access
 
-SAM also asks, whatever the rating, before it gives an app a new folder by a path
-that leads to another place, as a link does, and names that place. This does not
-hold for your folders in the table above, such as Documents: SAM names the place
-there too, but gives such a folder without a question. Nor does it hold where only
-the way to your home is a link of the system's, as on Fedora Atomic.
+- **With it:** It uses the network as any program does: websites, the devices in
+  your home network, such as a printer, and services that run on this computer.
+- **Without it:** The app has no network: websites, sign-ins and updates inside it
+  do not work. With "Desktop services" or "Media controls" a narrow way out
+  remains, for example a mail that it opens in your mail program.
+- **Good to know:** SAM cannot limit it to single websites. Whatever the app can
+  read in your folders, it can then also send away.
 
-Some folders are never shown to an app, and some are shown read-only although
-you allowed changes. The [guide](guide.md#why-a-folder-is-read-only-or-refused)
-says which and why.
+### Open links without asking
 
-An app sees a file only where one of these permissions shows it. A file that
-you pick in the app's file dialog outside of these folders stays out of its
-reach; open that file with the app instead, or allow its folder.
+- **With it:** Links and files that the app opens start in other programs at once.
+  By a link it can also send data out, even without "Network access".
+- **Without it:** Links still open, as long as "Desktop services" is on. Your
+  desktop asks you first about files, about unusual links such as one that starts a
+  game shop, and, where the app has no network, about every web link.
+- **Good to know:** You can usually leave this off: a file may start as a program
+  outside the sandbox. It does nothing without "Desktop services".
 
-## Network
+### SSH agent
 
-| Key | Name in SAM | Values | Rating |
+- **With it:** It can log in to every computer that accepts your keys, also to this
+  one where an SSH server runs here, and sign as you, for example in Git. Usually
+  nothing asks you.
+- **Without it:** The app cannot use your keys, for Git or for logging in to
+  servers.
+- **Good to know:** Only for an app that you would trust with your servers, such as
+  your code editor. It needs "Network access" too. What the app did meanwhile stays
+  done after you switch this off.
+
+SSH is the usual way to log in to other computers, and Git often uses it to send
+your work to a server. An *SSH agent* is a program that holds your SSH keys once
+you unlocked them, and signs with them for other programs.
+
+- **On this computer the app would leave its sandbox.** If you never log in to this
+  computer from another one, you need no SSH server here.
+- **The keys stay in the agent,** and the folder `~/.ssh` stays hidden.
+- **The app sees none of your settings for SSH.** It has a `~/.ssh` of its own in its
+  private home. There it asks once more whether you know a server.
+- **You can make the agent ask you.** `ssh-add -c` adds a key that the agent uses
+  only after your yes each time, `ssh-add -t 1h` one that it forgets after an hour,
+  and `ssh-add -h` one for certain servers alone. `man ssh-add` says more. Not every
+  agent can do all of these. The agent asks in a window, which an app with the
+  permission for X11 can press itself.
+- **An agent that you brought along by `ssh -A`** from another computer counts too:
+  the app then uses the keys that lie there.
+- SAM looks for the agent when the app starts. Where it finds none, the app starts
+  without one, and SAM [says why](guide.md#when-an-app-does-not-work).
+
+### Open the file manager
+
+- **With it:** A button such as "Show in folder" opens your file manager where the
+  file lies.
+- **Without it:** Such a button usually does not work. The app still saves the file,
+  and you look for it yourself.
+- **Good to know:** Your file manager opens any address it is given. For an app
+  without "Network access" this is a way out, so SAM then rates it higher.
+
+## Sees and hears you
+
+| Key | Name in SAM | In a few words | Rating |
 |---|---|---|---|
-| `network.access` | Network access | `off`, `full` | Think twice |
+| `desktop.sound` | Sound & microphone | Plays sound and records your microphone | Some access |
+| `devices.camera` | Webcam | Can film you while it runs | Think twice |
+| `desktop.screen_sharing` | Screen sharing | Your screen or a window, for video calls | Think twice |
+| `desktop.x11` | X11 / XWayland | Such apps can read each other's typing | Think twice |
 
-The app then uses the computer's network as any other program does: the
-internet, the devices in your local network and the services that run on this
-computer. SAM has no filter for single addresses. Without this permission the
-app has no network at all.
+### Sound & microphone
 
-## Desktop
+- **With it:** It plays sound. At any time while it runs, it can also record your
+  microphone and what other apps play, such as the voices in a call, and stop their
+  sound.
+- **Without it:** The app is silent, and in a call nobody hears you.
+- **Good to know:** SAM has one switch for all of it. It passes on sound and nothing
+  else: no camera, and no other app's screen.
 
-In the window these stand under "Display", "Sound and devices" and "Desktop
-integration".
+### Webcam
 
-| Key | Name in SAM | Rating | What the app may do |
-|---|---|---|---|
-| `desktop.wayland` | Wayland | Harmless | Show windows through Wayland, the way in which current desktops let programs draw. |
-| `desktop.x11` | X11 / XWayland | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
-| `desktop.gpu` | GPU acceleration | Some access | Use the graphics cards for drawing and computing. |
-| `desktop.sound` | Sound & microphone | Some access | Play sound, record the microphone and what other apps play, such as the voices in a call, and stop their sound. |
-| `devices.camera` | Webcam | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
-| `desktop.screen_sharing` | Screen sharing | Think twice | Record your screens and windows. Your desktop asks you which, but [often only once](#screen-sharing). It has no effect without "Desktop services". |
-| `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
-| `desktop.dbus` | Desktop services | Harmless | Open links, and use file dialogs, printing, notifications and the tray. |
-| `desktop.saved_logins` | Passwords & keyring | Think twice | Read and change every password in your keyring, the store where programs keep logins; not only the app's own. |
+- **With it:** It can film you at any time while it runs, also when you are not in a
+  call. Do not count on being asked again.
+- **Without it:** The app finds no camera. A video call works without your picture.
+- **Good to know:** Do not rely on the light beside the camera: with some cameras a
+  program can switch it off. For a call, allow "Sound & microphone" too.
 
-The values of each are `off` and `true`.
-
-Seven more you can usually leave as they are. In the window they stand under "Desktop
-integration", and the last two under "Advanced":
-
-| Key | Name in SAM | Rating | What the app may do |
-|---|---|---|---|
-| `desktop.links_unasked` | Open links without asking | Dangerous | Start other programs with links and files, without a question. It can send data out by a link, also without the network permission. It has no effect without "Desktop services". |
-| `desktop.ssh_agent` | SSH agent | Dangerous | [Use your SSH keys](#ssh-agent): log in to computers, also this one, and sign as you. |
-| `desktop.input_method` | Input method | Harmless | Use Fcitx or IBus, with which you type, for example, Chinese or Japanese. |
-| `desktop.media_keys` | Media controls | Harmless | Answer media keys, lock the screen or keep it on. |
-| `desktop.show_in_folder` | Open the file manager | Harmless; without the network Think twice | Open a folder in your file manager. The file manager opens any address that it is handed, also one on the network, so this is a way out for an app without the network. |
-| `files.all_of_usr` | All of /usr | Think twice | Read [all of the folder `/usr`](#all-of-usr), also what you keep there, use the programs in it, and reach any program that listens there. |
-| `engine.nested_sandboxes` | Sandboxes of its own | Some access | Build sandboxes inside its own. Browsers, and apps that are built on a browser engine, such as Electron apps, usually need this to start. More of the kernel is in the app's reach with it. |
-
-Two permissions are worse together: "Passwords & keyring" is rated Dangerous as
-soon as the app also has the network, "Open links without asking" or "Open the
-file manager", because it could then send every password away.
-
-### Camera
+More on cameras:
 
 - **SAM's question is the only one you can count on.** Your desktop may ask you
   once whether the app may use the camera, but often it does not. So allow it only
-  to apps that you would let film you. The light beside the camera is no proof:
-  with some cameras a program can switch it off.
+  to apps that you would let film you.
 - **Browsers and most apps for video calls open the camera themselves.** They get
   the cameras that are there when you start the app. For one that you plug in
   later, start the app again.
@@ -134,21 +146,27 @@ file manager", because it could then send every password away.
   your face, and devices that take in the picture of another one, such as a
   television card. SAM leaves out what also puts pictures out, as many virtual
   cameras do.
-- The camera brings no sound: for a call, allow "Sound & microphone" too.
 
 ### Screen sharing
 
-- **Your desktop asks which screen or window you share, but often only once.**
-  GNOME and KDE tick beforehand that they remember your answer. Unless you untick
-  that, the app can record again without a question, also after a new start, and a
-  remembered window can later be another one with a similar title. Some desktops
-  may not ask at all.
+- **With it:** In a video call you can show your screen or one window. Your desktop
+  asks which, but often remembers your answer, and then the app can record again
+  without a question.
+- **Without it:** The app cannot share your screen. With "X11 / XWayland" it can
+  still record the windows of other such apps.
+- **Good to know:** Where your desktop offers to remember your answer, untick that,
+  and it asks each time. Some desktops ask nothing at all. The app never controls
+  your mouse or keyboard with this. It does nothing without "Desktop services".
+
+More on sharing your screen:
+
+- **GNOME and KDE tick beforehand that they remember your answer.** It then counts
+  after a new start, too, and a remembered window can later be another one with a
+  similar title.
 - **To stop it for sure, switch "Screen sharing" off in SAM.** From its next start
   on, the app then records nothing by this way. Your desktop keeps the answer, and
   GNOME has no page to take it back, so it counts again if you switch the
   permission on again.
-- **The app never controls your mouse and keyboard with it.** Somebody whom you
-  show your screen can only look on.
 - **It works through the desktop's own way to share a screen,** which current
   browsers and apps for video calls use on Wayland. An app that can record the
   screen only in the older way of X11 finds no more with this permission.
@@ -160,6 +178,17 @@ file manager", because it could then send every password away.
   changed by hand counts only in the form in which SAM writes it, without comments
   and blanks around the "=".
 
+### X11 / XWayland
+
+- **With it:** Apps that know only the older way can show their windows. But each of
+  them can read what you type in the others, take pictures of their windows and
+  control them.
+- **Without it:** An app that knows only X11 shows no window. An app that can use
+  Wayland usually misses nothing, if your desktop offers that.
+- **Good to know:** SAM proposes it only where the app or your desktop cannot use
+  Wayland, as far as SAM can tell. While such an app runs, type no password in
+  another X11 app.
+
 ### WirePlumber
 
 WirePlumber is the program that hands out sound and pictures on your desktop.
@@ -170,11 +199,150 @@ says so at the start. That needs WirePlumber 0.5.20 or later. Once your system h
 it, log out and in again. Until you do, the old one runs on, and SAM does not
 notice. An app that opens the camera itself, as most do, still gets it.
 
+## Your files and passwords
+
+| Key | Name in SAM | In a few words | Rating |
+|---|---|---|---|
+| `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | The folder's path | read: Harmless; change: Some access |
+| `files.opened_files` | Files you open with the app | Each file that you hand to it | read: Harmless; change: Some access |
+| `desktop.saved_logins` | Passwords & keyring | Can read and change every password | Think twice; with a way out Dangerous |
+| `folder:PATH` | The folder's path | The folder's path | read: Some access; change: Think twice |
+
+The values of folders and files are `off`, `read-only` and `read-write`.
+
+Four other permissions can reach your files or passwords by another way: "Open links
+without asking", "SSH agent", "X11 / XWayland" and "All of /usr".
+
+### Your folders
+
+- **With it:** Read-only: the app can open and copy every file in it, also in the
+  folders inside. Read & write: it can also add, change, replace and delete files.
+- **Without it:** The app does not see this folder, unless it lies in another one
+  that is on. While "Files you open with the app" is on, you can still hand the app
+  a single file from here, with "Open With" in your file manager.
+- **Documents:** Letters, contracts and tax papers often lie here. You show the app
+  less if you allow it a folder of its own, such as ~/Documents/Example.
+- **Downloads:** Browsers and chat apps save files here, for which they need Read &
+  write. They then also see what other programs have saved here.
+- **Pictures:** Photos often hold the place and the time at which you took them. An
+  app that only shows pictures needs no more than Read-only.
+- **Music:** A player needs no more than Read-only. Read & write is for apps that
+  change or add songs.
+- **Videos:** A player needs no more than Read-only. A video editor needs Read &
+  write to save its films here.
+- **Desktop folder:** It counts for all that lies on your desktop, also what you put
+  there only for a moment.
+
+These are the folders that your desktop knows by these names, also where you moved
+them.
+
+### Files you open with the app
+
+- **With it:** It gets each file that you hand to it with "Open With" in your file
+  manager: this one file and nothing else of its folder. With Read & write it can
+  also change the file.
+- **Without it:** The app does not start with a file that you hand to it, and SAM
+  says why. Files in the folders that are on it can still open by itself.
+- **Good to know:** A file that you pick inside the app, in its own "Open…" window,
+  is something else: the app sees it only if you also allow the folder in which it
+  lies.
+
+On the command line, `sam-jail open` and `sam-jail run --open` hand it a file.
+
+### Passwords & keyring
+
+- **With it:** It can read and change every login that your programs keep in your
+  keyring or KWallet, not only its own.
+- **Without it:** The app cannot keep its login there. It may ask you to sign in
+  again after each start.
+- **Good to know:** It becomes Dangerous as soon as the app also has a way out:
+  "Network access", "Open links without asking" or "Open the file manager". It could
+  then send all your passwords away.
+
+### Other folders
+
+- **With it:** Read-only: the app can open and copy every file in it, also in the
+  folders inside. Read & write: it can also add, change, replace and delete files.
+- **Without it:** The app does not see this folder, unless it lies in another one
+  that is on. It stays in this list until you remove it.
+- **Good to know:** Some folders SAM shows only for reading, even with Read & write:
+  those from which other programs start or load something, and one that is also on
+  as Read-only by another path. Its line then says why.
+
+You add these yourself:
+
+- **The path is the full one,** for example `folder:/mnt/photos`, and never has a `~`.
+- **The folder need not be there,** as with one on a drive that is not plugged in. SAM
+  says so. Create the folder or connect its drive, and the app sees it at its next
+  start.
+- **`remove` takes it off the app's list,** whether it is on or off. While it is `off`,
+  it stays there. Where the app still reaches it through a larger folder, SAM says so
+  beside it.
+
+### All folders
+
+A folder gets a higher rating in two cases:
+
+- It is Dangerous where it lies in `/root` or `/var`, which belong to the
+  system and its administrator. `/var/home`, `/var/mnt` and `/var/srv` are
+  excepted, as some systems keep people's own folders there.
+- It is at least "Think twice" where it leads to another place than the one
+  that you agreed to, because a link on the way changed.
+
+SAM also asks, whatever the rating, before it gives an app a new folder by a path
+that leads to another place, as a link does, and names that place. This does not
+hold for [your folders](#your-folders), such as Documents: SAM names the place
+there too, but gives such a folder without a question. Nor does it hold where only
+the way to your home is a link of the system's, as on Fedora Atomic.
+
+Some folders are never shown to an app, and some are shown read-only although
+you allowed changes. The [guide](guide.md#why-a-folder-is-read-only-or-refused)
+says which and why.
+
+## Your computer
+
+| Key | Name in SAM | In a few words | Rating |
+|---|---|---|---|
+| `desktop.wayland` | Wayland | Shows its windows, apart from other apps | Harmless |
+| `desktop.gpu` | GPU acceleration | Fast graphics, which most apps need | Some access |
+| `devices.game_controllers` | Game controllers | Gamepads and joysticks | Some access |
+| `desktop.dbus` | Desktop services | File dialogs, printing, notifications | Harmless |
+| `desktop.media_keys` | Media controls | Media keys, and keeps the screen on | Harmless |
+| `desktop.input_method` | Input method | Typing in Chinese, Japanese and others | Harmless |
+| `files.all_of_usr` | All of /usr | The programs in /usr, only for reading | Think twice |
+| `engine.nested_sandboxes` | Sandboxes of its own | Browsers usually need this to start | Some access |
+| `launch.arguments` | Launch arguments | Options for each start | Think twice |
+| `variable:NAME` | The variable's name | Variables for each start | Think twice |
+
+### Wayland
+
+- **With it:** It can show windows, and Wayland keeps apps apart: this one does not
+  get what you type in other windows.
+- **Without it:** The app shows no window, unless "X11 / XWayland" is on.
+- **Good to know:** Leave it on for every app that has a window.
+
+### GPU acceleration
+
+- **With it:** It draws with your graphics card, which films, games and web pages
+  need to run smoothly. It can also compute with the card.
+- **Without it:** The app may be slow, and some games and editors may not start.
+- **Good to know:** The card's driver is a large part of the system's core, so a
+  fault in it is within the app's reach. The app can also read the serial number of
+  your monitor.
+
 ### Game controllers
 
-- **You can plug a controller in, or switch it on, while the app runs.** One that
-  you unplug or that falls asleep goes from the app, and comes back with the
-  controller. Games find it that are built with SDL 2.0.16 or newer, Godot or
+- **With it:** It gets the buttons, sticks and triggers, also of a controller that
+  you plug in while it runs. It could also fake their presses for other programs.
+- **Without it:** Games find no controller.
+- **Good to know:** Some games find only a controller that is there when they start.
+  If yours is missing, start the game again. Motion sensors, touchpad and lights do
+  not work.
+
+More on controllers:
+
+- **One that you unplug or that falls asleep** goes from the app, and comes back with
+  the controller. Games find it that are built with SDL 2.0.16 or newer, Godot or
   GLFW, as many games are.
 - **Some programs find only a controller that is there when they start:**
   Electron apps, RetroArch with its usual settings, Dolphin, and games built with
@@ -185,61 +353,61 @@ notice. An app that opens the camera itself, as most do, still gets it.
   sticks, and with newer versions of Wine the Switch's Pro Controller. For these
   Wine wants another way to the device (`hidraw`), by which an app could send it
   any command, so SAM gives it to no app.
-- The app gets the buttons, sticks and triggers. A controller's motion sensors,
-  touchpad and lights stay out of its reach.
 - SAM gives no device that has keys to type with or that is also a mouse, as the
   app could then read what you type or where you point. Some controllers report
   such keys over Bluetooth, and the same one may work with a cable. SAM says at
   the start which controller it left out, and of one that comes later in the
   app's log.
 
-### SSH agent
+### Desktop services
 
-SSH is the usual way to log in to other computers, and Git often uses it to send
-your work to a server. An *SSH agent* is a program that holds your SSH keys once
-you unlocked them, and signs with them for other programs.
+- **With it:** It can open links, show file dialogs, print, send notifications and
+  put its sign in the tray beside the clock.
+- **Without it:** Links, notifications and the tray do not work, and neither does
+  "Screen sharing". Printing and your desktop's file dialogs are missing too, but
+  some apps bring a file dialog of their own.
+- **Good to know:** An app can send a notification under any name, also one that
+  looks like SAM's. So a notification is no proof of who sent it.
 
-- **The app acts as you.** While it runs, it can log in wherever your keys are
-  accepted, and sign what it likes, such as a commit in Git. The agent usually asks
-  you nothing. So turn this on only for an app that you would trust with your
-  servers, such as the editor you program with.
-- **That can be this computer too.** Where an SSH server runs here and takes one of
-  your keys, an app with "Network access" can log in and leave its sandbox. If you
-  never log in to this computer from another one, you need no such server.
-- **The app cannot copy your keys.** They stay in the agent, and the folder `~/.ssh`
-  stays hidden. What the app logged in to or signed while it could, stays so after
-  you switch the permission off.
-- **The app sees none of your settings for SSH.** It has a `~/.ssh` of its own in its
-  private home. There it asks once more whether you know a server.
-- **It needs a way to the other computer:** turn on "Network access" too.
-- **You can make the agent ask you.** `ssh-add -c` adds a key that the agent uses
-  only after your yes each time, `ssh-add -t 1h` one that it forgets after an hour,
-  and `ssh-add -h` one for certain servers alone. `man ssh-add` says more. Not every
-  agent can do all of these. The agent asks in a window, which an app with the
-  permission for X11 can press itself.
-- **An agent that you brought along by `ssh -A`** from another computer counts too:
-  the app then uses the keys that lie there.
-- SAM looks for the agent when the app starts. Where it finds none, the app starts
-  without one, and SAM [says why](guide.md#when-an-app-does-not-work).
+### Media controls
+
+- **With it:** The keys for play and pause can control this app, and it can keep the
+  screen on during a film. It can also lock the screen.
+- **Without it:** The keys usually do nothing in this app, and the screen may go dark
+  during a film.
+- **Good to know:** Useful for players and browsers. Some apps answer the keys only
+  from their second start on, once SAM knows the name that they use.
+
+### Input method
+
+- **With it:** You can type in this app with Fcitx or IBus, the programs for
+  languages with many signs, such as Chinese and Japanese.
+- **Without it:** If you use one of the two, it may not work in this app. For
+  everybody else nothing changes.
+- **Good to know:** SAM proposes it for every app with a window. You can leave it on.
 
 ### All of /usr
 
-Linux keeps most installed programs in the folder `/usr`. Every app may read the
-parts that programs commonly need, such as `/usr/bin`. With this permission an app
-may read all of it. Programs that Flatpak or Snap installed, or that lie in `/opt`
-or in your home, are not in it.
+- **With it:** It can read all of /usr and use the programs there, above all
+  compilers and what belongs to them. What it starts from there stays inside its
+  sandbox.
+- **Without it:** The app still has the usual parts, such as /usr/bin. A code editor
+  may lack what it needs to build programs.
+- **Good to know:** It can change nothing there, but it learns which programs you
+  have, and it can reach a program that waits for others in /usr. Most computers
+  have none there. Keep no password in /usr, for example in a script in
+  /usr/local/bin.
 
-- **It is for an editor or a tool that starts other programs,** above all
-  compilers. They need more than every app gets, such as the headers in
-  `/usr/include`, and what somebody installed in `/usr/local`.
-- **The app can change nothing there,** and what it starts from there runs inside
-  its sandbox, with its permissions and no more.
-- **It tells the app which programs you have,** by which it could recognise your
-  computer. It also reads whatever you or your administrator keep in `/usr`. So
-  keep no passwords there, for example in a script in `/usr/local/bin`.
-- **It lets the app reach a program that waits for others in `/usr`,** as a service
-  that somebody installed in `/usr/local` may do. What that program does for the
-  app, it does outside the sandbox. Most computers have none there.
+Linux keeps most installed programs in the folder `/usr`. Programs that Flatpak or
+Snap installed, or that lie in `/opt` or in your home, are not in it.
+
+- **It is for an editor or a tool that starts other programs.** They need more than
+  every app gets, such as the headers in `/usr/include`, and what somebody installed
+  in `/usr/local`.
+- **By the programs that it finds, an app could recognise your computer.**
+- **A program that waits for others in `/usr`** may be a service that somebody
+  installed in `/usr/local`. What that program does for the app, it does outside the
+  sandbox.
 - **Some programs still do not work,** as they also need a place outside `/usr`: one
   with settings in `/etc` or data in `/var`, or one that talks to a service of the
   system, as Docker does. An app can also hand a program
@@ -250,29 +418,36 @@ or in your home, are not in it.
   [place that no app may see](guide.md#why-a-folder-is-read-only-or-refused) is
   mounted in `/usr`, and says so.
 
-## Launch arguments and variables
+### Sandboxes of its own
 
-Some apps need an option at each start, such as `--disable-gpu`, or a variable, a
-small setting that a program reads when it starts, such as `QT_SCALE_FACTOR` for
-the size of its window. You can store both for one app. SAM never proposes any.
+- **With it:** It can build smaller sandboxes inside its own. Browsers do this to
+  keep websites apart from each other.
+- **Without it:** Browsers, and the many chat apps and editors that are built on one,
+  usually do not start.
+- **Good to know:** More of the system's core is within the app's reach with it. So
+  leave it as SAM proposed it, unless the app does not work.
 
-| Key | Name in SAM | Value | Rating |
-|---|---|---|---|
-| `launch.arguments` | Launch arguments | all options in one line | Think twice |
-| `variable:NAME` | The variable's name | any text, also with spaces | Think twice |
+### Launch arguments and variables
 
-An empty value takes the arguments or the variable away. The
-[guide](guide.md#give-an-app-options-for-each-start) shows how to set them.
+- **With it:** The app gets your text at each start. An option changes what it does,
+  such as --disable-gpu. A variable is a small setting, such as QT_SCALE_FACTOR=1.5
+  for larger windows.
+- **Without it:** The app starts with its usual settings.
+- **Good to know:** They do not open the sandbox, but they can weaken the app's own
+  protection or send its data elsewhere. If a website tells you to set one, find out
+  first what it does. Write no password in the options.
 
-- **They do not open the sandbox,** but they can weaken the app's own protections or
-  send its data elsewhere. An option can tell a browser to accept a forged website,
-  and a variable can lead what an app sends through another computer. So SAM asks
-  before each new one and each change, and shows you the whole text. If a website or
-  a stranger tells you to set one, find out first what it does.
-- **Write no password in the launch arguments.** Others who use this computer can read
-  them while the app runs, as they can without SAM. They cannot read a variable that
-  you stored, but they can read the command `sam-jail set` while it runs, also while
-  it waits for your answer.
+SAM never proposes any. The value of `launch.arguments` is all options in one line,
+and that of a variable any text, also with spaces. An empty value takes the arguments
+or the variable away. The [guide](guide.md#give-an-app-options-for-each-start) shows
+how to set them.
+
+- **An option can tell a browser to accept a forged website,** and a variable can lead
+  what an app sends through another computer. So SAM asks before each new one and each
+  change, and shows you the whole text.
+- **Others who use this computer can read the launch arguments** while the app runs,
+  as they can without SAM. They cannot read a variable that you stored, but they can
+  read the command `sam-jail set` while it runs, also while it waits for your answer.
 - **SAM cuts the arguments at spaces,** also inside quotes. So one argument cannot
   hold a space.
 - **They come before the files that you open** and before the arguments of a single

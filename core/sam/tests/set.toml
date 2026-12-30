@@ -343,8 +343,8 @@ Desktop services | proposal | SAM proposed: On
 Input method | proposal | SAM proposed: On
 
 0
-Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
+Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
 0
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
@@ -433,9 +433,9 @@ in Your computer
 - desktop.input_method | Typing in Chinese, Japanese and others
 - files.all_of_usr | The programs in /usr, only for reading
 - engine.nested_sandboxes | Browsers usually need this to start
-- launch.arguments | no choice | Options and variables for each start
-- variable:B | no choice | Options and variables for each start
-- variable: | no choice | Options and variables for each start
+- launch.arguments | no choice | Options for each start
+- variable:B | no choice | Variables for each start
+- variable: | no choice | Variables for each start
 in no area
 - menu.hide_others
 - Its AppImage | no choice
@@ -1244,6 +1244,73 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
 
+# docs/permissions.md explains each setting in the very words that SAM has for it, and
+# holds no explanation that SAM does not have. The usual folders share theirs but for
+# what is good to know, and so do all start options.
+explained = ['''
+format = 1
+files.folders_off = ["/a"]
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >explained.py <<'END'
+import json, sys
+
+text = " ".join(open(sys.argv[1]).read().split())
+heads = set()
+for row in json.load(sys.stdin)["data"]["rows"]:
+    key, title, more = row["key"], row["title"], row["more"]
+    if not more["with"]:
+        continue
+    head, know = title, "Good to know"
+    if key.startswith("files.user_folders."):
+        head, know = "Your folders", title
+    elif key.startswith("folder:"):
+        head = "Other folders"
+    elif key.startswith(("launch.", "variable:")):
+        head = "Launch arguments and variables"
+        if f" | {row['short']} | " not in text:
+            print(f"{key} lacks: {row['short']}")
+    wanted = [f"# {head} - **With it:** {more['with']} - **Without it:** {more['without']} - **",
+              f" - **{know}:** {more['know']} "]
+    if head == title:
+        wanted.append(f"| `{key}` | {title} | {row['short']} |")
+    for one in wanted:
+        if one not in text:
+            print(f"{key} lacks: {one}")
+    heads.add(head)
+print(len(heads), text.count("**With it:**"))
+END
+add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/permissions.md
+''', '''
+21 21
+''']
+
+# Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
+# them for all apps. So SAM asks where two or more get them, also by an undo, but not
+# where one gets them, whether the others have them already or it is the only one named.
+nested = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; own=engine.nested_sandboxes
+ask no true $two $own=true; ask no true $own=true; ask no true $two $own=true
+ask no true $two $own=off | tee reply; back no
+''', '''
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "engine.nested_sandboxes=off"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+''']
+
 # Where one change goes to several apps and takes from one what SAM proposed for it,
 # SAM asks, also where nothing is risky, and names that app and what it loses: not
 # an app that had it off before, nor what SAM never proposed, here the webcam. A
@@ -1557,10 +1624,10 @@ preset desktop.saved_logins=true [dangerous] two, app
 preset folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
 preset folder:/work/kept=read-only [some-access] two, app ['think-twice', 'some-access', 'think-twice']
 preset folder:= [] two, app, three
-app desktop.gpu=off [some-access] app, three
-app desktop.gpu=true [some-access] two
-only for one app: files.opened_files desktop.wayland desktop.gpu desktop.input_method engine.nested_sandboxes launch.arguments variable: menu.hide_others Its AppImage
-in no preset: desktop.ssh_agent desktop.x11 desktop.dbus files.all_of_usr
+apps desktop.gpu=off [some-access] app, three
+apps desktop.gpu=true [some-access] two
+only for one app: launch.arguments variable: menu.hide_others Its AppImage
+in no preset: desktop.ssh_agent desktop.x11 files.opened_files desktop.wayland desktop.gpu desktop.dbus desktop.input_method files.all_of_usr engine.nested_sandboxes
 How much these apps can reach with the settings below.
 
 preset desktop.saved_logins=true [dangerous] app, two
@@ -1976,16 +2043,16 @@ desktop.x11=True files.folders_off=['/own', '/work'] format=1
 {"data": null, "error": "\"../Hand\" is no name for a preset
 ''']
 
-# What is for one app alone gets into no preset and by none into another app: the SSH
-# agent, all of /usr, and start options, among them a password in a variable. SAM
-# saves none of it, sets none of it in a preset, and passes over it in one that a
-# person wrote by hand. An app that gets a preset keeps its own. SAM says so, in the
-# question or in a note, by the titles alone and without any text; and neither what it
-# takes nor `undo` names them.
+# What depends on the app gets into no preset and by none into another app: the SSH
+# agent, all of /usr, the graphics card, and start options, among them a password in a
+# variable. SAM saves none of it, sets none of it in a preset, and passes over it in one
+# that a person wrote by hand. An app that gets a preset keeps its own. SAM says so of
+# all that is risky, so not of the graphics card, in the question or in a note, by the
+# titles alone and without any text; and neither what it takes nor `undo` names them.
 apart = ['''
 format = 1
 network.access = "full"
-desktop.ssh_agent = true
+desktop = { ssh_agent = true, gpu = true }
 files.all_of_usr = true
 launch = { arguments = "--new", variables = { TOKEN = "secret" } }
 ''', '''
@@ -2001,7 +2068,7 @@ for name in Mine Hand; do ask no true $two like=preset:$name; done
 ask yes true $two like=preset:Hand | tail -n 1; stored; each $two
 ask no true $two like=preset:None; stored; each $two
 ''', '''
-desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
+desktop.gpu=True desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 {"data": {"preset": "Mine"}, "ok": true}
 {"data": {"preset": "None"}, "ok": true}
 {"data": null, "error": "\"desktop.ssh_agent\" depends on the app, so no preset holds it", "ok": false}
@@ -2019,12 +2086,12 @@ With this change, the apps named in each line may
 - [Think twice] use every network, and services on this computer: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
-desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
+desktop.gpu=True desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret network.access=full
 format=1 network.access=full
 {"note": "SAM takes from appimage-app-1, appimage-two-1: \"Network access\""}
 {"note": "No preset changes these, so they stay on where an app has them: \"SSH agent\", \"All of /usr\", \"Start options\""}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "network.access=full", "appimage-two-1", "network.access=full"]}, "ok": true}
-desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
+desktop.gpu=True desktop.ssh_agent=True files.all_of_usr=True format=1 launch.arguments=--new launch.variables.TOKEN=secret
 format=1
 ''']
 
@@ -2077,7 +2144,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with the variable "A=b", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "C=off", which can weaken the app's own protections or send its data elsewhere
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-    Launch arguments:[Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+    Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
     A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
     B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
 {"data": {"app": "appimage-app-1"}, "ok": true}

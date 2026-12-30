@@ -622,9 +622,10 @@ gone("Said after")
 # wide as the page at most.
 many = json.loads(replies)
 rows = many["data"]["rows"]
-rows[3:3] = [{**rows[2], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+[usual] = [row for row in rows if row["title"] == "Documents"]
+rows += [{**usual, "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
 own = {"key": "folder:/home/u/Photos", "title": "/home/u/Photos", "value": "read-write", "rating": "think-twice"}
-rows.insert(3, {**rows[2], **own, "short": "~/Photos"})
+rows.append({**usual, **own, "short": "~/Photos"})
 write("stand-in/info.json", json.dumps(many))
 size("1400x600")
 key("F5")
