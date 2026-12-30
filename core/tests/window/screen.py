@@ -232,11 +232,12 @@ def parts(*top):
     return found
 
 
-# Presses the key `letter` with Ctrl, and with the keys `more`.
+# Presses the key `letter` with Ctrl, and with the keys `more`. With Shift the toolkit wants
+# the capital, which the key of a real keyboard gives then, and the one of wtype does not.
 def ctrl(letter, *more):
     still()
     down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
-    run("wtype", *down, "-k", letter, *up)
+    run("wtype", *down, "-k", letter.upper() if "shift" in more else letter, *up)
 
 
 # Waits for a part whose name holds `text` and that `fits`. `step` is what the log
@@ -328,14 +329,16 @@ def step(name, what=""):
 
 # Whether the part is the button that takes a change back in the message about it: that has
 # no description, as the one in the bar has.
-def offers(part):
-    return button(part, "Undo", True) and not part.get_description()
+def offers(part, works=True):
+    return button(part, "Undo", works) and not part.get_description()
 
 
-# The last message says `text`, and offers to take that back, or does not.
+# The last message says `text`, and offers to take that back, or has no button for it, also
+# no grey one, which would work again once there is another step.
 def message(text, back=True):
     see(text)
-    see("sam-jail-gui", lambda _: any(map(offers, parts())) == back, f"{text}: Undo {back}")
+    grey = lambda: any(offers(part, False) for part in parts())
+    see("sam-jail-gui", lambda _: any(map(offers, parts())) == back and not grey(), f"{text}: Undo {back}")
 
 
 # Answers a question or a message with a key, once its button `name` has the
