@@ -69,7 +69,7 @@ type Checked = Result<String, Box<dyn error::Error>>;
 // alone.
 pub fn check(helper: PathBuf) -> Result<Vec<(&'static str, &'static str, String)>, Error> {
     let host = Host::new(var)?;
-    let errors = crate::memory_file(c"sam-doctor").map_err(|e| Error::Failed(e.to_string()))?;
+    let errors = crate::memory_file(c"sam-doctor").map_err(crate::apps::failed)?;
     // A new descriptor, which no box is handed.
     let before = fcntl_dupfd_cloexec(io::stderr(), 3);
     let _ = dup2_stderr(&errors);

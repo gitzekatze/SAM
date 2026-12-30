@@ -341,7 +341,7 @@ impl Record {
             removed: self.removed,
             fingerprint: self.fingerprint.clone(),
         };
-        let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
+        let fields = serde_json::to_string(&stored).map_err(crate::apps::failed)?;
         stored.check = hex(&Sha256::digest(format!("{fields}\0{permissions}")));
         Ok(stored)
     }
