@@ -95,278 +95,235 @@ pub(crate) const HIDE: &str = "menu.hide_others";
 const NESTED: &str = "engine.nested_sandboxes";
 
 // What a person can set: its key in the permissions file, its title, a line of
-// what it is for, its choices, and whether it has a label, for a glance at what is
-// on. What every app with a window has, or what says little, has none, but never
-// something risky. An extra folder's key is "folder:" and its path. The line of a
-// folder is empty here, as it names places (about()). Last comes the row's
-// `scope` (tell()): PRESET for what a person sets for several apps at once and a
-// preset holds; ALL for what they set so too, but no preset holds, as an app may
-// not start without it or have no use for it; and ONE for what only an app's own
-// page changes, as it is no permission.
+// what it is for, its choices, and whether it is `usual` (tell()): what almost every
+// app with a window has, or what says little, but never something risky. An extra
+// folder's key is "folder:" and its path. The line of a folder is empty here, as it
+// names places (about()). Last comes the row's `scope`: PRESET for what a person sets
+// for several apps at once and a preset holds; ALL for what they set so too, but no
+// preset holds, as an app may not start without it or have no use for it; and ONE for
+// what only an app's own page changes, as it is no permission.
 type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'static str);
 pub(crate) const PRESET: &str = "preset";
 const ALL: &str = "apps";
 const ONE: &str = "app";
 
-// An app's page, group by group: the title of each, a line of what it is about,
-// and its settings. The first is about them all, and the last about what no
-// setting changes, so neither has any. Nor has "Launching", as what it holds is a
-// text and no choice (rows()).
-const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
+const SETTINGS: [Row<'static>; 25] = [
     (
-        "Overview",
-        "How much this app can reach with the settings below.",
-        &[],
+        "network.access",
+        "Network access",
+        "The internet, your local network and services on this computer.",
+        FULL,
+        false,
+        PRESET,
     ),
     (
-        "Network",
-        "Internet and connections to services on this computer.",
-        &[(
-            "network.access",
-            "Network access",
-            "The internet, your local network and services on this computer.",
-            FULL,
-            true,
-            PRESET,
-        )],
+        "desktop.wayland",
+        "Wayland",
+        "Windows on your screen, each app apart from the others.",
+        ON,
+        true,
+        ALL,
     ),
     (
-        "Display",
-        "How the app shows its windows.",
-        &[
-            (
-                "desktop.wayland",
-                "Wayland",
-                "Windows on your screen, each app apart from the others.",
-                ON,
-                false,
-                ALL,
-            ),
-            (
-                "desktop.x11",
-                "X11 / XWayland",
-                "The older way to show windows. Apps that use it can read each other's typing \
-                 and windows.",
-                ON,
-                true,
-                ALL,
-            ),
-        ],
+        "desktop.x11",
+        "X11 / XWayland",
+        "The older way to show windows. Apps that use it can read each other's typing and windows.",
+        ON,
+        false,
+        ALL,
     ),
     (
-        "Sound and devices",
-        "Audio and hardware the app may use.",
-        &[
-            (
-                "desktop.sound",
-                "Sound & microphone",
-                "Playing sound, recording the microphone and other apps' sound, and stopping that.",
-                ON,
-                true,
-                PRESET,
-            ),
-            (
-                "desktop.gpu",
-                "GPU acceleration",
-                "Fast graphics. Most games, browsers and editors need it.",
-                ON,
-                true,
-                ALL,
-            ),
-            (
-                "devices.camera",
-                "Webcam",
-                "Pictures from your cameras. The app can film you while it runs.",
-                ON,
-                true,
-                PRESET,
-            ),
-            (
-                "devices.game_controllers",
-                "Game controllers",
-                "Gamepads and joysticks, also those that you plug in later.",
-                ON,
-                true,
-                PRESET,
-            ),
-        ],
+        "desktop.sound",
+        "Sound & microphone",
+        "Playing sound, recording the microphone and other apps' sound, and stopping that.",
+        ON,
+        false,
+        PRESET,
     ),
     (
-        FILES,
-        "Folders the app can see. Everything else in your home stays hidden, but for your fonts \
-         and themes.",
-        &[
-            (
-                "files.user_folders.documents",
-                "Documents",
-                "",
-                LEVELS,
-                true,
-                PRESET,
-            ),
-            (
-                "files.user_folders.downloads",
-                "Downloads",
-                "",
-                LEVELS,
-                true,
-                PRESET,
-            ),
-            (
-                "files.user_folders.pictures",
-                "Pictures",
-                "",
-                LEVELS,
-                true,
-                PRESET,
-            ),
-            ("files.user_folders.music", "Music", "", LEVELS, true, PRESET),
-            ("files.user_folders.videos", "Videos", "", LEVELS, true, PRESET),
-            (
-                "files.user_folders.desktop",
-                "Desktop folder",
-                "",
-                LEVELS,
-                true,
-                PRESET,
-            ),
-            (
-                "files.opened_files",
-                "Files you open with the app",
-                "Each file that you hand to it, for example from the file manager.",
-                LEVELS,
-                false,
-                ALL,
-            ),
-        ],
+        "desktop.gpu",
+        "GPU acceleration",
+        "Fast graphics. Most games, browsers and editors need it.",
+        ON,
+        false,
+        ALL,
     ),
     (
-        "Desktop integration",
-        "Desktop services the app may use.",
-        &[
-            (
-                "desktop.dbus",
-                "Desktop services",
-                "Links, file dialogs, printing, notifications and the tray.",
-                ON,
-                false,
-                ALL,
-            ),
-            (
-                "desktop.show_in_folder",
-                "Open the file manager",
-                "Shows a file that the app saved, in your file manager.",
-                ON,
-                true,
-                PRESET,
-            ),
-            (
-                "desktop.media_keys",
-                "Media controls",
-                "Media keys, and a screen that stays on while something plays.",
-                ON,
-                true,
-                PRESET,
-            ),
-            (
-                "desktop.screen_sharing",
-                "Screen sharing",
-                "Your screen or a window, for a video call. Your desktop asks, but often only once.",
-                ON,
-                true,
-                PRESET,
-            ),
-            (
-                "desktop.saved_logins",
-                "Passwords & keyring",
-                "Your keyring or KWallet. The app can read and change every password in it.",
-                ON,
-                true,
-                PRESET,
-            ),
-            (
-                "desktop.ssh_agent",
-                "SSH agent",
-                "Your SSH keys, for example for Git. The app can use them as you, but not copy them.",
-                ON,
-                true,
-                ALL,
-            ),
-            (
-                "desktop.input_method",
-                "Input method",
-                "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
-                ON,
-                false,
-                ALL,
-            ),
-            (
-                "desktop.links_unasked",
-                "Open links without asking",
-                "Links and files open in other programs without a question.",
-                ON,
-                true,
-                PRESET,
-            ),
-        ],
-    ),
-    (LAUNCHING, "How SAM starts this app.", &[]),
-    (
-        "Menu Entries",
-        "How this app appears in your application menu.",
-        &[(
-            HIDE,
-            "Hide other menu entries for this AppImage",
-            "Entries of other programs that start it without a sandbox, from the menu or at login.",
-            ON,
-            false,
-            ONE,
-        )],
+        "devices.camera",
+        "Webcam",
+        "Pictures from your cameras. The app can film you while it runs.",
+        ON,
+        false,
+        PRESET,
     ),
     (
-        "Advanced",
-        "Change these only if an app does not work.",
-        &[
-            (
-                "files.all_of_usr",
-                "All of /usr",
-                "The programs in /usr and what you keep there, read-only. For editors that run compilers.",
-                ON,
-                true,
-                ALL,
-            ),
-            (
-                NESTED,
-                "Sandboxes of its own",
-                "Browsers, and apps built on a browser engine, usually need this to start.",
-                ON,
-                false,
-                ALL,
-            ),
-        ],
+        "devices.game_controllers",
+        "Game controllers",
+        "Gamepads and joysticks, also those that you plug in later.",
+        ON,
+        false,
+        PRESET,
     ),
-    (ALWAYS, "What the app may do whatever you set.", &[]),
+    (
+        "files.user_folders.documents",
+        "Documents",
+        "",
+        LEVELS,
+        false,
+        PRESET,
+    ),
+    (
+        "files.user_folders.downloads",
+        "Downloads",
+        "",
+        LEVELS,
+        false,
+        PRESET,
+    ),
+    (
+        "files.user_folders.pictures",
+        "Pictures",
+        "",
+        LEVELS,
+        false,
+        PRESET,
+    ),
+    (
+        "files.user_folders.music",
+        "Music",
+        "",
+        LEVELS,
+        false,
+        PRESET,
+    ),
+    (
+        "files.user_folders.videos",
+        "Videos",
+        "",
+        LEVELS,
+        false,
+        PRESET,
+    ),
+    (
+        "files.user_folders.desktop",
+        "Desktop folder",
+        "",
+        LEVELS,
+        false,
+        PRESET,
+    ),
+    (
+        "files.opened_files",
+        "Files you open with the app",
+        "Each file that you hand to it, for example from the file manager.",
+        LEVELS,
+        true,
+        ALL,
+    ),
+    (
+        "desktop.dbus",
+        "Desktop services",
+        "Links, file dialogs, printing, notifications and the tray.",
+        ON,
+        true,
+        ALL,
+    ),
+    (
+        "desktop.show_in_folder",
+        "Open the file manager",
+        "Shows a file that the app saved, in your file manager.",
+        ON,
+        false,
+        PRESET,
+    ),
+    (
+        "desktop.media_keys",
+        "Media controls",
+        "Media keys, and a screen that stays on while something plays.",
+        ON,
+        false,
+        PRESET,
+    ),
+    (
+        "desktop.screen_sharing",
+        "Screen sharing",
+        "Your screen or a window, for a video call. Your desktop asks, but often only once.",
+        ON,
+        false,
+        PRESET,
+    ),
+    (
+        "desktop.saved_logins",
+        "Passwords & keyring",
+        "Your keyring or KWallet. The app can read and change every password in it.",
+        ON,
+        false,
+        PRESET,
+    ),
+    (
+        "desktop.ssh_agent",
+        "SSH agent",
+        "Your SSH keys, for example for Git. The app can use them as you, but not copy them.",
+        ON,
+        false,
+        ALL,
+    ),
+    (
+        "desktop.input_method",
+        "Input method",
+        "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
+        ON,
+        true,
+        ALL,
+    ),
+    (
+        "desktop.links_unasked",
+        "Open links without asking",
+        "Links and files open in other programs without a question.",
+        ON,
+        false,
+        PRESET,
+    ),
+    (
+        HIDE,
+        "Hide other menu entries for this AppImage",
+        "Entries of other programs that start it without a sandbox, from the menu or at login.",
+        ON,
+        true,
+        ONE,
+    ),
+    (
+        "files.all_of_usr",
+        "All of /usr",
+        "The programs in /usr and what you keep there, read-only. For editors that run compilers.",
+        ON,
+        false,
+        ALL,
+    ),
+    (
+        NESTED,
+        "Sandboxes of its own",
+        "Browsers, and apps built on a browser engine, usually need this to start.",
+        ON,
+        true,
+        ALL,
+    ),
 ];
-const FILES: &str = "Files";
-const LAUNCHING: &str = "Launching";
-const ALWAYS: &str = "Always";
-const EXTRAS: [&str; 2] = ["Extra read-only folders", "Extra read/write folders"];
+
+// The one with the key `key`, if it is among these.
+fn known(key: &str) -> Option<&'static Row<'static>> {
+    SETTINGS.iter().find(|row| row.0 == key)
+}
 
 // The `scope` of the row with the key `key`. A folder that a person added is like the
-// usual ones. What else is not in GROUPS is for one app alone: a line that only says
+// usual ones. What else is not in SETTINGS is for one app alone: a line that only says
 // something of it, and a start option, which is made for one program and may hold a
 // password. So nothing new gets into a preset unnoticed.
 pub(crate) fn scope(key: &Value) -> &'static str {
-    let folder = key.as_str().is_some_and(|key| key.starts_with("folder:"));
+    let key = key.as_str().unwrap_or_default();
+    let folder = key.starts_with("folder:");
     let other = if folder { PRESET } else { ONE };
-    settings()
-        .find(|row| key == row.0)
-        .map_or(other, |row| row.5)
-}
-
-// All settings, in that order.
-fn settings() -> impl Iterator<Item = &'static Row<'static>> {
-    GROUPS.iter().flat_map(|group| group.2)
+    known(key).map_or(other, |row| row.5)
 }
 
 // Where people keep AppImages, below the home; found() adds Downloads and what
@@ -514,19 +471,18 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
     data["others"] = json!(menu::others(host, &id, false).2);
-    tell(&mut data, own(host, &id, false).unwrap_or_default());
+    let kept = Record::kept(host.home(), &id, false);
+    let own = kept.map(|(r, permissions, _)| own(host, &id, &r, &permissions));
+    tell(&mut data, own.unwrap_or_default());
     Ok(data)
 }
 
-// The rows of the app `id` alone, or why SAM has none; with `checked` also where
-// its settings changed outside SAM (Record::kept).
-fn own(host: &Host, id: &AppId, checked: bool) -> Result<Vec<Value>, Error> {
-    let (r, permissions, _) = Record::kept(host.home(), id, checked)?;
+// The rows of the app `id` alone, with its record `r` and its `permissions`.
+fn own(host: &Host, id: &AppId, r: &Record, permissions: &Permissions) -> Vec<Value> {
     let always = always(&r.appimage, r.x86_32);
     let shows = id.folder(host.home()).join("hidden").is_file();
     let hides = (!r.removed).then_some(!shows);
-    let rows = rows(host, always, &r.granted, &permissions, &r.proposed, hides);
-    Ok(rows)
+    rows(host, always, &r.granted, permissions, &r.proposed, hides)
 }
 
 // One page for the apps `ids`, each named once, in the form of info(), but with
@@ -535,76 +491,56 @@ fn own(host: &Host, id: &AppId, checked: bool) -> Result<Vec<Value>, Error> {
 // cannot show, or whose settings need a review first, is only in `left_out`, a
 // sentence with why, and all others are shown; where none is, that is the error.
 //
-// The rows are those of each app alone (own()), and those that say the same
-// setting has the same value are one, with the `apps` that have it. So a setting
-// has a row for each of its values, the least first, and a folder that a person
-// added has none for the apps without it. Apps that may change a folder which SAM
-// shows them read-only all the same have a row of their own for that value, or it
-// would say so of the others too, and so have those that still reach a folder which
-// is off. A row without choices is one with another only where both say the same. The
-// `rating` and the `words` of a row are those of the app for which it is riskiest, or
-// of the first of these, and the rating of each choice is the highest that it would
-// bring to one of them. A `proposal`, a `hint` or what the computer `lacks` is there
-// only where it holds for each app of the row.
+// The rows are those of each app alone (own()), and those that are the same in all are
+// one, with the `apps` for which they hold. So nothing stands there of an app that its own
+// page would not say. The rows of one setting stand by their values, the least first.
+//
+// A folder that one of the apps has in its list gets a row for each of the others too,
+// judged as if it were off there, but with an empty `value`: an app without it may reach
+// it all the same, through another folder.
 pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
-    // A folder that a place rule refuses is worse than any other.
-    let rated = |of: &Value| {
-        let at = RISKS.iter().position(|risk| of["rating"] == json!(risk));
-        (of["rating"] == "refused", at)
-    };
-    let (mut all, mut left_out) = (BTreeMap::new(), vec![]);
+    let (mut kept, mut left_out) = (vec![], vec![]);
     for id in ids {
-        let own = AppId::there(host.home(), id).and_then(|id| own(host, &id, true));
-        let own = own.map_err(|why| left_out.push(leaves_out(id, &why)));
-        for row in own.into_iter().flatten() {
-            let text = |part: &str| row[part].as_str().unwrap_or_default().to_owned();
-            let (key, choices) = (text("key"), row["choices"].as_array());
-            let mut choices = choices.into_iter().flatten();
-            let chosen = choices.position(|choice| choice["value"] == row["value"]);
-            // What must be the same for one row, too: all that one without
-            // choices says, and of any other why SAM shows its folder read-only
-            // all the same, a sentence that places.rs begins so, and through which
-            // folder the app reaches one that is off.
-            let words = text("words");
-            let same = chosen.map_or(0, |_| words.find("; SAM shows ").unwrap_or(words.len()));
-            // Its place among those that tell() leaves in this order: what is no
-            // setting, or adds a variable, comes last.
-            let at = (
-                key.is_empty() || key == VARIABLE,
-                key,
-                chosen,
-                words[same..].to_owned() + &text("reached"),
-            );
-            let (one, apps) = all.entry(at).or_insert_with(|| (row.clone(), vec![]));
-            for part in ["proposal", "hint", "lacks"] {
-                if one[part] != row[part] {
-                    one[part] = "".into();
-                }
-            }
-            if rated(&row) > rated(one) {
-                for part in ["rating", "words"] {
-                    one[part] = row[part].clone();
-                }
-            }
-            if rated(&row["through"]) > rated(&one["through"]) {
-                one["through"] = row["through"].clone();
-            }
-            let has = one["choices"].as_array_mut().into_iter().flatten();
-            for (has, brings) in iter::zip(has, row["choices"].as_array().into_iter().flatten()) {
-                if rated(brings) > rated(has) {
-                    *has = brings.clone();
-                }
-            }
-            // A file by hand may name a folder twice.
-            if apps.last() != Some(id) {
-                apps.push(*id);
-            }
+        let own = AppId::there(host.home(), id);
+        match own.and_then(|own| Ok((Record::kept(host.home(), &own, true)?, own))) {
+            Ok(((r, permissions, _), own)) => kept.push((*id, own, r, permissions)),
+            Err(why) => left_out.push(leaves_out(id, &why)),
         }
     }
-    if left_out.len() == ids.len() {
+    if kept.is_empty() {
         return Err(failed(left_out.join("\n")));
+    }
+    let listed = |permissions: &Permissions| {
+        let files = &permissions.files;
+        let on = files.extra_folders.iter().map(|folder| &folder.path);
+        let all = on.chain(&files.folders_off).cloned();
+        all.collect::<BTreeSet<_>>()
+    };
+    let folders: BTreeSet<_> = kept.iter().flat_map(|app| listed(&app.3)).collect();
+    let mut all = BTreeMap::new();
+    for (id, own_id, r, mut permissions) in kept {
+        let lacks = &folders - &listed(&permissions);
+        permissions.files.folders_off.extend(lacks.iter().cloned());
+        for mut row in own(host, &own_id, &r, &permissions) {
+            let key = row["key"].as_str().unwrap_or_default().to_owned();
+            let folder = key.strip_prefix("folder:").map(Path::new);
+            if folder.is_some_and(|folder| lacks.contains(folder)) {
+                row["value"] = "".into();
+            }
+            let mut choices = row["choices"].as_array().into_iter().flatten();
+            let chosen = choices.position(|choice| choice["value"] == row["value"]);
+            // Its place among those that tell() leaves in this order: what is no
+            // setting, or adds a variable, comes last.
+            let last = key.is_empty() || key == VARIABLE;
+            let at = (last, key, chosen, row.to_string());
+            let (_, apps) = all.entry(at).or_insert_with(|| (row, vec![]));
+            // A file by hand may name a folder twice.
+            if apps.last() != Some(&id) {
+                apps.push(id);
+            }
+        }
     }
     let rows = all.into_values().map(|(mut row, apps)| {
         row["apps"] = json!(apps);
@@ -612,7 +548,6 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
     });
     let mut data = json!({"left_out": left_out});
     tell(&mut data, rows.collect());
-    data["groups"][0]["line"] = "How much these apps can reach with the settings below.".into();
     Ok(data)
 }
 
@@ -631,18 +566,22 @@ const RISKS: [Risk; 4] = [
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
 // those that it does not name; the `areas` in which that places them, each with the
-// titles of what is on elsewhere and has `reached` into it; the `groups`; how risky all
-// that is on is together (`risk`), as the riskiest row, or empty where nothing is; and
-// what `raises` it, in a sentence, a folder at two levels only once. A folder that a
-// place rule refuses has no rating of its own: with it no app starts. "off" is a value
-// like any other where a row has no choices. Each row gets its `area`, or an empty one,
-// what words.rs says of it (`short` and `more`), its `scope`, which tells whether the
-// setting is one for several apps, and for a preset (Row), and an empty list of `apps`
-// where it has none yet: only a page of several apps names them (several()).
+// titles of what is on elsewhere and has `reached` into it; how risky all that is on is
+// together (`risk`), as the riskiest row, or empty where nothing is; and what `raises`
+// it, in a sentence. Both name a setting only once, also where it has several rows. A
+// folder that a place rule refuses has no rating of its own: with it no app starts. "off"
+// is a value like any other where a row has no choices, and one with choices but without
+// a value is off too. Each row gets its `area`, or an empty one, what words.rs says of it
+// (`short` and `more`), whether it is `usual`, so that who sums up what is on need not
+// name it, its `scope`, which tells whether the setting is one for several apps, and for
+// a preset (Row), and an empty list of `apps` where it has none yet: only a page of
+// several apps names them (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
         let (_, area, [_, short, with, without, know]) = of;
+        let known = row["key"].as_str().and_then(known);
+        row["usual"] = known.is_some_and(|known| known.4).into();
         row["area"] = area.into();
         // A folder has its path there already (rows()).
         if !short.is_empty() {
@@ -655,11 +594,15 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
         }
     }
     rows.sort_by_cached_key(|row| words::of(&row["key"]).map_or(usize::MAX, |of| of.0));
-    let is_on = |row: &&Value| row["value"] != "off" || row["choices"][0].is_null();
+    let is_on = |row: &&Value| {
+        let off = row["value"] == "off" || row["value"] == "";
+        !off || row["choices"][0].is_null()
+    };
     let areas = words::AREAS.map(|(title, reach, _)| {
         let on = rows.iter().filter(is_on);
         let on = on.filter(|row| reach.iter().any(|key| row["key"] == *key));
-        let on: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        let mut on: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        on.dedup();
         json!({"title": title, "reached": on.join(", ")})
     });
     data["areas"] = json!(areas);
@@ -677,8 +620,6 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
             };
         }
     }
-    let groups = GROUPS.map(|(title, line, _)| json!({"title": title, "line": line}));
-    data["groups"] = json!(groups);
     data["rows"] = rows.into();
 }
 
@@ -783,11 +724,8 @@ pub fn changed(
 // the folder. For a folder that the app may change but SAM shows read-only,
 // `words` say so, and why. Each choice has the `rating` that it would bring in
 // the same way, and "off" an empty one, but where the app could then change
-// what it may only read now. `label` is the title, or what the network is set
-// to, and empty for what is off; all extra folders that the app may only read
-// share one, and so do those that it may change, and all start options. The folders
-// that the person added, on or off, stand in the order of their paths. `short` is the
-// path of a folder, where that leads elsewhere, and why SAM shows it read-only all the
+// what it may only read now. The folders that the person added, on or off, stand in
+// the order of their paths. `short` is the path of a folder, where that leads elsewhere, and why SAM shows it read-only all the
 // same, and is empty for all else (tell()). A row without choices only says something,
 // but for the one by which the person adds a folder, and those that take a text
 // (takes_text()): the start options, each with its whole text and the question's own
@@ -838,14 +776,12 @@ fn rows(
     let var = |name: &str| env::var_os(name);
     let x11 = offers_x11(var);
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
-    let line = |group: &str, key: &str, title: &str, line: &str| {
-        json!({"group": group, "key": key, "title": title, "line": line, "short": "",
-               "value": "", "rating": "", "words": "", "label": "", "proposal": "",
-               "hint": "", "lacks": "", "reached": "",
-               "through": {"value": "", "rating": ""}, "choices": []})
+    let line = |key: &str, title: &str, line: &str| {
+        json!({"key": key, "title": title, "line": line, "short": "", "value": "",
+               "rating": "", "words": "", "proposal": "", "hint": "", "lacks": "",
+               "reached": "", "through": {"value": "", "rating": ""}, "choices": []})
     };
-    let setting = |group: &str, row: Row, at: usize| {
-        let (key, title, line, choices, label, _) = row;
+    let setting = |(key, title, line, choices): (&str, &str, &str, Choices), at: usize| {
         let mut through = json!({"value": "", "rating": ""});
         let (line, path, reached, none) = match line {
             "" => {
@@ -926,73 +862,59 @@ fn rows(
             }
             _ => &none,
         };
-        let label = match key {
-            _ if at == 0 || !label => "",
-            "network.access" => choices[at].1,
-            _ if key.starts_with("folder:") => EXTRAS[at - 1],
-            _ => title,
-        };
-        json!({"group": group, "key": key, "title": title, "line": line, "short": short,
-               "value": choices[at].0, "rating": rating, "words": words, "label": label,
+        json!({"key": key, "title": title, "line": line, "short": short,
+               "value": choices[at].0, "rating": rating, "words": words,
                "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
                "lacks": lacks, "reached": reached, "through": through,
                "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
-    for (group, _, settings) in GROUPS {
-        for row in settings {
-            let at = match (row.0, hides) {
-                (HIDE, None) => continue,
-                (HIDE, Some(on)) => on as usize,
-                _ => value(permissions, row.0, row.3),
-            };
-            rows.push(setting(group, *row, at));
-        }
-        if group == FILES {
-            let files = &permissions.files;
-            let on = files.extra_folders.iter();
-            let on = on.map(|folder| (&folder.path, folder.access as usize + 1));
-            let mut own: Vec<_> = files.folders_off.iter().map(|path| (path, 0)).collect();
-            own.extend(on);
-            own.sort();
-            for (path, at) in own {
-                let path = path.to_string_lossy();
-                let (key, title) = (format!("folder:{path}"), escaped(&path));
-                let row = (&key[..], &title[..], "", LEVELS, true, PRESET);
-                rows.push(setting(group, row, at));
-            }
-            rows.push(line(group, "folder:", "Add a _Folder…", ""));
-        }
-        if group == LAUNCHING {
-            for (key, value, words) in permissions.launch.starts() {
-                let (title, about) = match key.strip_prefix(VARIABLE) {
-                    Some(name) => (name, "The app gets it at each start."),
-                    None => (
-                        "Launch arguments",
-                        "Options for the app, cut at spaces, also inside quotes, such as \
-                         --disable-gpu. One at the end that waits for a value takes the first \
-                         file that you open. No password here: others on this computer can read it.",
-                    ),
-                };
-                let mut row = line(group, &key, title, about);
-                if !value.is_empty() {
-                    (row["value"], row["label"]) = (value.into(), "Start options".into());
-                    (row["rating"], row["words"]) = (json!(Risk::ThinkTwice), words.into());
-                }
-                rows.push(row);
-            }
-            let about =
-                "Small settings that an app reads when it starts, such as QT_SCALE_FACTOR=1.5.";
-            rows.push(line(group, VARIABLE, "Environment variables", about));
-        }
+    for (key, title, line, choices, ..) in SETTINGS {
+        let at = match (key, hides) {
+            (HIDE, None) => continue,
+            (HIDE, Some(on)) => on as usize,
+            _ => value(permissions, key, choices),
+        };
+        rows.push(setting((key, title, line, choices), at));
     }
+    let files = &permissions.files;
+    let on = files.extra_folders.iter();
+    let on = on.map(|folder| (&folder.path, folder.access as usize + 1));
+    let mut own: Vec<_> = files.folders_off.iter().map(|path| (path, 0)).collect();
+    own.extend(on);
+    own.sort();
+    for (path, at) in own {
+        let path = path.to_string_lossy();
+        let (key, title) = (format!("folder:{path}"), escaped(&path));
+        rows.push(setting((&key, &title, "", LEVELS), at));
+    }
+    rows.push(line("folder:", "Add a _Folder…", ""));
+    for (key, value, words) in permissions.launch.starts() {
+        let (title, about) = match key.strip_prefix(VARIABLE) {
+            Some(name) => (name, "The app gets it at each start."),
+            None => (
+                "Launch arguments",
+                "Options for the app, cut at spaces, also inside quotes, such as --disable-gpu. \
+                 One at the end that waits for a value takes the first file that you open. No \
+                 password here: others on this computer can read it.",
+            ),
+        };
+        let mut row = line(&key, title, about);
+        if !value.is_empty() {
+            (row["value"], row["words"]) = (value.into(), words.into());
+            row["rating"] = json!(Risk::ThinkTwice);
+        }
+        rows.push(row);
+    }
+    let about = "Small settings that an app reads when it starts, such as QT_SCALE_FACTOR=1.5.";
+    rows.push(line(VARIABLE, "Environment variables", about));
     // A title for each line of it: zip would drop one without.
     let titles = [
         ("Its AppImage", "The file that the app came from."),
         ("32-bit programs", "The app starts with one."),
     ];
     for ((title, about), (risk, words)) in iter::zip(titles, always) {
-        let mut row = line(ALWAYS, "", title, about);
+        let mut row = line("", title, about);
         (row["rating"], row["words"]) = (json!(risk), words.into());
         rows.push(row);
     }
@@ -1043,7 +965,7 @@ fn not_there(place: &Path) -> String {
 
 // The title of the setting `key` on an app's page.
 pub(crate) fn title(key: &str) -> &str {
-    settings().find(|row| row.0 == key).map_or(key, |row| row.1)
+    known(key).map_or(key, |row| row.1)
 }
 
 // What the app may miss most by its settings `permissions`, with the key of the
@@ -1055,7 +977,7 @@ pub fn hint(permissions: &Permissions) -> Option<(&'static str, String)> {
         ("desktop.saved_logins", "The app may forget your logins"),
     ];
     says.into_iter().find_map(|(key, says)| {
-        let row = settings().find(|row| row.0 == key)?;
+        let row = known(key)?;
         let off = value(permissions, key, row.3) == 0;
         off.then(|| (key, format!("{says}, as \"{}\" is off for it", row.1)))
     })
@@ -1079,7 +1001,7 @@ pub fn takes_text(key: &str) -> bool {
 
 // The value of the setting `key`, one with choices, in `permissions`.
 fn set_to(permissions: &Permissions, key: &str) -> &'static str {
-    let choices = settings().find(|row| row.0 == key).map_or(LEVELS, |r| r.3);
+    let choices = known(key).map_or(LEVELS, |row| row.3);
     choices[value(permissions, key, choices)].0
 }
 
@@ -1133,9 +1055,9 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
         return Ok(());
     }
     let path = key.strip_prefix("folder:").map(Path::new);
-    let known = settings().find(|row| row.0 == key).map(|row| row.3);
+    let known = known(key).map(|row| row.3);
     let Some(choices) = known.or(path.map(|_| LEVELS)) else {
-        let keys: Vec<_> = settings().map(|row| row.0).collect();
+        let keys = SETTINGS.map(|row| row.0);
         return Err(failed(format!(
             "SAM can set no {}. It can set {}, {ARGUMENTS}, folder:PATH for the folder PATH, and \
              {VARIABLE}NAME for the variable NAME",
@@ -1242,7 +1164,7 @@ fn wanted<'a>(
 // preset holds stays. Each key comes once: "off" and then on again would make what
 // the app has already new (Change::new).
 fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
-    let keys = settings().filter(|row| row.5 == PRESET);
+    let keys = SETTINGS.iter().filter(|row| row.5 == PRESET);
     let own = [was, to].into_iter().flat_map(|of| &of.files.extra_folders);
     // As paths, since put() finds a folder also where it is spelled in another way.
     let own: BTreeSet<_> = own.map(|folder| &folder.path).collect();
@@ -1283,7 +1205,7 @@ pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
         let key = format!("folder:{}", path.display());
         put(&mut all, &key, LEVELS[access as usize + 1].0)?;
     }
-    for row in settings().filter(|row| row.5 != PRESET) {
+    for row in SETTINGS.iter().filter(|row| row.5 != PRESET) {
         put(&mut all, row.0, "off")?;
     }
     Ok(all)
@@ -1601,7 +1523,7 @@ pub fn set(
                         let may = alone.grants(home, &[], &[]);
                         may.iter().any(|(risk, _)| *risk >= Risk::ThinkTwice)
                     };
-                    let on = settings().filter(|row| row.5 != PRESET).filter(risky);
+                    let on = SETTINGS.iter().filter(|row| row.5 != PRESET).filter(risky);
                     let text = was.launch != Default::default();
                     for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                         if !stays.contains(&title) {

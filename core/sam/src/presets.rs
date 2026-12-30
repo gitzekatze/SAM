@@ -85,7 +85,6 @@ pub fn list(host: &Host) -> Value {
         };
         let mut data = json!({"name": name, "says": says});
         apps::tell(&mut data, rows);
-        data["groups"][0]["line"] = "How much an app can reach with the settings below.".into();
         data
     });
     json!({"presets": presets.collect::<Vec<_>>()})
