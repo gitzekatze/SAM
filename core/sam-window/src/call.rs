@@ -55,13 +55,11 @@ pub struct Page {
 }
 
 // What an app's page shows of what the app may do, the same for both kinds of
-// page: how risky all that is on is together, if anything is, and what raises
-// that; the areas of the list (panel.rs); and a row for each setting, and for each thing
-// that the app may always do.
+// page: how risky all that is on is together, if anything is; the areas of the list
+// (panel.rs); and a row for each setting, and for each thing that the app may always do.
 #[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Settings {
     pub risk: String,
-    pub raises: String,
     pub areas: Vec<Area>,
     pub rows: Vec<Row>,
 }

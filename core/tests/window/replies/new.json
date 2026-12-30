@@ -1,6 +1,6 @@
 {"calls": "The app calls itself \"<b> & _x\"", "shown": "/home/u/new", "says": "Nothing of it has run",
   "refused": "", "undo": [],
-  "risk": "think-twice", "raises": "Set by the riskiest: Network access",
+  "risk": "think-twice",
   "areas": [
     {"title": "Goes out", "reached": ""},
     {"title": "Sees and hears you", "reached": ""},

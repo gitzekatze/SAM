@@ -566,10 +566,9 @@ const RISKS: [Risk; 4] = [
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
 // those that it does not name; the `areas` in which that places them, each with the
-// titles of what is on elsewhere and has `reached` into it; how risky all that is on is
-// together (`risk`), as the riskiest row, or empty where nothing is; and what `raises`
-// it, in a sentence. Both name a setting only once, also where it has several rows. A
-// folder that a place rule refuses has no rating of its own: with it no app starts. "off"
+// titles of what is on elsewhere and has `reached` into it, once also where that has
+// several rows; and how risky all that is on is together (`risk`), as the riskiest row, or
+// empty where nothing is. A folder that a place rule refuses has no rating of its own: with it no app starts. "off"
 // is a value like any other where a row has no choices, and one with choices but without
 // a value is off too. Each row gets its `area`, or an empty one, what words.rs says of it
 // (`short` and `more`), whether it is `usual`, so that who sums up what is on need not
@@ -606,18 +605,11 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
         json!({"title": title, "reached": on.join(", ")})
     });
     data["areas"] = json!(areas);
-    (data["risk"], data["raises"]) = ("".into(), "".into());
+    data["risk"] = "".into();
     for risk in RISKS {
-        let on = rows.iter().filter(is_on);
-        let on = on.filter(|row| row["rating"] == json!(risk));
-        let mut titles: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
-        titles.dedup();
-        if !titles.is_empty() {
+        let mut on = rows.iter().filter(is_on);
+        if on.any(|row| row["rating"] == json!(risk)) {
             data["risk"] = json!(risk);
-            data["raises"] = match risk {
-                Risk::Harmless => "Nothing that is on raises it".into(),
-                _ => format!("Set by the riskiest: {}", titles.join(", ")).into(),
-            };
         }
     }
     data["rows"] = rows.into();

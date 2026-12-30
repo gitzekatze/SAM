@@ -97,7 +97,7 @@ many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example
 many["data"]["apps"][1]["running"] = True
 many["data"]["apps"][2].update(state="broken", says="SAM cannot read it")
 write("stand-in/list.json", json.dumps(many))
-several = {name: info[name] for name in ("risk", "raises", "areas")}
+several = {name: info[name] for name in ("risk", "areas")}
 several["rows"] = [
     {**row, "value": one["value"], "rating": "dangerous", "apps": apps}
     for row in info["rows"]

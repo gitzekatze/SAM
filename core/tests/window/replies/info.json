@@ -2,7 +2,7 @@
   "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
   "failed": false, "lost": [], "others": [],
-  "risk": "harmless", "raises": "Nothing that is on raises it",
+  "risk": "harmless",
   "areas": [
     {"title": "Goes out", "reached": ""},
     {"title": "Sees and hears you", "reached": ""},
