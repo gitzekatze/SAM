@@ -14,7 +14,7 @@ use crate::left::{boxed, column, search, text};
 use crate::list::row;
 use crate::look::{room, state};
 use crate::panel::{gives, Page};
-use crate::table::{Does, Place, Table};
+use crate::table::{Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
 use crate::{ask, ID};
@@ -293,8 +293,8 @@ impl Several {
         self.tells();
         self.sheet.last.take();
         // After a change that is under way all is read and shown anew.
-        if !self.sheet.changes.get() {
-            self.show();
+        if self.main.changes.get() == 0 {
+            self.show(false);
         }
     }
 
@@ -358,7 +358,7 @@ impl Several {
             info = Some(all.map_err(|e| e.why));
         }
         // A change makes this answer an old one, and is read after it.
-        if stop.is_cancelled() || self.main.asked.get() || self.sheet.changes.get() {
+        if stop.is_cancelled() || self.main.asked.get() || self.main.changes.get() > 0 {
             return;
         }
         // Where SAM has one app alone, the rows name none.
@@ -369,8 +369,10 @@ impl Several {
         }
         if self.sheet.again.get() || *self.info.borrow() != info {
             self.info.replace(info);
+            // The row that has the keyboard gets it back only once the list is drawn.
+            let nowhere = self.main.keyboard().is_none();
             self.list();
-            self.show();
+            self.show(nowhere);
         }
     }
 
@@ -456,8 +458,9 @@ impl Several {
     }
 
     // Shows the settings of the chosen apps, however many there are, and above them what
-    // SAM leaves out.
-    fn show(self: &Rc<Self>) {
+    // SAM leaves out. The keyboard comes to them if it was `nowhere`, as after a button of
+    // the bar turned grey.
+    fn show(self: &Rc<Self>, nowhere: bool) {
         let (chosen, info) = (self.ids(false), self.info.borrow());
         let bare = |title: &str, says: &str| {
             (self.sheet).shows(&none(title, says, ID), None, None);
@@ -519,7 +522,7 @@ impl Several {
         if !apps.is_empty() {
             // Also those without a column: SAM says why it leaves one out.
             let all = chosen.clone();
-            let does: Does = Rc::new(clone!(
+            let set: Set = Rc::new(clone!(
                 #[weak(rename_to = several)]
                 self,
                 move |part: &str, key: &str, apps: &[String], value: &str| {
@@ -539,15 +542,12 @@ impl Several {
                 place: &self.place,
                 opens: &self.sheet.opens,
                 last: &last,
-                does: &does,
+                set: &set,
                 only: Rc::new(only),
             };
             let first;
             (first, changed) = table.shows(&page);
             top = top.or(first);
-            let set: Set = Rc::new(move |key: &str, _: &[String], value: &str| {
-                does("", key, &[], value);
-            });
             let still = apps.iter().all(|app| app.running);
             let waits = |row: &gtk::Widget| row.set_sensitive(!still);
             let [block, like] = (self.main).block(&chosen, &set, &waits);
@@ -573,7 +573,10 @@ impl Several {
         // row of its setting, or if a narrow window shows nothing else.
         let here = !last.0.is_empty()
             || self.sheet.content.focus_child().is_some()
-            || self.split.is_collapsed() && self.split.shows_content();
+            || match self.split.is_collapsed() {
+                true => self.split.shows_content(),
+                false => nowhere,
+            };
         (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
@@ -584,7 +587,7 @@ impl Several {
         let info = info.as_ref().and_then(|info| info.as_ref().ok());
         let about = title(info.map_or(&[], |info| &info.rows), key, value);
         let words = [apps, &[format!("{key}={value}")]].concat();
-        self.sheet.last.replace((key.into(), vec![part.into()]));
+        self.sheet.last.replace((key.into(), part.into()));
         (self.main).alters(Some(self.sheet.clone()), words, about, None);
     }
 }

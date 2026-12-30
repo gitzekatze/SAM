@@ -11,7 +11,7 @@ use crate::app::{Last, Set, Sheet};
 use crate::call::{sam, Failed, Preset, Presets};
 use crate::left::sign;
 use crate::window::{bar, page, Main};
-use crate::{ask, head, panel};
+use crate::{ask, head, look, panel};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -76,7 +76,7 @@ impl Main {
         let now = sam::<Presets>(&self.window, &["presets"], stop).await;
         let both = self.shelf();
         // A change makes this answer an old one, and is read after it.
-        if stop.is_cancelled() || self.asked.get() || both.iter().any(|one| one.changes.get()) {
+        if stop.is_cancelled() || self.asked.get() || self.changes.get() > 0 {
             return;
         }
         let mut now = now.map(|now| now.presets).map_err(|e| e.why);
@@ -162,7 +162,7 @@ impl Main {
             row,
             move |_| {
                 if let Some(name) = names.string(row.selected()) {
-                    set("like", &[], &format!("preset:{name}"));
+                    set("", "like", &[], &format!("preset:{name}"));
                 }
             }
         ));
@@ -269,15 +269,18 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         let deletes = format!("Delete the preset {name:?}");
         let bin = head::bin(&deletes, &deletes);
         bin.set_valign(gtk::Align::Center);
+        if !risk.is_empty() {
+            row.add_suffix(&look::overall("", risk));
+        }
         row.add_suffix(&bin);
         row.set_activatable(usable);
-        rows.push(ask::whole(&row, &ask::rated(risk), risk));
+        rows.push(ask::whole(&row, &ask::rated(risk)));
         let (to, called) = (main.clone(), name.clone());
         row.connect_activated(move |_| opens(&to, &called));
         let (main, sheet) = (main.clone(), sheet.clone());
         bin.connect_clicked(move |_| {
             let preset = format!("preset:{name}");
-            let last = (name.clone(), vec![]);
+            let last = (name.clone(), String::new());
             change(&main, &sheet, last, vec!["remove".into(), preset]);
         });
     }
@@ -299,7 +302,7 @@ fn opens(main: &Rc<Main>, name: &str) {
     }
     main.shelf.adds.set(false);
     // By then it may have another risk.
-    all.last.replace((name.into(), vec![]));
+    all.last.replace((name.into(), String::new()));
     all.again.set(true);
     one.opens.borrow_mut().clear();
     one.page.set_title(name);
@@ -329,9 +332,9 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         main,
         #[strong]
         sheet,
-        move |key: &str, part: &[String], value: &str| {
+        move |part: &str, key: &str, _: &[String], value: &str| {
             let to = [format!("preset:{name}"), format!("{key}={value}")];
-            let last = (key.to_owned(), part.to_vec());
+            let last = (key.into(), part.into());
             change(&main, &sheet, last, [&["set".into()], &to[..]].concat());
         }
     ));

@@ -286,10 +286,10 @@ sam-jail: SAM has no app appimage-none-1
 # network, and what this computer lacks for it: Wayland only where X11 does not
 # show its windows either, but X11 always, as many apps know nothing else, and a
 # folder that is not there, but none that is off. The line of a user folder names
-# its place. Each choice has the rating that it would bring beside the rest. What
-# raises the risk is named. Settings changed outside SAM take the proposal with
-# them, also once they are confirmed, until SAM looks at the AppImage again. A
-# broken app has nothing of all that.
+# its place. Each choice has the rating that it would bring beside the rest.
+# Settings changed outside SAM take the proposal with them, also once they are
+# confirmed, until SAM looks at the AppImage again. A broken app has nothing of all
+# that.
 beside = ['''
 format = 1
 network.access = "full"
@@ -305,7 +305,7 @@ cat >tells.py <<'END'
 import json, sys
 
 data = json.load(sys.stdin)["data"]
-print(data["risk"] or "no rating", data["raises"] or "nothing", sep=" | ")
+print(data["risk"] or "no rating")
 if sys.argv[1:]:
     print("without a line:", *(row["key"] for row in data["rows"] if not row["line"]))
     for row in data["rows"]:
@@ -339,7 +339,7 @@ sum=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".
 add; tells | grep -c proposal
 echo "format = 2" >$at/record.toml; tells
 ''', '''
-think-twice | Set by the riskiest: Network access
+think-twice
 without a line: folder:
 network.access ['', 'think-twice'] The internet, your local network and services on this computer.
 files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
@@ -363,18 +363,18 @@ X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open n
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
 Files you open with the app | proposal | SAM recommends: Read-only
 
-harmless | Nothing that is on raises it
+harmless
 Network access | hint | The app has no internet, as "Network access" is off for it
 Files you open with the app | proposal | SAM proposed: Read-only
 Wayland | proposal | SAM proposed: On
 Desktop services | proposal | SAM proposed: On
 Input method | proposal | SAM proposed: On
 
-harmless | Nothing that is on raises it
+harmless
 Network access | hint | The app has no internet, as "Network access" is off for it
 0
 6
-no rating | nothing
+no rating
 ''']
 
 # Which settings the person changed ("*"), also by a file handed in, as long as they are not
@@ -536,7 +536,8 @@ END
 reached() { "$0" --json info "$@" | python3 areas.py reached; }
 mkdir -p .config bin over; ln -s over Music; echo 'XDG_DOCUMENTS_DIR="$HOME/Papers"' >.config/user-dirs.dirs
 add; add Two; ask yes true "folder:$PWD/bin=read-write" >/dev/null; "$0" --json info $app | python3 areas.py
-for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked; do
+for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked \
+    desktop.dbus desktop.media_keys; do
     ask yes true $key=true >/dev/null; reached $app; reached $two $app; ask no true $key=off >/dev/null
 done
 reached $app; ask yes true desktop.x11=true desktop.ssh_agent=true files.all_of_usr=true >/dev/null; reached $app
@@ -587,6 +588,10 @@ Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwor
 Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
 Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
 Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
+Goes out: Desktop services
+Goes out: Desktop services
+Goes out: Media controls
+Goes out: Media controls
 
 Goes out: X11 / XWayland, All of /usr | Sees and hears you: SSH agent, All of /usr | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
 ''']
@@ -1023,6 +1028,50 @@ format=1
 desktop.gpu=True format=1
 format=1
 desktop.gpu=True format=1
+''']
+
+# The old text of a start option comes back with the question alone, and one that somebody
+# changed since stays. SAM names that one, and says none of its texts, which may be passwords.
+texts = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does variable:A=old >/dev/null; does variable:A=new >/dev/null; turn no; turn yes; stored
+other variable:A=mine; turn yes; stored
+''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "variable:A=old"], "undo": ["appimage-app-1", "variable:A=new"]}, "ok": true}
+format=1 launch.variables.A=old
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"variable:A\"", "ok": false}
+format=1 launch.variables.A=mine
+''']
+
+# An app that was removed gets nothing back. One that was added since and has the same ID
+# is judged by its own settings: it gets nothing risky without the question, and keeps
+# what it has where that is another value.
+removed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does network.access=full >/dev/null; does network.access=off >/dev/null
+"$0" remove $app --yes >said 2>&1; turn yes; add; turn no; stored
+other network.access=full; turn yes; stored
+''', '''
+{"data": null, "error": "SAM has no app appimage-app-1", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+format=1
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"Network access\"", "ok": false}
+format=1 network.access=full
 ''']
 
 # A folder that is off gives the app nothing, but one that is on may hold it. Then the
@@ -1551,7 +1600,8 @@ add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/per
 
 # Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
 # them for all apps. So SAM asks where two or more get them, also by an undo, but not
-# where one gets them, whether the others have them already or it is the only one named.
+# where one gets them, whether the others have them already or it is the only one named,
+# or the only one left, as somebody gave them to the other one since.
 nested = ['''
 format = 1
 ''', '''
@@ -1561,6 +1611,8 @@ Name=App
 add; add Two; own=engine.nested_sandboxes
 ask no true $two $own=true; ask no true $own=true; ask no true $two $own=true
 ask no true $two $own=off | tee reply; back no
+echo; does $two $own=true >/dev/null; does $two $own=off; turn no
+python3 ask.py "$0" $two no true $own=true >said; turn no
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
@@ -1571,6 +1623,12 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "redo": ["appimage-app-1", "engine.nested_sandboxes=off", "appimage-two-1", "engine.nested_sandboxes=off"], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
 ''']
 
 # Where one change goes to several apps and takes from one what SAM proposed for it,
@@ -1783,8 +1841,7 @@ desktop.gpu=True desktop.x11=True files.extra_folders=[{'path': '{root}/stores/b
 # for both once it has none; to take /work/kept away gives something only to the app that
 # may change /work; and each app misses something else. Where SAM shows a folder
 # read-only to one of two apps that may change it, as another one of that app's is the
-# same place, each has a row of its own. A folder that two apps have at two levels is
-# named once in what raises the risk.
+# same place, each has a row of its own.
 #
 # A folder that one app has in its list has a row for the others too, without a value,
 # but never one that none of them has. It says through which other folder such an app
@@ -1821,7 +1878,7 @@ def info(*ids):
 
 data = info(*sys.argv[2:])
 rows = data["rows"]
-print(data["risk"], data["raises"], sep=" | ")
+print("risk:", data["risk"])
 for line in data["left_out"]:
     print(line)
 own = {app: info(app)["rows"] for app in {app for row in rows for app in row["apps"]}}
@@ -1835,7 +1892,7 @@ for row in rows:
     elif any({**row, "apps": []} not in own[app] for app in apps):
         print("not as for each app alone:", row)
     if key.startswith("folder:") or key.rpartition(".")[2] in ("access", "gpu", "saved_logins", "documents"):
-        line = f"{row['scope']} {key}={row['value']} [{row['rating']}] "
+        line = f"{key}={row['value']} [{row['rating']}] "
         line += ", ".join(app[9:-2] for app in apps)
         if "/" in key:
             line += " " + str([choice["rating"] for choice in row["choices"]])
@@ -1846,20 +1903,17 @@ for row in rows:
         print(line, row["hint"], sep=" | " * (row["hint"] != ""))
 if sum(len(row["apps"]) for row in rows) != sum(map(len, own.values())) + lacked:
     print("a row is missing")
-alone = [row["key"] or row["title"] for row in rows if row["scope"] == "app"]
-print("only for one app:", *dict.fromkeys(alone))
-print("in no preset:", *dict.fromkeys(row["key"] for row in rows if row["scope"] == "apps"))
 END
 view() { python3 view.py "$0" "$@"; }
 yes() { one=$1; shift; python3 ask.py "$0" $one yes true "$@" >/dev/null; }
 add; add Two two.toml; add Three none.toml; add Four none.toml
 view $two $app $three
 echo; view $app $two | grep logins=true
-change network.access=off; view $two $app $three | grep -e riskiest -e network -e logins
+change network.access=off; view $two $app $three | grep -e ^risk -e network -e logins
 echo; yes $three network.access=full; view $three $four | grep logins
 yes $four network.access=full; view $three $four | grep logins
 yes $three folder:/var/none=read-only; yes $four folder:/var/none=read-write
-view $three $four | grep -e riskiest -e /var
+view $three $four | grep -e ^risk -e /var
 yes $four folder:/work/in=read-only; view $app $four | grep /work/in
 echo; "$0" info $app appimage-none-1 $four | grep -e ^SAM -e 'etwork.access' -e 'Its AppImage' -e ^Change
 sums() { { find . "$XDG_RUNTIME_DIR" -printf '%p %T@\n' | sort; cat $apps/*/*.toml; } | sha256sum; }
@@ -1876,43 +1930,41 @@ folder read-only >reads.toml; folder read-write >free.toml
 for name in reads free bound; do add $name $name.toml; done
 both appimage-free-1 appimage-bound-1; both appimage-bound-1 appimage-free-1
 ''', '''
-dangerous | Set by the riskiest: Network access, Passwords & keyring
-preset network.access=off [dangerous] two | The app has no internet, as "Network access" is off for it
-preset network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
-preset network.access=full [dangerous] app
-preset files.user_folders.documents=off [harmless] three
-preset files.user_folders.documents=read-only [harmless] two, app
-preset desktop.saved_logins=off [think-twice] three
-preset desktop.saved_logins=true [dangerous] app
-preset desktop.saved_logins=true [think-twice] two
-preset folder:/work= [some-access] two, three ['', 'some-access', 'think-twice']
-preset folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
-preset folder:/work/kept= [some-access] three ['', 'some-access', 'think-twice']
-preset folder:/work/kept=read-only [some-access] two ['', 'some-access', 'think-twice']
-preset folder:/work/kept=read-only [some-access] app ['think-twice', 'some-access', 'think-twice']
-preset folder:= [] two, app, three
-apps desktop.gpu=off [some-access] app, three
-apps desktop.gpu=true [some-access] two
-only for one app: launch.arguments variable: menu.hide_others Its AppImage
-in no preset: desktop.ssh_agent desktop.x11 files.opened_files desktop.wayland desktop.gpu desktop.dbus desktop.input_method files.all_of_usr engine.nested_sandboxes
+risk: dangerous
+network.access=off [dangerous] two | The app has no internet, as "Network access" is off for it
+network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
+network.access=full [dangerous] app
+files.user_folders.documents=off [harmless] three
+files.user_folders.documents=read-only [harmless] two, app
+desktop.saved_logins=off [think-twice] three
+desktop.saved_logins=true [dangerous] app
+desktop.saved_logins=true [think-twice] two
+folder:/work= [some-access] two, three ['', 'some-access', 'think-twice']
+folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
+folder:/work/kept= [some-access] three ['', 'some-access', 'think-twice']
+folder:/work/kept=read-only [some-access] two ['', 'some-access', 'think-twice']
+folder:/work/kept=read-only [some-access] app ['think-twice', 'some-access', 'think-twice']
+folder:= [] two, app, three
+desktop.gpu=off [some-access] app, three
+desktop.gpu=true [some-access] two
 
-preset desktop.saved_logins=true [dangerous] app
-preset desktop.saved_logins=true [think-twice] two
+desktop.saved_logins=true [dangerous] app
+desktop.saved_logins=true [think-twice] two
 SAM changed the settings of appimage-app-1
-think-twice | Set by the riskiest: Passwords & keyring, /work
-preset network.access=off [dangerous] two, app | The app has no internet, as "Network access" is off for it
-preset network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
-preset desktop.saved_logins=off [think-twice] three
-preset desktop.saved_logins=true [think-twice] two, app
+risk: think-twice
+network.access=off [dangerous] two, app | The app has no internet, as "Network access" is off for it
+network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
+desktop.saved_logins=off [think-twice] three
+desktop.saved_logins=true [think-twice] two, app
 
-preset desktop.saved_logins=off [dangerous] three | The app may forget your logins, as "Passwords & keyring" is off for it
-preset desktop.saved_logins=off [think-twice] four
-preset desktop.saved_logins=off [dangerous] three, four | The app may forget your logins, as "Passwords & keyring" is off for it
-dangerous | Set by the riskiest: /var/none
-preset folder:/var/none=read-only [dangerous] three ['', 'dangerous', 'dangerous']
-preset folder:/var/none=read-write [dangerous] four ['', 'dangerous', 'dangerous']
-preset folder:/work/in= [some-access] app ['', 'some-access', 'think-twice'] reached: read-write [think-twice]
-preset folder:/work/in=read-only [some-access] four ['', 'some-access', 'think-twice']
+desktop.saved_logins=off [dangerous] three | The app may forget your logins, as "Passwords & keyring" is off for it
+desktop.saved_logins=off [think-twice] four
+desktop.saved_logins=off [dangerous] three, four | The app may forget your logins, as "Passwords & keyring" is off for it
+risk: dangerous
+folder:/var/none=read-only [dangerous] three ['', 'dangerous', 'dangerous']
+folder:/var/none=read-write [dangerous] four ['', 'dangerous', 'dangerous']
+folder:/work/in= [some-access] app ['', 'some-access', 'think-twice'] reached: read-write [think-twice]
+folder:/work/in=read-only [some-access] four ['', 'some-access', 'think-twice']
 
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
     Network access for appimage-app-1: off
@@ -1934,14 +1986,12 @@ sam-jail: SAM leaves out appimage-two-1: The settings of appimage-two-1 were cha
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
 1
 
-think-twice | Set by the riskiest: {root}/views/Media
-preset folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
-preset folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
-preset folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
-think-twice | Set by the riskiest: {root}/views/Media
-preset folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
-preset folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
-preset folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
 ''']
 
 # A person saves settings under a name: what an app may do, the same for one with
@@ -2090,7 +2140,7 @@ ln -s Good.toml $presets/Link.toml; cp $presets/Good.toml $presets/.x.toml; cp $
 echo; "$0" --json presets | python3 -c 'import json, sys
 for one in json.load(sys.stdin)["data"]["presets"]:
     rows = one["rows"]
-    print(one["name"], bool(one["says"]), one["risk"], one["raises"], len(rows), sep=" | ")
+    print(one["name"], bool(one["says"]), one["risk"], len(rows), sep=" | ")
     print("-", *(row["key"] + "=" + row["value"] for row in rows if row["value"] not in ("", "off")))
     print("-", *(row["hint"] for row in rows if row["hint"]))'
 echo; broken=$presets/Broken.toml; cp $broken was; preset Broken no true network.access=full | short
@@ -2116,19 +2166,19 @@ SAM cannot use your preset "Large": not a regular file of at most 64 KiB
 SAM cannot use your preset "Link": Too many levels of symbolic links (os error 40)
 "Zero"
 
-Broken | True |  |  | 0
+Broken | True |  | 0
 -
 -
-Good | False | dangerous | Set by the riskiest: /var/none | 17
+Good | False | dangerous | 17
 - network.access=full folder:/var/none=read-only
 - The app may forget your logins, as "Passwords & keyring" is off for it
-Large | True |  |  | 0
+Large | True |  | 0
 -
 -
-Link | True |  |  | 0
+Link | True |  | 0
 -
 -
-Zero | False |  |  | 16
+Zero | False |  | 16
 -
 - The app has no internet, as "Network access" is off for it
 
@@ -2383,10 +2433,10 @@ Name=App
 rows() {
     "$0" --json info "$@" | python3 -c 'import json, sys
 data = json.load(sys.stdin)["data"]
-print(data["risk"], data["raises"], sep=" | ")
+print(data["risk"])
 for row in data["rows"]:
     if row["key"].startswith(("launch.", "variable:")):
-        print(*map(row.get, ("title", "key", "value", "rating", "scope")), sep=" | ")'
+        print(*map(row.get, ("title", "rating", "value", "key")), sep=" | ")'
 }
 add; add Two
 ask no true launch.arguments=--disable-gpu
@@ -2422,19 +2472,19 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: there is no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
 format=1
-harmless | Nothing that is on raises it
-Launch arguments | launch.arguments |  |  | app
-Environment variables | variable: |  |  | app
+harmless
+Launch arguments |  |  | launch.arguments
+Environment variables |  |  | variable:
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
 {"data": {"app": "appimage-app-1"}, "ok": true}
 format=1 launch.arguments=--ozone-platform=x11 launch.variables.A=b=c
 {"data": {"app": "appimage-app-1"}, "ok": true}
-think-twice | Set by the riskiest: A
-Launch arguments | launch.arguments |  |  | app
-A | variable:A | off | think-twice | app
-Environment variables | variable: |  |  | app
+think-twice
+Launch arguments |  |  | launch.arguments
+A | think-twice | off | variable:A
+Environment variables |  |  | variable:
 
 "answer":"review"
 - [Think twice] start with the variable "C=mine", which can weaken the app's own protections or send its data elsewhere

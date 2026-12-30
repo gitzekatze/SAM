@@ -65,8 +65,29 @@
 # yet are held to the smaller side of their estimates. What stands above about the
 # first raise holds for this one too: it serves nothing else, and both budgets are
 # lowered at the end.
+#
+# Raised a third time, by 2,500, for one purpose: the owner decided that the window
+# gets a new design, which shows at one glance what an app can do, and approved up to
+# 3,000 more for it than the 19,484 counted before. Its parts are an app's settings as
+# one list with signs and explanations, one bar with undo and redo, one table for
+# several apps, a search for the apps that have a permission, marks for a person's own
+# changes with a way back to what SAM proposed, and groups of apps that remember their
+# settings. In code units, when this was written:
+# - the shipped code with the list and its explanations, which are written but not
+#   merged yet, counted: 20,979, so 1,495 for them. A reader who had not written them
+#   wrote the window's part anew to find what can be spared, which was about 45;
+# - the repairs that this reading asks for, estimated: 100;
+# - the parts that are not written yet: 710 lines of code by their plan. The list and
+#   its explanations were planned at 510 lines and came to almost three units for each,
+#   so each planned line counts as two units here: 1,420.
+# Together 22,499. The limit is 22,400 all the same: about 270 of today's code can go
+# when the table for several apps replaces its page. Parts of the first raise's list
+# that are still open, such as printers and USB, are not in this number. This raise
+# serves nothing else either. It also moves the day on which the budgets are lowered to
+# what the code and the tests then count: once for all three raises, when the last part
+# of the new design is merged or dropped.
 core_paths = ["core", ".github"]
-core_budget = 19900
+core_budget = 22400
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -102,5 +123,11 @@ core_budget = 19900
 # Raised a second time, by 870, together with `core_budget`. The tests with all
 # finished parts and repairs, counted: 17,457. Those of what is still to be
 # written, estimated: 240. Together 17,697, rounded to 17,700.
+#
+# Raised a third time, by 700, together with `core_budget`. The tests with those of
+# the list, counted: 17,734. Those of the repairs, estimated: 60. Those of the parts
+# not built yet, estimated: 570, which is 40 for every 100 of shipped code. The list
+# took 19, but undo and groups change what apps may do and need more cases. Together
+# 18,364, rounded up to 18,400.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 17700
+core_test_budget = 18400

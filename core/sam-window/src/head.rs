@@ -106,20 +106,18 @@ pub fn page(
     // It moves the window like the bar above it, but is no bar of the view, which
     // would give what is below less than no height where many labels need it all.
     let top = gtk::WindowHandle::builder().child(&head.all).build();
-    let all = crate::window::below(&top, below);
-    let view = adw::ToolbarView::new();
+    // A window too low for the head and this much of the list scrolls the head away. Before
+    // the yes that is only one line with large text, so that the button at the end of the
+    // head stays in sight.
+    below.set_height_request(if asks { 72 } else { 190 });
+    let view = adw::ToolbarView::builder()
+        .content(&scrolls(&crate::window::below(&top, below)))
+        .build();
     let header = bar();
     header.set_show_title(asks);
     view.add_top_bar(&header);
-    if asks {
-        view.set_content(Some(&all));
-    } else {
+    if !asks {
         folds(&main.split, &view);
-        // A window too low for the head and this much of the list scrolls the head away.
-        // Never before the yes: the button waits there until each risky line was in sight
-        // of what scrolls around it (ask::gate()), which must be all that does.
-        below.set_height_request(190);
-        view.set_content(Some(&scrolls(&all)));
     }
     let page = adw::BreakpointBin::builder()
         .child(&view)

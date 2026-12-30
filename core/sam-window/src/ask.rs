@@ -10,7 +10,6 @@
 #![expect(clippy::disallowed_types)]
 
 use crate::call::{Grant, Question, Row};
-use crate::look;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::path::Path;
@@ -169,9 +168,8 @@ pub fn risk(rating: &str) -> usize {
 
 // Has the `row` of something that an app may do say all of it: a screen reader
 // hears `full` after what the row shows, unless that holds it already, and the
-// mouse finds it there. Where the `rating` is not empty, it stands as a label
-// before what changes the setting.
-pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::Widget {
+// mouse finds it there.
+pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str) -> gtk::Widget {
     let row = row.upcast_ref::<adw::ActionRow>();
     let mut says = row.subtitle().unwrap_or_default().to_string();
     if !says.contains(full) {
@@ -179,21 +177,7 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::W
     }
     row.set_tooltip_text(Some(full));
     row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
-    if !rating.is_empty() {
-        ahead(row, &look::overall("", rating));
-    }
     row.clone().upcast()
-}
-
-// Puts `part` before what changes the setting of `row`: the toolkit puts it last,
-// after the switch or the list.
-pub fn ahead(row: &impl IsA<gtk::Widget>, part: &impl IsA<gtk::Widget>) {
-    if let Some(row) = row.dynamic_cast_ref::<adw::ActionRow>() {
-        row.add_suffix(part);
-    }
-    if let Some(end) = part.parent() {
-        part.insert_after(&end, gtk::Widget::NONE);
-    }
 }
 
 // The row of something that a person has to see before anything else.
@@ -208,7 +192,7 @@ pub fn arrow(one: &Row, leads: impl Fn() + 'static) -> gtk::Widget {
     hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     hint.set_activatable(true);
     hint.connect_activated(move |_| leads());
-    whole(&hint, &format!("Go to \"{}\"", one.title), "")
+    whole(&hint, &format!("Go to \"{}\"", one.title))
 }
 
 // A line for something that an app may do, by its rating and SAM's words. What is risky
@@ -268,15 +252,32 @@ fn in_sight(risky: &[gtk::Widget], led: bool) -> Option<()> {
     Some(())
 }
 
-// Whether the end of `row` is in sight, or was scrolled past.
+// Whether the end of `row` is in sight, or was scrolled past: in all that scrolls around
+// it, and in the window, as the toolkit lays out beyond its edge what has no room there.
 fn passed(row: &gtk::Widget) -> bool {
-    place(row).is_some_and(|(all, _, end)| end <= f64::from(all.height()) + 1.0)
+    let ends = |all: gtk::Widget| {
+        let at = row.compute_bounds(&all);
+        at.is_some_and(|at| at.y() + at.height() <= all.height() as f32 + 1.0)
+    };
+    let around = std::iter::successors(row.parent(), |one| one.parent());
+    let mut around =
+        around.filter(|one| one.is::<gtk::ScrolledWindow>() || one.is::<gtk::Window>());
+    place(row).is_some() && around.all(ends)
+}
+
+// Whether the person has `shown` before them, and not another page, or a dialog above it.
+// None once it is gone.
+fn front(shown: &gtk::Widget) -> Option<bool> {
+    let window = shown.root().and_downcast::<adw::ApplicationWindow>()?;
+    let over = window.visible_dialog();
+    Some(shown.is_mapped() && over.is_none_or(|over| over == *shown))
 }
 
 // Says by `works` whether a yes to what `shown` asks may be given. That waits for
 // half a second, so that the second click of a double click never is the answer,
 // and until the person came past the last of the rows `risky`, to which it `leads`
-// them. After that it goes by the switch `sure`, if there is one.
+// them. No time counts in which they cannot see it. After that it goes by the switch
+// `sure`, if there is one.
 pub fn gate(
     shown: &impl IsA<gtk::Widget>,
     risky: Vec<gtk::Widget>,
@@ -284,14 +285,14 @@ pub fn gate(
     sure: Option<adw::SwitchRow>,
     works: impl Fn(bool) + 'static,
 ) {
-    let shown = shown.clone();
+    let shown = shown.clone().upcast();
     glib::spawn_future_local(async move {
         let mut led = false;
         loop {
+            let before = front(&shown) == Some(true);
             glib::timeout_future(Duration::from_millis(500)).await;
-            // What went meanwhile may still have its last layout.
-            shown.root()?;
-            if shown.height() > 0 && risky.last().is_none_or(passed) {
+            let seen = front(&shown)? && before && shown.height() > 0;
+            if seen && risky.last().is_none_or(passed) {
                 break;
             }
             led = leads && in_sight(&risky, led).is_some();

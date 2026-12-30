@@ -115,6 +115,8 @@ pub struct Shown {
 pub struct Columns {
     pub names: gtk::SizeGroup,
     pub switches: gtk::SizeGroup,
+    // The signs of several apps (table.rs).
+    pub cells: gtk::SizeGroup,
     points: [adw::Breakpoint; 4],
 }
 
@@ -126,9 +128,11 @@ pub const DOWN: gtk::Orientation = gtk::Orientation::Vertical;
 
 impl Columns {
     pub fn new() -> Columns {
+        let same = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         Columns {
-            names: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-            switches: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            names: same(),
+            switches: same(),
+            cells: same(),
             points: [832.0, 660.0, 480.0, 300.0].map(narrow),
         }
     }
@@ -165,8 +169,9 @@ pub fn named(part: &str, key: &str) -> String {
 // else its line. A folder that is gone, or never came, leaves its place to the line that
 // adds one.
 pub fn find((key, part): &Last, parts: &[gtk::Widget]) -> Option<gtk::Widget> {
-    let find = |name: String| parts.iter().find(|part| part.widget_name() == name);
-    let used = find(named(&part.join(" "), key)).filter(|part| part.is_sensitive());
+    let works = parts.iter().filter(|part| part.is_sensitive());
+    let find = |name: String| works.clone().find(|part| part.widget_name() == name);
+    let used = find(named(part, key));
     let adds = || find(named("", "folder:")).filter(|_| key.starts_with("folder:"));
     let changed = used.or_else(|| find(named("", key))).or_else(adds);
     changed.filter(|_| !key.is_empty()).cloned()
@@ -363,38 +368,32 @@ impl List<'_> {
                 lines.push(row.upcast());
             }
             // From the last line the arrow keys go on to the next area, and from the
-            // first one to its own heading, if that folds, or else to the area before.
+            // first one to its own heading, if that folds, or else to the area before. The
+            // toolkit fails in the middle, too, as long as only a part of a line had the
+            // keyboard: from there they go on to the next line.
             inside.connect_keynav_failed(clone!(
                 #[weak]
                 band,
                 #[upgrade_or]
                 glib::Propagation::Proceed,
-                move |_, to| {
+                move |inside, to| {
                     let up = to == gtk::DirectionType::Up;
+                    let next = |one: &gtk::Widget| match up {
+                        true => one.prev_sibling(),
+                        false => one.next_sibling(),
+                    };
+                    if let Some(row) = inside.focus_child().and_then(|row| next(&row)) {
+                        return row.grab_focus().into();
+                    }
                     if up && band.is::<gtk::Expander>() {
                         return band.grab_focus().into();
                     }
-                    let next = if up {
-                        band.prev_sibling()
-                    } else {
-                        band.next_sibling()
-                    };
-                    next.is_some_and(|area| area.child_focus(to)).into()
+                    next(&band).is_some_and(|area| area.child_focus(to)).into()
                 }
             ));
             list.append(&band);
         }
-        let warns = ask::group("");
-        for one in all {
-            if refused(one) {
-                let says = format!("SAM refuses this folder: {}", one.title);
-                warns.add(&ask::warning(&says, &one.words));
-            }
-            if !one.lacks.is_empty() {
-                warns.add(&ask::warning(&one.lacks, ""));
-            }
-        }
-        if all.iter().any(|one| refused(one) || !one.lacks.is_empty()) {
+        if let Some(warns) = warns(all, |_, says| says.into()) {
             page.add(&warns);
         }
         if hints.chain(self.notes).any(|says| !says.is_empty()) {
@@ -434,7 +433,7 @@ impl List<'_> {
         back.set_halign(gtk::Align::Start);
         back.set_valign(gtk::Align::Center);
         let set = self.set.clone();
-        back.connect_clicked(move |_| set("like", &["back".into()], "proposal"));
+        back.connect_clicked(move |_| set("back", "like", &[], "proposal"));
         (self.each)(back.upcast_ref());
         line.append(&back);
         columns.below(NARROW, line, "orientation", DOWN);
@@ -559,8 +558,8 @@ impl List<'_> {
 
     // What the `part` of the line of `one` does with a value.
     fn does(&self, one: &Row, part: &str) -> impl Fn(&str) + 'static {
-        let (set, key, part) = (self.set.clone(), one.key.clone(), [part.to_owned()]);
-        move |value: &str| set(&key, &part, value)
+        let (set, key, part) = (self.set.clone(), one.key.clone(), part.to_owned());
+        move |value: &str| set(&part, &key, &[], value)
     }
 
     // The switch of `one`, of which a screen reader hears all that the line `says`.
@@ -768,6 +767,26 @@ pub fn stranger(one: &Row) -> String {
     format!("The window does not know SAM's answer \"{}\".", one.value)
 }
 
+// The warnings about the settings `rows`, if any: a folder that SAM refuses, and what one
+// lacks, in SAM's words as `of` has them for that row.
+pub fn warns(rows: &[Row], of: impl Fn(&Row, &str) -> String) -> Option<impl IsA<gtk::Widget>> {
+    let (all, mut any) = (ask::group(""), false);
+    let mut warn = |title: &str, says: &str| {
+        all.add(&ask::warning(title, says));
+        any = true;
+    };
+    for one in rows {
+        if refused(one) {
+            let title = format!("{}: {}", Sign::Refused.says(), one.title);
+            warn(&title, &of(one, &one.words));
+        }
+        if !one.lacks.is_empty() {
+            warn(&of(one, &one.lacks), "");
+        }
+    }
+    any.then_some(all)
+}
+
 // What is risky in `rows`, by its rating, the highest first, in the words that `names` has
 // for the rows of each. All that has a rating is in it where the person sees it `whole`.
 pub fn rated(rows: &[Row], whole: bool, names: impl Fn(&[&Row]) -> String) -> Vec<(usize, String)> {
@@ -854,7 +873,7 @@ pub fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, 
     main.opens(row, move |main| {
         let set = set.clone();
         folder(main, move |_, at| {
-            set(&format!("folder:{at}"), &[], "read-only");
+            set("", &format!("folder:{at}"), &[], "read-only");
         });
     });
 }

@@ -43,10 +43,6 @@ pub struct Place {
     fits: RefCell<Option<glib::SignalHandlerId>>,
 }
 
-// What a person does with a part of a line: the part, the line's key, the IDs of the apps
-// that it is about, and the value that these get.
-pub type Does = Rc<dyn Fn(&str, &str, &[String], &str)>;
-
 // What chooses only the apps with these IDs.
 type Only = Rc<dyn Fn(&[String])>;
 
@@ -58,7 +54,7 @@ pub struct Table<'a> {
     pub place: &'a Rc<Place>,
     pub opens: &'a Marks,
     pub last: &'a Last,
-    pub does: &'a Does,
+    pub set: &'a Set,
     pub only: Only,
 }
 
@@ -207,7 +203,7 @@ impl Table<'_> {
             .tab_behavior(gtk::ListTabBehavior::Item)
             .build();
         ask::call(&list, "Permissions");
-        let (warns, advice) = (ask::group(""), ask::advice());
+        let advice = ask::advice();
         let (mut parts, mut seen, mut differ, mut odd) = (vec![], vec![], 0, false);
         for area in &areas {
             let mut keys: Vec<_> = rows.iter().filter(|one| one.area == area.title).collect();
@@ -222,11 +218,7 @@ impl Table<'_> {
                 list.append(&row);
                 parts.push(row.clone().upcast());
                 if one.key == "folder:" {
-                    let does = self.does.clone();
-                    let set: Set = Rc::new(move |key: &str, _: &[String], value: &str| {
-                        does("", key, &[], value);
-                    });
-                    panel::adds(self.main, one, &row, &beside(8, &[]), &set);
+                    panel::adds(self.main, one, &row, &beside(8, &[]), self.set);
                     row.set_sensitive(!self.still());
                     inside.push((row.downgrade(), false));
                     continue;
@@ -264,17 +256,8 @@ impl Table<'_> {
             self.band(area, &band, inside, &columns, &turns);
             parts.push(band.upcast());
         }
-        for one in rows {
-            if refused(one) {
-                let says = format!("{}: {}", Sign::Refused.says(), one.title);
-                warns.add(&ask::warning(&says, &self.of(&one.apps, &one.words)));
-            }
-            if !one.lacks.is_empty() {
-                warns.add(&ask::warning(&self.of(&one.apps, &one.lacks), ""));
-            }
-        }
         let mut top = list.first_child();
-        if rows.iter().any(|one| refused(one) || !one.lacks.is_empty()) {
+        if let Some(warns) = panel::warns(rows, |one, says| self.of(&one.apps, says)) {
             page.add(&warns);
             top = Some(warns.upcast());
         }
@@ -387,9 +370,13 @@ impl Table<'_> {
     }
 
     // A line of the table: `name`, what is about `every` app, and the `cells`, which scroll,
-    // with a bar of their own where the line is the head. In a narrow page the first two
+    // with a bar below them where the line is the head. In a narrow page the first two
     // take less, and in a very narrow one the name has a line for itself. Also gives what
     // holds the cells.
+    //
+    // Each part asks for the same width in all lines, the head too, or a sign would stand
+    // below the head of another app where there is not room for all. Two apps are in sight
+    // at least, with text of the usual size (sam.css).
     fn beside(
         &self,
         name: &gtk::Box,
@@ -411,20 +398,40 @@ impl Table<'_> {
         columns.below(NARROW, every, "spacing", 0);
         let all = gtk::Box::builder().homogeneous(true).build();
         cells.iter().for_each(|cell| all.append(cell));
-        let bar = match head {
-            true => gtk::PolicyType::Automatic,
-            false => gtk::PolicyType::External,
-        };
+        columns.cells.add_widget(&all);
+        let across = &self.place.across;
         let scrolls = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(bar)
+            .hscrollbar_policy(gtk::PolicyType::External)
             .vscrollbar_policy(gtk::PolicyType::Never)
-            .overlay_scrolling(false)
             .propagate_natural_width(true)
-            .hadjustment(&self.place.across)
+            .focusable(false)
+            .hadjustment(across)
             .hexpand(true)
+            .css_classes(["sam-cells"])
             .child(&all)
             .build();
-        let rest = beside(0, &[every.upcast_ref(), scrolls.upcast_ref()]);
+        let both = column(0);
+        both.append(&scrolls);
+        if head {
+            // While all apps are in sight it has no room, but only after the layout that tells
+            // so, as the toolkit takes no new height during one.
+            let bar = gtk::Scrollbar::new(gtk::Orientation::Horizontal, Some(across));
+            bar.connect_opacity_notify(|bar| {
+                let bar = bar.clone();
+                glib::idle_add_local_once(move || bar.set_visible(bar.opacity() > 0.0));
+            });
+            for size in ["upper", "page-size"] {
+                let shows = |bind: &glib::Binding, _: f64| {
+                    let across = bind.source().and_downcast::<gtk::Adjustment>()?;
+                    let more = across.upper() > across.page_size();
+                    Some(if more { 1.0 } else { 0.0 })
+                };
+                let bound = across.bind_property(size, &bar, "opacity");
+                bound.transform_to(shows).sync_create().build();
+            }
+            both.append(&bar);
+        }
+        let rest = beside(0, &[every.upcast_ref(), both.upcast_ref()]);
         rest.set_hexpand(true);
         let line = beside(0, &[name.upcast_ref(), rest.upcast_ref()]);
         columns.below(TINY, &line, "orientation", DOWN);
@@ -458,22 +465,54 @@ impl Table<'_> {
             });
             head.upcast()
         };
-        let heads: Vec<_> = self.apps.iter().map(head).collect();
+        let heads: Vec<gtk::Widget> = self.apps.iter().map(head).collect();
+        // The Tab key takes them as one stop, and the arrow keys go through them.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let first = heads[0].clone();
+        keys.connect_key_pressed(clone!(
+            #[weak]
+            list,
+            #[weak]
+            first,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gdk::Key::ISO_Left_Tab {
+                    // From there the toolkit leads on to what stands before them.
+                    first.grab_focus();
+                }
+                (key == gdk::Key::Tab && list.child_focus(gtk::DirectionType::TabForward)).into()
+            }
+        ));
         let all = format!("All {}", self.apps.len());
         let (name, every) = (beside(0, &[]), beside(0, &[]));
         name.append(&label("Permission", &["caption", "sam-dim"]));
         every.append(&label(&all, &["heading"]));
         let (head, _) = self.beside(&name, &every, &heads, columns, true);
+        head.set_hexpand(true);
+        let head = beside(0, &[head.upcast_ref()]);
         head.add_css_class("sam-heads");
+        head.add_controller(keys);
 
         let place = self.place;
         let down = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .max_content_height(place.high.get().max(200))
+            .focusable(false)
             .vadjustment(&place.down)
             .child(list)
             .build();
+        // Where the desktop wants bars that take room of their own, the head leaves as much.
+        if gtk::Settings::default().is_some_and(|all| !all.is_gtk_overlay_scrolling()) {
+            down.set_vscrollbar_policy(gtk::PolicyType::Always);
+            let (room, wide) = (adw::Bin::new(), gtk::SizeGroupMode::Horizontal);
+            head.append(&room);
+            let same = gtk::SizeGroup::new(wide);
+            same.add_widget(&room);
+            same.add_widget(&down.vscrollbar());
+        }
         page.scrolls.set_vadjustment(Some(&place.page));
         // The toolkit takes no new height while it lays the page out.
         let fits = place.page.connect_page_size_notify(clone!(
@@ -578,6 +617,10 @@ impl Table<'_> {
                 arrow.set_icon_name(Some(&format!("{sign}-symbolic")));
                 note.set_label(&says);
                 signs.set_opacity(if shut { 1.0 } else { 0.0 });
+                // With nothing beside it, the heading has the whole line.
+                if let Some(beside) = row.child().and_then(|line| line.last_child()) {
+                    beside.set_visible(shut || !says.is_empty());
+                }
                 let all = format!("{says}\n{}", if shut { &how } else { "" });
                 row.update_property(&[Property::Description(all.trim())]);
                 row.update_state(&[State::Expanded(Some(!shut))]);
@@ -615,11 +658,15 @@ impl Table<'_> {
         let one = line.one;
         let dim = line.cells.iter().flatten().all(|cell| !on(cell));
         let title = panel::title(one, if dim { "sam-dim" } else { "" });
-        // It asks for no room of its own, and takes what its column has.
+        // It asks for no room of its own, and takes what its column has. It wraps only where
+        // each line is high enough for two of text (sam.css): in a lower one the toolkit
+        // gives a name that wraps more width, and the signs would stand aside of their heads.
         title.set_max_width_chars(1);
         title.set_ellipsize(EllipsizeMode::End);
+        title.set_wrap(false);
         title.set_lines(3);
         title.set_hexpand(true);
+        columns.below(NARROW, &title, "wrap", true);
         let picture = picture(&one.key);
         columns.below(NARROW, &picture, "visible", false);
         let name = beside(8, &[picture.upcast_ref(), title.upcast_ref()]);
@@ -661,8 +708,8 @@ impl Table<'_> {
         text.prepend(&has);
         if let Some(path) = one.key.strip_prefix("folder:") {
             let ids = self.ids(line, |cell| cell.is_some_and(|cell| !cell.value.is_empty()));
-            let (does, key) = (self.does.clone(), one.key.clone());
-            let remove = panel::removes(self.main, path, move || does("", &key, &ids, "remove"));
+            let (set, key) = (self.set.clone(), one.key.clone());
+            let remove = panel::removes(self.main, path, move || set("", &key, &ids, "remove"));
             remove.set_halign(gtk::Align::Start);
             remove.set_sensitive(!self.still());
             text.append(&remove);
@@ -759,11 +806,11 @@ impl Table<'_> {
         let name = format!("{} for all {many} apps", one.title);
         ask::call(&turn, &name);
         turn.update_property(&[Property::Description(&count)]);
-        let (does, key) = (self.does.clone(), one.key.clone());
+        let (set, key) = (self.set.clone(), one.key.clone());
         let (off, first) = (off.value.clone(), first.value.clone());
         turn.connect_toggled(move |turn| match turn.is_active() {
-            true => does("switch", &key, &lacks, &first),
-            false => does("switch", &key, &has, &off),
+            true => set("switch", &key, &lacks, &first),
+            false => set("switch", &key, &has, &off),
         });
         let mut own = vec![("switch", turn.upcast::<gtk::Widget>())];
         if one.choices.len() > 2 && on > 0 {
@@ -780,11 +827,11 @@ impl Table<'_> {
                 &ways,
                 &format!("{name}: {}", now.map_or(&count, |n| &n.title)),
             );
-            let (does, key) = (self.does.clone(), one.key.clone());
+            let (set, key) = (self.set.clone(), one.key.clone());
             let ids = self.ids(line, |_| true);
             let now = now.map_or("", |now| &now.value);
             chooses(&ways, &one.choices[1..], now, move |way| {
-                does("ways", &key, &ids, way);
+                set("ways", &key, &ids, way);
             });
             own.push(("ways", ways.upcast()));
         }
@@ -819,7 +866,7 @@ impl Table<'_> {
         if odd {
             says += ", missing only here";
         }
-        let (does, key, ids) = (self.does.clone(), one.key.clone(), [app.app.clone()]);
+        let (set, key, ids) = (self.set.clone(), one.key.clone(), [app.app.clone()]);
         let known = cell.filter(|cell| !unknown(cell));
         let made: gtk::Widget = match &one.choices[..] {
             [] => {
@@ -841,7 +888,7 @@ impl Table<'_> {
                 // SAM takes nothing from a list that does not have the folder.
                 let ways = if value.is_empty() { &ways[1..] } else { ways };
                 chooses(&opens, ways, value, move |way| {
-                    does(&ids[0], &key, &ids, way);
+                    set(&ids[0], &key, &ids, way);
                 });
                 opens.upcast()
             }
@@ -859,7 +906,7 @@ impl Table<'_> {
                 };
                 turns.update_state(&[State::Checked(is)]);
                 turns.connect_clicked(move |_| {
-                    to.iter().for_each(|to| does(&ids[0], &key, &ids, to));
+                    to.iter().for_each(|to| set(&ids[0], &key, &ids, to));
                 });
                 turns.upcast()
             }

@@ -22,8 +22,8 @@
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
 # itself first. set and remove ask and wait in the same way, remove once `late` is
 # gone and without a note, and set for several apps with a second yes. It leaves out
-# what `left` says. Its words to take that back are about X11, or what `key` names.
-# presets gives presets.json.
+# what `left` says. Its words to take that back are about X11, or what `key` names, in the
+# app of the page, or the one that `id` names. presets gives presets.json.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -49,7 +49,7 @@ may='It may'
 page=null
 button=Allow
 keep=
-id='"appimage-example-1"'
+id="\"$(cat id 2>/dev/null || echo appimage-example-1)\""
 left=$(cat left 2>/dev/null)
 key=$(cat key 2>/dev/null || echo desktop.x11)
 done="\"app\": $id, \"apps\": [$id], \"left_out\": [$left], \"running\": 0, \"kept\": 0"

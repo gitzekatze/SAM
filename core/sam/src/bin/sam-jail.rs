@@ -193,8 +193,7 @@
 //   order, each with the title of its `area`, or an empty one where it is no
 //   permission. An area has its `title`, and `reached` names what is on in another
 //   one, but by which the app gets at what this one is about, or is empty. The
-//   `risk` is the rating of all that is on, and `raises` a sentence on what raises
-//   it. A row has a short `title` and a `line` of what it is for, which names a user
+//   `risk` is the rating of all that is on. A row has a short `title` and a `line` of what it is for, which names a user
 //   folder's place, and where any folder leads, if that is elsewhere. For beside its
 //   switch it has a few words (`short`), of a folder its path, and `more` explains it
 //   in three texts: what the app can do with it, what is missing `without` it, and
@@ -214,20 +213,17 @@
 //   this computer lacks for it; and `reached`, through which folder that is on the
 //   app still reaches one that is off, and at which level, which `through` holds as
 //   a `value` with the `rating` of that. `changed` is whether the person changed the
-//   setting, and it is not as SAM proposed (apps::marks). A broken app has no rows, no risk and
-//   nothing that raises it. The `path` and the `key` are exact, to hand back and
+//   setting, and it is not as SAM proposed (apps::marks). A broken app has no rows and
+//   no risk. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
-//   missing or null; an empty text means none. The `scope` of a row is "preset" for a
-//   setting that a person sets for several apps at once and that a preset holds,
-//   "apps" for one that they set so too, but no preset holds, and "app" for one that
-//   is only on an app's own page. Of several apps there are only `risk`, `raises`,
+//   missing or null; an empty text means none. Of several apps there are only `risk`,
 //   `areas`, `rows` and `left_out`, a sentence for each app that SAM cannot show. A row
 //   that is the same for several of them is one, with the `apps` for which it holds;
 //   that list is empty in any other reply. The `value` is empty for a folder that only
 //   others of them have in their lists.
 // - presets: its `presets` in the order of their names, each with its `name`, which
 //   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,
-//   `raises`, `areas` and `rows` as info has them, but only the rows that a preset
+//   `areas` and `rows` as info has them, but only the rows that a preset
 //   holds.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
@@ -246,7 +242,7 @@
 //
 // The question about a new app without a file handed in has a page
 // (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`,
-// `areas`, `risk` and `raises` have the form of info's. Each line of the
+// `areas` and `risk` have the form of info's. Each line of the
 // question's `may` is in the `words` of a row that is on, with the same place
 // where it names a folder. There the answer may also be a change, a line of JSON
 // such as ["network.access","off"], with the `key` of a row and the value of one
