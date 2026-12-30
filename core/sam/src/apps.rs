@@ -1236,11 +1236,12 @@ fn wanted<'a>(
 //   link that somebody has just put there, or for a name that is no valid text;
 // - a mounted place, and what holds one, as a drive or a network folder is not the home. The
 //   mount table tells, so that SAM asks no drive that may not answer;
-// - a folder with nothing but empty folders in it, but for a user folder: a closed vault or a
-//   share that is not connected looks so. Once it opens, a running app would see it at once
-//   and may even change it (docs/security.md);
-// - a folder that is off or holds one that is: which the person switched off, or which SAM
-//   proposed. The path as written tells, and the place where it leads.
+// - a folder without any file (used()), but for a user folder: a closed vault or a share that
+//   is not connected looks so. Once it opens, a running app would see it at once and may even
+//   change it (docs/security.md);
+// - a folder of the person's own that is off, one that SAM proposed and that is off, and what
+//   holds one of these. The path as written tells, and the place where it leads. Any other
+//   user folder comes along, as nothing says whether the person switched it off.
 fn visible(
     host: &Host,
     (was, proposed): (&Permissions, &str),
@@ -1262,15 +1263,16 @@ fn visible(
     }
     let on = places(was);
     let off = &places(&off) - &on;
-    let within = |at: &Path| places::entries(at).unwrap_or_default();
     // Settings as of an app that may do nothing, to judge each folder alone.
     let none = Permissions::parse("format = 1")?;
     let (mut all, mut out) = (vec![], vec![]);
     // By their paths.
     for (at, kind) in BTreeMap::from_iter(places::entries(home)?) {
         let name = at.file_name().unwrap_or_default();
-        let hidden = name.as_encoded_bytes().starts_with(b".");
-        if hidden || on.contains(&at) || !kind.is_dir() && !kind.is_symlink() {
+        if name.as_encoded_bytes().starts_with(b".")
+            || on.contains(&at)
+            || !kind.is_dir() && !kind.is_symlink()
+        {
             continue;
         }
         let user = SETTINGS.iter().find(|row| {
@@ -1278,17 +1280,16 @@ fn visible(
             row.0.contains("user_folders") && unjudged(home, name) == at
         });
         let key = user.map_or_else(|| format!("folder:{}", at.display()), |row| row.0.into());
-        let holds = |one: &(PathBuf, fs::FileType)| !one.1.is_dir() || !within(&one.0).is_empty();
-        let used = || within(&at).iter().any(holds);
         let alone = || Change::new(host, &none, &[], &[(&key, "read-only")]);
         let fits = kind.is_dir()
             && !host.table.iter().any(|mount| mount.at.starts_with(&at))
             && !off.iter().any(|off| off.starts_with(&at))
-            && (user.is_some() || used())
+            && (user.is_some() || used(&at, &mut 500))
             && alone().is_ok_and(|new| new.places.iter().any(|to| Path::new(to) == at));
-        match fits {
-            true => all.push((key, "read-only")),
-            false => out.push(quoted(name)),
+        if fits {
+            all.push((key, "read-only"));
+        } else {
+            out.push(quoted(name));
         }
     }
     if !out.is_empty() {
@@ -1313,6 +1314,22 @@ fn visible(
         ),
     };
     Err(failed(why))
+}
+
+// Whether anything but folders lies in the folder `at`, however deep. It follows no link, as a
+// link is such a thing, and enters no mount, as visible() asks only where none is. It gives up
+// after `left` entries, so that a tree of very many empty folders holds nothing up.
+fn used(at: &Path, left: &mut u32) -> bool {
+    for one in fs::read_dir(at).into_iter().flatten().flatten() {
+        if *left == 0 {
+            break;
+        }
+        *left -= 1;
+        if one.file_type().is_ok_and(|kind| !kind.is_dir()) || used(&one.path(), left) {
+            return true;
+        }
+    }
+    false
 }
 
 // The changes that give an app with the settings `was` what the preset `to` holds,

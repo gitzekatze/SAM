@@ -68,7 +68,7 @@ words.
 - "Add My Visible Folders…", below "Add a Folder…", adds each folder that you see in
   your home today to an app, for reading only, after one question that names them all.
   Each then has a line of its own, and one Undo takes them all back. Hidden folders,
-  drives, links and empty folders stay out, and so does each folder that you switched
+  drives and links stay out, and so do folders of your own that are empty or switched
   off. On the command line it is `sam-jail set ID visible_folders=read-only`.
   [The guide](docs/guide.md#all-your-visible-folders-at-once) says what to consider
   before.

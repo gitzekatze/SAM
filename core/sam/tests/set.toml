@@ -1089,12 +1089,12 @@ With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1"}, "ok": true}
 ''']
 
-# Nothing that is on gets less, and nothing comes over a no. A folder that is on stays as it
-# is, also where another path leads to it, and is not in the question, but one around it is.
-# One that the person switched off stays off, and so does one around it, also where the
-# other was named by another path. A folder that SAM proposed for the app and that is off
-# is such a no, too, wherever user-dirs.dirs has it. What the person took off the list is
-# none.
+# Nothing that is on gets less, and nothing comes over a no that SAM knows of. A folder that
+# is on stays as it is, also where another path leads to it, and is not in the question, but
+# one around it is. One of the person's own that is off stays off, and so does one around it,
+# also where the other was named by another path. A folder that SAM proposed for the app and
+# that is off is such a no, too, wherever user-dirs.dirs has it. What the person took off the
+# list is none, nor is any other folder such as Documents that is off (`visible`).
 noes = ['''
 format = 1
 ''', '''

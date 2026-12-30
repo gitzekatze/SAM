@@ -300,16 +300,18 @@ SAM leaves some folders out, and names them after your yes:
   the app has.
 - **A link,** as it leads somewhere else.
 - **A folder that SAM shows to no app,** such as `~/snap`.
-- **A folder that is switched off, or that holds one that is.** SAM never goes over your
-  no. Switch it on in the list if you want it.
+- **Some folders that are switched off:** each of your own, and of the usual ones, such as
+  Documents, those that SAM proposed for the app. A folder with one of these inside stays
+  out, too. Switch them on in the list if you want them.
 
-The first three you can add one by one with *Add a Folder…*, and the usual ones, such as
-Documents, come along even when they are empty. SAM adds at most 50 folders at once.
+The first three you can add one by one with *Add a Folder…*. The other usual folders come
+along, also where they are empty or their switch is off. The question names each before
+your yes. SAM adds at most 50 folders at once.
 
 Not included are hidden folders, files that lie directly in your home, and a folder that
 you make later. Press the button again to add what is new since. That also brings back a
-folder that you took off the list with *Remove*, so switch it off instead if it should
-stay out.
+folder of your own that you took off the list with *Remove*, so switch it off instead if it
+should stay out.
 
 If SAM refuses one of these folders later, for example because a link to your keys leads
 into it by then, the app does not start. SAM names the folder. Switch it off, and the
