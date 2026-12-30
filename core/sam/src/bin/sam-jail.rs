@@ -753,6 +753,9 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
     right.then_some(all)
 }
 
+// How the person says yes before a preset or a group is lost.
+const NEXT: &str = "Give it on a terminal, or with --yes";
+
 // Saves the preset `name` with `changes`, or deletes it where they are None
 // (presets::set), with the person's yes where something is lost, or a script's
 // (`yes`).
@@ -761,9 +764,8 @@ fn preset(
     changes: Option<&[(&str, &str)]>,
     yes: bool,
 ) -> Result<(String, Value), Error> {
-    let next = "Give it on a terminal, or remove the preset with --yes";
     presets::set(&needed("HOME")?, name, changes, |asked| {
-        agreed(yes.then_some(true), next, asked, &mut None).map(drop)
+        agreed(yes.then_some(true), NEXT, asked, &mut None).map(drop)
     })?;
     let did = changes.map_or("deleted", |_| "saved");
     let said = format!("SAM {did} your preset {}", quoted(name));
@@ -775,9 +777,8 @@ fn preset(
 fn grouped(words: &[&str]) -> Result<Option<(String, Value)>, Error> {
     let home = &needed("HOME")?;
     let name = words[1].strip_prefix("group:").unwrap_or_default();
-    let next = "Give it on a terminal, or remove the group with --yes";
     let yes = words.get(2).map(|_| true);
-    let ask = |asked: &Question| agreed(yes, next, asked, &mut None).map(drop);
+    let ask = |asked: &Question| agreed(yes, NEXT, asked, &mut None).map(drop);
     let (did, data) = match words {
         ["remove", _] | ["remove", _, "--yes"] => ("deleted", groups::remove(home, name, ask)?),
         ["set", is, to, "--where", same, still] if is == same => {

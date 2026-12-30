@@ -517,10 +517,10 @@ With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.gpu=true", "desktop.input_method=off", "desktop.sound=true", "files.opened_files=read-write", "folder:/own=read-only", "network.access=full"]}, "ok": true}
 desktop.dbus=True desktop.input_method=True desktop.wayland=True files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--new
 1
-{"data": null, "error": "All is as SAM proposed it already", "ok": false}
+{"data": null, "error": "SAM has nothing to set back", "ok": false}
 Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-two-1: "Network access", "Sound & microphone", "GPU acceleration", "Files you open with the app" (stays read-only), "/own"
 Start options stay as they are
-SAM leaves out appimage-app-1: All is as SAM proposed it already
+SAM leaves out appimage-app-1: SAM has nothing to set back
 With this change, the apps named in each line may
 - [Harmless] use your input method: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -2081,7 +2081,7 @@ format=1
 files.extra_folders=[{'path': '/a=b', 'access': 'read-write'}] format=1
 
 You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the preset with --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes
 1
 Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -2111,7 +2111,7 @@ One.toml
 Two.toml
 
 SAM deletes your preset "New", and it cannot be brought back. Apps that used it keep their current settings.
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the preset with --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes
 1
 Delete This Preset? [Delete] SAM deletes your preset "New", and it cannot be brought back. Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -2284,7 +2284,7 @@ Office appimage-app-1 appimage-three-1 appimage-two-1 6
 Office appimage-app-1 appimage-three-1 appimage-two-1 6
 
 SAM deletes your group "Office". Its apps stay as they are.
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the group with --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes
 1
 Delete This Group? [Delete] SAM deletes your group "Office". Its apps stay as they are.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -2503,7 +2503,7 @@ Set "Office" Back as You Saved It? [Go Back] One app may stop working, as SAM ta
 appimage-app-1: "Files you open with the app"
 SAM also takes from appimage-app-1: "/old"
 Start options stay as they are
-SAM leaves out appimage-two-1: All is as you saved it already
+SAM leaves out appimage-two-1: SAM has nothing to set back
 With this change, the apps named in each line may
 - [Some access] read "/own": appimage-app-1
 - [Think twice] use every network, and services on this computer: appimage-app-1
@@ -2519,7 +2519,7 @@ With this change, the apps named in each line may
 {"data": {"apps": ["appimage-two-1"], "kept": 1, "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others"], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
 desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
 desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--new network.access=full
-{"data": null, "error": "SAM leaves out appimage-app-1: All is as you saved it already\nSAM leaves out appimage-two-1: All is as you saved it already", "ok": false}
+{"data": null, "error": "SAM leaves out appimage-app-1: SAM has nothing to set back\nSAM leaves out appimage-two-1: SAM has nothing to set back", "ok": false}
 
 "changes":{"appimage-app-1":4}
 "changes":{}

@@ -1174,17 +1174,16 @@ fn wanted<'a>(
     let [("like", from)] = changes else {
         return Ok(changes.iter().map(|c| (c.0.to_owned(), c.1)).collect());
     };
-    let (to, who) = match from.split_once(':') {
+    let to = match from.split_once(':') {
         Some(("group", name)) => {
-            let app = groups::read(home, name)?.remove(id);
             let none = "This app is in no group of that name";
-            (app.ok_or_else(|| failed(none))?, "you saved")
+            let app = groups::read(home, name)?.remove(id);
+            app.ok_or_else(|| failed(none))?
         }
         None if *from == PROPOSAL => {
             let none = "SAM has no proposal for this app. It makes one when you update the app \
                         from its AppImage, if it can look at the app's programs";
-            let app = Permissions::parse(proposed);
-            (app.map_err(|_| failed(none))?, "SAM proposed")
+            Permissions::parse(proposed).map_err(|_| failed(none))?
         }
         _ => {
             let name = from.strip_prefix("preset:").unwrap_or_default();
@@ -1196,7 +1195,7 @@ fn wanted<'a>(
     };
     let back = others(was, &to);
     match back.is_empty() {
-        true => Err(failed(format!("All is as {who} it already"))),
+        true => Err(failed("SAM has nothing to set back")),
         false => Ok(back),
     }
 }

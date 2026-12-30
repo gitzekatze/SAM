@@ -45,8 +45,7 @@ struct Stored {
 
 // What `text` says of the group `name`, without the apps that SAM does not have.
 fn parse(home: &Path, name: &str, text: &str) -> Result<Group, Error> {
-    let stored = toml::from_str::<Stored>(text).ok();
-    let Some(mut group) = stored.filter(|stored| stored.format == 1) else {
+    let Ok(mut group) = crate::format_1::<Stored>("", text) else {
         return Err(failed(format!(
             "SAM cannot use your group {}: it is damaged, or a newer SAM saved it. Delete it \
              before you save another by this name",
@@ -103,11 +102,12 @@ pub fn save(home: &Path, name: &str, ids: &[&str]) -> Result<Value, Error> {
 }
 
 // Has the group `name` be again what the text `to` says, but only where it still is what
-// `still` says.
+// `still` says. Where it is as in `to` already, as all apps of both are gone, nothing is
+// left to do, and the answer is the same: the words are of no use any more.
 pub fn back(home: &Path, name: &str, to: &str, still: &str) -> Result<Value, Error> {
     let parse = |text| parse(home, name, text);
     let (to, was) = (parse(to)?, read(home, name)?);
-    if was != parse(still)? {
+    if was != parse(still)? || was == to {
         return Err(Error::Declined {
             answer: "changed-since",
             why: format!(
@@ -131,8 +131,13 @@ pub fn remove(
         return Err(failed(format!("You have no group {called}")));
     }
     let says = format!("SAM deletes your group {called}. Its apps stay as they are.");
-    let title = "Delete This Group?";
-    agreed(&Question::new(Yes::Delete, title, "Delete", says, vec![]))?;
+    agreed(&Question::new(
+        Yes::Delete,
+        "Delete This Group?",
+        "Delete",
+        says,
+        vec![],
+    ))?;
     let was = read(home, name).unwrap_or_default();
     store(home, name, was, Group::new())
 }
@@ -155,15 +160,15 @@ pub(crate) fn without(home: &Path, id: &str) -> Vec<String> {
 
 // All groups, each with its apps, or `says` why SAM cannot use it. `changes` holds how
 // many settings of an app are others by now, where there are any. An app that SAM cannot
-// read, or that needs a review, counts for none.
+// read, that needs a review, or that the person removed but for its files, counts for none.
 pub(crate) fn list(home: &Path) -> Vec<Value> {
     let shows = |name: &String| {
         let group = read(home, name);
         let says = group.as_ref().err().map(ToString::to_string);
         let group = group.unwrap_or_default();
         let changes = group.iter().filter_map(|(id, was)| {
-            let app = Record::kept(home, &AppId::new(id).ok()?, true).ok()?.1;
-            Some((id, apps::others(&app, was).len())).filter(|app| app.1 > 0)
+            let (record, app, _) = Record::kept(home, &AppId::new(id).ok()?, true).ok()?;
+            Some((id, apps::others(&app, was).len())).filter(|app| app.1 > 0 && !record.removed)
         });
         json!({"name": name, "says": says.unwrap_or_default(),
                "apps": group.keys().collect::<Vec<_>>(),
