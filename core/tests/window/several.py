@@ -100,7 +100,7 @@ for id, name, says, *keys in ("appimage-asks-1", "asks", "Done again", "shift"),
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     before = sam("info", id)["rows"]
     key("space")
-    time.sleep(1)  # More than SAM takes to change something.
+    time.sleep(2)  # More than SAM takes to change something.
     assert sam("info", id)["rows"] == before, id
 
 # A screen reader can open an app from its row too.
@@ -687,6 +687,15 @@ key("Escape")
 gone("Select an AppImage")
 pick("appimage-asks-1")
 top("asks", "Its AppImage is gone")
+back("appimage-asks-1")
+# From the bar Escape leads back, too: the keyboard stays there while a step is left.
+pick("appimage-asks-1")
+top("asks", "Its AppImage is gone")
+for by, says in ("Redo", "Done again"), ("Undo", "Undone"):
+    bar(by)
+    see(f'{says}: Pictures for "asks"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Undo")
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
