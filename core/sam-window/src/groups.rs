@@ -50,8 +50,7 @@ impl Several {
     pub fn group(&self) -> Option<Group> {
         let (groups, rows) = (self.card.groups.borrow(), self.rows.borrow());
         let is = |group: &&Group| {
-            let mut all = rows.iter();
-            all.all(|line| group.apps.contains(&line.app.app) == line.check.is_active())
+            (rows.iter()).all(|line| group.apps.contains(&line.app.app) == line.check.is_active())
         };
         let last = |group: &&Group| group.name == *self.card.last.borrow();
         self.ids(false).first()?;
@@ -112,6 +111,9 @@ impl Several {
                 all.append(&ways);
                 let (goes, is) = (self.clone(), group.clone());
                 back.connect_clicked(move |_| {
+                    if goes.main.changes.get() > 0 {
+                        return; // The second click of a double one.
+                    }
                     let like = format!("like=group:{}", is.name);
                     let words = is.changes.keys().cloned().chain([like]).collect();
                     let about = format!("back as saved in the group {:?}", is.name);
@@ -138,7 +140,8 @@ impl Several {
                 all.append(&names);
                 let saves = self.clone();
                 field.connect_apply(move |field| {
-                    let (name, groups) = (field.text(), saves.card.groups.borrow());
+                    let name = field.text().trim().to_owned();
+                    let groups = saves.card.groups.borrow();
                     let there = groups.iter().any(|group| group.name == name);
                     let did = if there { "changed" } else { "saved" };
                     let says = format!("SAM {did} the group {name:?}");
@@ -176,8 +179,10 @@ impl Several {
         let row = ask::row(&group.name, &group.says);
         row.set_widget_name(&group.name);
         if group.says.is_empty() {
-            let apps = (rows.iter()).filter(|line| group.apps.contains(&line.app.app));
-            let apps: Vec<_> = apps.map(|line| &line.app.name[..]).collect();
+            let apps: Vec<_> = (rows.iter())
+                .filter(|line| group.apps.contains(&line.app.app))
+                .map(|line| &line.app.name[..])
+                .collect();
             row.add_suffix(&gtk::Label::new(Some(&apps.len().to_string())));
             row.set_activatable(true);
             let apps = apps.join(", ");
@@ -205,8 +210,12 @@ impl Several {
     }
 
     // Has sam-jail save the apps `ids` as the group `name`, or delete it where there are
-    // none, and `says` so.
+    // none, and `says` so. Of a double click only the first does it. Several::set() has no
+    // such check, as its switch would then stand at what SAM never did.
     fn saves(&self, name: &str, ids: &[String], says: String) {
+        if self.main.changes.get() > 0 {
+            return;
+        }
         self.card.last.replace(name.into());
         let words = [&[format!("group:{name}")], ids].concat();
         let title = format!("the group {name:?}");

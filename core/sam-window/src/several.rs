@@ -341,9 +341,9 @@ impl Several {
         }
         self.clear.set_sensitive(chosen > 0);
         self.leads.set_sensitive(chosen > 0);
-        // But not beneath the name that the person types for one.
+        // But not beneath the name that the person types for one, while there are apps for it.
         let types = |at: gtk::Widget| at.is::<gtk::Text>() && at.is_ancestor(&self.card.all);
-        if !self.main.keyboard().is_some_and(types) {
+        if chosen < 2 || !self.main.keyboard().is_some_and(types) {
             self.grouped();
         }
     }

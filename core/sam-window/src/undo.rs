@@ -292,8 +292,16 @@ impl Main {
         by: Option<bool>,
         says: Option<String>,
     ) -> impl Future<Output = Result<(), Failed>> {
-        let off = by.is_none() && words.iter().any(|word| word.ends_with("=remove"));
-        let how = if words.len() == 1 { "remove" } else { "set" };
+        // The name of a group or a preset may end so, too.
+        let goes = |word: &String| word.starts_with("folder:") && word.ends_with("=remove");
+        let off = match words.iter().any(goes) {
+            true => " is off the list",
+            false => "",
+        };
+        let (how, group) = (
+            ["set", "remove"][usize::from(words.len() == 1)],
+            says.is_some(),
+        );
         let done = self.makes::<Changed>(sheet, [vec![how.into()], words].concat());
         let main = self.clone();
         async move {
@@ -313,13 +321,10 @@ impl Main {
             // What SAM said at the add may hold no more.
             main.notes.borrow_mut().retain(|id, _| !apps.contains(id));
             let mut says = match by {
-                None => says.unwrap_or(format!("SAM changed {}: {title}", main.who(apps))),
+                None => says.unwrap_or(format!("SAM changed {}: {title}{off}", main.who(apps))),
                 Some(false) => format!("Undone: {}", main.what(&title, apps)),
                 Some(true) => format!("Done again: {}", main.what(&title, apps)),
             };
-            if off {
-                says += " is off the list";
-            }
             if done.running > 0 {
                 says += ". What is running stays as it was";
                 if let Some((forth, mut rest)) = old {
@@ -332,7 +337,8 @@ impl Main {
                 let keys = ["launch.", "variable:"];
                 keys.iter().any(|key| word.starts_with(key))
             };
-            let changed = !done.undo.is_empty();
+            // Nothing brings back a group that SAM could not use, but it is deleted.
+            let changed = group || !done.undo.is_empty();
             let is_step = !done.undo.iter().any(starts);
             let (back, is) = (done.undo, done.redo);
             let mut step = Step {
