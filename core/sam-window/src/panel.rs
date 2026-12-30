@@ -627,7 +627,7 @@ impl List<'_> {
         let now = one.now().map_or("", |choice| &choice.title);
         let (says, shown) = (one.says(), few.iter().map(|(says, _)| &says[..]));
         let all = iter::once(now).chain(shown);
-        let mark = Some(Sign::Changed.says()).filter(|_| one.changed);
+        let mark = one.changed.then_some(Sign::Changed.says());
         let mark = mark.unwrap_or_default();
         let all = said(all.chain([&one.short[..], &one.line, &says, mark, &one.proposal]));
 
