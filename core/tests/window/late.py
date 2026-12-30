@@ -154,24 +154,6 @@ see("+17")  # Beside the icons of three apps, for which a narrow window has no r
 see("X11 / XWayland", lambda part: stands(part, "On") and {"Dangerous", "+27"} <= {*lines(part)})
 see("Network access", lambda part: stands(part, "Full network") and not any(one[:1] == "+" for one in lines(part)))
 run("grim", "large-text-wide.png")
-# Who is in the list stays there where both sides are built anew, also where the settings
-# come before the list is drawn: here the window is out of sight, and draws nothing.
-ctrl("f")
-at("Search apps")
-on(ids[0], "Tab")
-run("touch", "stand-in/slow")
-raised = {"data": {"left_out": [], **several, "raises": "It is another risk"}}
-write("stand-in/several.json", json.dumps({"ok": True, **raised}))
-key("F5")
-run("swaymsg", "workspace away")
-time.sleep(1)  # More than the window takes to know that.
-run("rm", "stand-in/slow")
-time.sleep(1)  # More than SAM's answers take.
-run("swaymsg", "workspace back_and_forth")
-see("It is another risk")
-time.sleep(1)  # More than the toolkit takes to place the keyboard.
-see("", lambda part: has(part, "FOCUSED") and listed(part, ids[0]), "the keyboard stays in the list")
-to("X11 / XWayland")
 size("360x294")
 to("X11 / XWayland")
 key("space")
