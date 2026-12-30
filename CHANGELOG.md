@@ -32,7 +32,11 @@ words.
   computer lacks for the app. Then comes SAM's advice, whose arrow leads to the
   setting. SAM keeps what it proposed for an app when you added it, and says at a
   setting where you chose something else. `sam-jail --json info` has all of that,
-  too. Do not go back to an older copy of this new SAM after that. It calls each
+  too. `sam-jail info` lists the settings by what an app can do with them at worst,
+  under "Goes out", "Sees and hears you", "Your files and passwords" and "Your
+  computer". [Permissions](docs/permissions.md) says of each what the app can do with
+  it, what is missing without it, and what is good to know.
+  Do not go back to an older copy of this new SAM after that. It calls each
   app that this one added or updated, or whose files it keeps, broken and advises
   to remove it, which deletes what the app saved.
 - The window has its Permission Manager again: a page with all your sandboxed apps
@@ -75,7 +79,8 @@ words.
   and the command then ends with the exit code 3. The reply for scripts holds the
   words that take the change back. Where the change takes from one of the apps what
   SAM proposed for it, SAM asks first and names what goes, as that app may stop
-  working. You can then change only the others. `sam-jail info` shows several apps at
+  working. You can then change only the others. It also asks before two or more apps
+  get "Sandboxes of its own". `sam-jail info` shows several apps at
   once, too: each value that a permission has among them, with the apps that have it.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) shows how.
 - When you change what an app may do and give it a folder that is not there, as with

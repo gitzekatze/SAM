@@ -616,7 +616,10 @@ for an administrator's password. SAM does not show it to the app.
   notification with an address in it, which some desktops turn into a link:
   your click opens it in the browser, without a question. An app with *Open the
   file manager* can hand it any address, so SAM rates that switch *Think twice*
-  without the network and does not propose it.
+  without the network and does not propose it. Among an app's settings that one stands
+  under *Goes out*. The narrow ways of the other two do not count there, as nearly
+  every app has the first of them: SAM tells of them where it explains *Network
+  access*.
 
 *Proven by:* `layers-without-the-network-the-box-has-only-its-own-loopback`,
 `a_running_app_follows_the_name_servers_to_another_network`,
@@ -1338,13 +1341,14 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   text, and the question shows the whole text.
 - **Changing several apps at once:** as for one app, but with one question for all.
   Each of its lines names the apps that it is about, and it names each app that SAM
-  leaves out, with the reason. SAM also asks where the change takes from one of the
-  apps what SAM proposed for it, as that app may stop working. The question names the
-  app and what it loses. Where another app is left, you can answer "keep" and change
+  leaves out, with the reason. SAM also asks where two or more apps get *Sandboxes of
+  its own*, as each of them then reaches more of the kernel, and where the change takes
+  from one of the apps what SAM proposed for it, as that app may stop working. The
+  question names the app and what it loses. Where another app is left, you can answer "keep" and change
   only the others. That is a yes for them, also to what is *Dangerous*, and SAM says
   so before you answer. A change that is not done for all of the apps ends with an
-  exit code of its own, 3. SAM does not ask this where you name each app with a
-  change of its own, nor where you take a change back.
+  exit code of its own, 3. SAM does not ask about what it proposed where you name each
+  app with a change of its own, nor where you take a change back.
 - **Giving an app a preset:** where the app could do anything new by it, whatever
   the rating, as you name only the preset and none of its settings. The question
   also says what SAM takes from each app, and which risky settings stay on, as no

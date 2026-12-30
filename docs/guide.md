@@ -278,10 +278,10 @@ with these labels. Search them, and check the ones that you want to look at:
   it has among them, for example "No network for 2 of the 3 selected apps". A change
   there is one of all apps in that row. The arrow at its end shows each of them, to
   change one alone. SAM leaves out apps that run, and names them at the top.
-- SAM asks once before several apps get something risky, and names each of them. It
-  also asks before it takes from an app what it proposed for it. *Change Only the
-  Others* then leaves that app as it is. The command line has the same question,
-  see below.
+- SAM asks once before several apps get something risky, or *Sandboxes of its own*,
+  and names each of them. It also asks before it takes from an app what it proposed
+  for it. *Change Only the Others* then leaves that app as it is. The command line has
+  the same question, see below.
 - *Undo* in the message at the bottom takes the last change back. SAM asks again
   where that gives something risky. The message goes after a while, and at your next
   change.
@@ -321,7 +321,8 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   itself.
 - The last line above changes two apps at once. Where such a change needs your
   yes, SAM asks one question for all, and each line of it names the apps that get
-  something new. An app that SAM cannot change, for example because it runs, is
+  something new. It also asks before two or more apps get *Sandboxes of its own*, as
+  few need that. An app that SAM cannot change, for example because it runs, is
   left out: SAM names it, says why, and changes the others. The command then ends
   with the exit code 3, so that a script does not take the change for done.
 - An app may stop working without something that SAM proposed for it. So where a

@@ -92,6 +92,7 @@ const LEVELS: Choices = &[
 // permission and not in the permissions file: the app's folder holds it, and
 // put() only takes its values.
 pub(crate) const HIDE: &str = "menu.hide_others";
+const NESTED: &str = "engine.nested_sandboxes";
 
 // What a person can set: its key in the permissions file, its title, a line of
 // what it is for, its choices, and whether it has a label, for a glance at what is
@@ -101,7 +102,7 @@ pub(crate) const HIDE: &str = "menu.hide_others";
 // `scope` (tell()): PRESET for what a person sets for several apps at once and a
 // preset holds; ALL for what they set so too, but no preset holds, as an app may
 // not start without it or have no use for it; and ONE for what only an app's own
-// page changes, as it depends on that app.
+// page changes, as it is no permission.
 type Row<'a> = (&'a str, &'a str, &'a str, Choices, bool, &'static str);
 pub(crate) const PRESET: &str = "preset";
 const ALL: &str = "apps";
@@ -139,7 +140,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Windows on your screen, each app apart from the others.",
                 ON,
                 false,
-                ONE,
+                ALL,
             ),
             (
                 "desktop.x11",
@@ -170,7 +171,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Fast graphics. Most games, browsers and editors need it.",
                 ON,
                 true,
-                ONE,
+                ALL,
             ),
             (
                 "devices.camera",
@@ -235,7 +236,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Each file that you hand to it, for example from the file manager.",
                 LEVELS,
                 false,
-                ONE,
+                ALL,
             ),
         ],
     ),
@@ -297,7 +298,7 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 "Typing with Fcitx or IBus, for example in Chinese or Japanese.",
                 ON,
                 false,
-                ONE,
+                ALL,
             ),
             (
                 "desktop.links_unasked",
@@ -335,12 +336,12 @@ const GROUPS: [(&str, &str, &[Row<'static>]); 10] = [
                 ALL,
             ),
             (
-                "engine.nested_sandboxes",
+                NESTED,
                 "Sandboxes of its own",
                 "Browsers, and apps built on a browser engine, usually need this to start.",
                 ON,
                 false,
-                ONE,
+                ALL,
             ),
         ],
     ),
@@ -637,8 +638,8 @@ const RISKS: [Risk; 4] = [
 // where it has none yet: only a page of several apps names them (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     for row in &mut rows {
-        let of = words::of(&row["key"]).map(|(_, area, words)| (area, words.1, words.2));
-        let (area, short, [with, without, know]) = of.unwrap_or_default();
+        let of = words::of(&row["key"]).unwrap_or_default();
+        let (_, area, [_, short, with, without, know]) = of;
         row["area"] = area.into();
         // A folder has its path there already (rows()).
         if !short.is_empty() {
@@ -1444,8 +1445,9 @@ pub struct Changed {
 
 // Changes what the apps `all` may do, each named once, once `agreed` returns the
 // person's yes to the one question for all of them. SAM needs one where something
-// new is rated "Think twice" or worse, or where a folder leads elsewhere (`asks` of
-// Change). Else `agreed` only shows what is new, with the yes known
+// new is rated "Think twice" or worse, where a folder leads elsewhere (`asks` of
+// Change), or where two or more apps get NESTED, which brings more of the kernel into
+// the reach of each, and which hardly anybody needs for all. Else `agreed` only shows what is new, with the yes known
 // (`Some(true)`), and is not called where nothing is. A change of HIDE needs no
 // yes. Of an app that the person removed, with its files kept, HIDE can only be
 // turned off.
@@ -1492,7 +1494,8 @@ pub fn set(
     let (home, one) = (host.home(), matches!(all, [(ids, _)] if ids.len() == 1));
     // `lost` holds what apps lose and who these are, first all but what SAM proposed.
     let mut lost: [BTreeMap<_, Vec<_>>; 2] = Default::default();
-    let (mut presets, mut stays) = (BTreeMap::new(), vec![]);
+    // `nested` is how many apps get NESTED.
+    let (mut presets, mut stays, mut nested) = (BTreeMap::new(), vec![], 0);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     for (ids, changes) in all {
         for named in ids {
@@ -1526,10 +1529,14 @@ pub fn set(
                     }
                 }
                 if like {
-                    // Of what no preset holds, these rows alone are "Think twice" or worse,
-                    // and so is any start option (risk.rs).
-                    let on = settings()
-                        .filter(|row| row.5 == ALL && row.4 && set_to(&was, row.0) != "off");
+                    // What is "Think twice" or worse by itself. Any start option is.
+                    let risky = |row: &&Row| {
+                        let mut alone = Permissions::default();
+                        let _ = put(&mut alone, row.0, set_to(&was, row.0));
+                        let may = alone.grants(home, &[], &[]);
+                        may.iter().any(|(risk, _)| *risk >= Risk::ThinkTwice)
+                    };
+                    let on = settings().filter(|row| row.5 != PRESET).filter(risky);
                     let text = was.launch != Default::default();
                     for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                         if !stays.contains(&title) {
@@ -1537,6 +1544,8 @@ pub fn set(
                         }
                     }
                 }
+                let to = changes.iter().rfind(|c| c.0 == NESTED).map(|c| c.1);
+                nested += usize::from(to == Some("true") && set_to(&was, NESTED) == "off");
                 let had = now(&id.folder(home), &was, &changes);
                 Ok((lock, (record, change, hide, had, changes)))
             };
@@ -1611,6 +1620,7 @@ pub fn set(
         question.keep = "Change Only the Others";
     }
     let low = question.risk() < Risk::ThinkTwice && ready.iter().all(|app| !app.1.asks);
+    let low = low && nested < 2;
     let known = low.then_some(true);
     if question.may.is_empty() && fails == 0 {
         done.tell = lost;
