@@ -180,11 +180,12 @@ These limits are real, and SAM says so rather than pretend otherwise.
   presses for other programs, also those of keys such as Sleep or Power where a
   controller has them, and recognise you by their names, serial numbers and
   Bluetooth addresses; an app with your camera can film you at any time while it runs,
-  as nobody asks again; an app that shares your screen gets all that appears on
-  it, and on most desktops records again later without a question unless you
-  untick that; an app with your SSH agent logs in to computers, also this one,
-  and signs as you. SAM explains each switch, but it cannot judge the app's
-  intentions.
+  as nobody asks again; an app with sound can record your microphone and what
+  other apps play, read the titles of that, and stop it; an app that shares your
+  screen gets all that appears on it, and on most desktops records again later
+  without a question unless you untick that; an app with your SSH agent logs in
+  to computers, also this one, and signs as you. SAM explains each switch, but it
+  cannot judge the app's intentions.
 - **Drives that come later.** A drive, a network folder or an encrypted
   vault that is mounted at or below a read-only folder while the app runs
   can be written by the app, where that folder lies in your home or in a

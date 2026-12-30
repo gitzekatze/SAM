@@ -658,7 +658,10 @@ connection.
 - The relay holds a connection to PipeWire itself. An app that took the relay
   over through a flaw in it would reach all that PipeWire offers, cameras and
   other apps' screens among it.
-- The switch covers sound and the microphone together.
+- The switch covers sound and the microphone together, and the relay is a whole
+  sound server. An app with it can therefore also record what other apps play,
+  such as the voices in a call, read the names and titles of what they play,
+  change the volume, and stop their sound or send it to another device.
 - The relay needs PipeWire 1.2 or newer, since an older one ignores the
   setting that switches the loading of code off. Every distribution that SAM
   supports has a newer one; SAM does not check the version.

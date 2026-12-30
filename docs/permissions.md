@@ -86,7 +86,7 @@ integration".
 | `desktop.wayland` | Wayland | Harmless | Show windows through Wayland, the way in which current desktops let programs draw. |
 | `desktop.x11` | X11 / XWayland | Think twice | Show windows through X11, the older way. Every X11 app can read what you type in all other X11 apps, take pictures of their windows and control them. |
 | `desktop.gpu` | GPU acceleration | Some access | Use the graphics cards for drawing and computing. |
-| `desktop.sound` | Sound & microphone | Some access | Play sound and record the microphone. |
+| `desktop.sound` | Sound & microphone | Some access | Play sound, record the microphone and what other apps play, such as the voices in a call, and stop their sound. |
 | `devices.camera` | Webcam | Think twice | Film you with your [cameras](#camera) at any time while it runs. Nobody asks you again. |
 | `desktop.screen_sharing` | Screen sharing | Think twice | Record your screens and windows. Your desktop asks you which, but [often only once](#screen-sharing). It has no effect without "Desktop services". |
 | `devices.game_controllers` | Game controllers | Some access | Use and recognise your [game controllers](#game-controllers), and fake their presses for other programs. |
