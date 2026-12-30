@@ -519,16 +519,17 @@ sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
 - To take them away, leave the value empty: `launch.arguments=` or
   `variable:QT_SCALE_FACTOR=`.
 - SAM shows you the whole text and asks, as such an option can weaken the app's own
-  protections or send its data elsewhere. Say yes only if you know what it does.
+  protections, send its data elsewhere or let others control the app. Say yes only if you
+  know what it does.
 - Write no password in the launch arguments, as others who use this computer can
   read them while the app runs. They can also read the command `sam-jail set` while
   it runs, also while it waits for your answer, and your shell may keep it in its
   history. The words of [`undo` and `redo`](json.md) hold the old and the new value, too.
-- So for a secret in a variable, such as `TOKEN`, close the app and write it by hand
-  into the file `~/.local/share/sam-jail/apps/appimage-example-1/permissions.toml`:
-  `TOKEN = "the secret"` below the line `[launch.variables]`. If that line is not
-  there, write it at the end of the file first. Then confirm the change with
-  `sam-jail review appimage-example-1`, which shows the secret on your screen.
+- So for a secret in a variable, such as `TOKEN`, close the app and start
+  `sam-jail set appimage-example-1 -` on a terminal. It waits for a line: type
+  `["variable:TOKEN","the secret"]` and press Enter. The line stands in no command and
+  not in your shell's history, but on your screen, also in SAM's question. In front of a
+  `"` or a `\` in the secret, type one more `\`.
 - You can change them only on the command line. In the window, the app's page has a
   line for each under "Launching": rest the mouse on it to read the whole text.
 
