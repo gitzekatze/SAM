@@ -711,6 +711,7 @@ impl Several {
                     toast,
                     move || toast.dismiss()
                 ))));
+                main.hush();
                 main.toasts.add_toast(toast);
             }
             several.sheet.again.set(true);

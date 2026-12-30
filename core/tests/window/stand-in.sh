@@ -7,10 +7,10 @@
 # and where `second` is there, info gives its reply and makes that `slow` for the next.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
-# `late` is gone. It refuses to take one away.
+# `late` is gone. A ".png" is no AppImage. It refuses to take one away.
 # doctor gives doctor.json, or waits without it until it is asked to end, and
-# has a note then. run has a note once `late` is gone, and one run ends for each
-# time that the file `end` appears, without a reply where `dies` is there; by
+# has a note then. run adds a line to `starts`, and has a note once `late` is gone.
+# One run ends for each time that the file `end` appears, without a reply where `dies` is there; by
 # the log the last one ended well. stop never closes the app. add hangs for a
 # file called "stuck", and asks as it is told to end. It asks about an update,
 # once `late` is gone, and about a file called "x11", both rated "Think twice",
@@ -20,9 +20,9 @@
 # change; and about one called "unrated", without a rating. It writes the answer
 # down and when it asked and got it, and after a yes it is done once `slow` is gone,
 # with a note then, or it fails where `fails` is there. Any other file is to unpack
-# itself first. set and remove ask and wait in the same way, remove without a note,
-# and set for several apps with a second yes. It leaves out what `left` says.
-# presets gives presets.json.
+# itself first. set and remove ask and wait in the same way, remove once `late` is
+# gone and without a note, and set for several apps with a second yes. It leaves out
+# what `left` says. presets gives presets.json.
 stopped() {
     echo '{"note": "A note"}'
     echo '{"ok": false, "error": "It was stopped"}'
@@ -70,6 +70,7 @@ locations*)
     case "$added" in
     */games) gone late && added=/home/u/Games/ ;;
     */new) gone late ;;
+    *.png) exec echo '{"ok": false, "error": "No", "data": {"answer": "not-appimage"}}' ;;
     esac
     exec sed -z "s|\n||g; s|\"added\": \"|&$added|" locations.json
     ;;
@@ -83,6 +84,7 @@ info*)
     exec tr -d '\n' <info.json
     ;;
 run*)
+    echo >>starts
     gone late
     echo '{"note": "Less safe"}'
     until rm end 2>/dev/null; do sleep 0.1; done
@@ -112,7 +114,8 @@ set\ *\ appimage*)
     keep="Change Only the Others"
     ;;
 set*) echo "$*" >>calls ;;
-remove* | add*/x11*) ;;
+remove*) gone late ;;
+add*/x11*) ;;
 add*) exec echo '{"ok": false, "error": "It asks", "data": {"answer": "needs-self-unpack"}}' ;;
 esac
 asks "$@"

@@ -14,7 +14,7 @@
 // window started it, whatever else SAM says of that start stands there too,
 // until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, sam, until, App, Ended, Failed, Info, Row, Settings};
+use crate::call::{in_terminal, said, sam, until, App, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
 use crate::window::{below, focus, grey, Main, Run};
 use crate::{ask, pages};
@@ -141,7 +141,14 @@ pub fn open(main: &Rc<Main>, id: &str) {
     launch.connect_clicked(clone!(
         #[weak]
         app,
-        move |_| app.start()
+        move |launch| {
+            // The second click of a double click is no second start. It may still come
+            // here: the toolkit looks anew at what the mouse is on only a little later.
+            if launch.can_target() {
+                ask::calm(launch);
+                app.start();
+            }
+        }
     ));
     main.open.replace(Some(app));
     main.split.set_show_content(true);
@@ -176,8 +183,15 @@ impl Sheet {
         self.changes.set(true);
         self.greys();
         let sheet = self.clone();
+        let ends = self.main.works("SAM still works on this change…", None, 2);
         async move {
-            let done = sam(&sheet.main.window, &args, &gio::Cancellable::new()).await;
+            let never = gio::Cancellable::new();
+            let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
+            let (window, mut notes) = (&sheet.main.window, vec![]);
+            let done = until(window, &args, &never, &mut notes, None, &|_| {}).await;
+            // Before the person reads what SAM says of a change that is done.
+            ends();
+            said(window, &args, &notes).await;
             sheet.changes.set(false);
             done
         }
@@ -326,8 +340,7 @@ impl AppPage {
                 }
                 return;
             }
-            let starts = ask::toast(&format!("SAM starts {id}"));
-            main.toasts.add_toast(starts.clone());
+            let started = main.says(&format!("SAM starts {id}"));
             let own = Rc::new(());
             let heard = |note: Option<&str>| {
                 if let Some(note) = note {
@@ -336,7 +349,7 @@ impl AppPage {
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
             let ended = until::<Ended>(window, &args, &never, &mut vec![], None, &heard).await;
-            starts.dismiss();
+            started();
             let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
             main.runs.borrow_mut().retain(others);
             let (title, why, to) = match &ended {
