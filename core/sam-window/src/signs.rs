@@ -2,24 +2,38 @@
 // sign has a shape of its own, so that nothing depends on its colour alone, and what it
 // means stands in words below the list. A screen reader hears neither: the line says it.
 //
-// The window draws them itself, as each is a few lines in up to three colours: the
-// toolkit recolours an icon by its area alone, and in one colour. They grow with the
-// text (sam.css), and follow the light and the dark style.
+// The window draws them itself, as each is a few lines, in up to three colours of its own:
+// the oldest toolkit that SAM takes recolours only what an icon fills, and only in the
+// text's colour and three of its style's. They grow with the text (sam.css), and follow
+// the light and the dark style.
 
 use adw::prelude::*;
 use adw::{gdk, gtk};
 use gtk::gsk;
 
-// How a setting stands, in the order of the legend.
+// How a setting stands. The one that gives the app the most is the last: a folded area and
+// the sentence above the list have the highest one of their settings.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sign {
     Off,
-    On,
+    Refused,
     Reads,
+    On,
+    Unknown,
     Twice,
     Dangerous,
-    Refused,
 }
+
+// In the order in which the words below the list explain them.
+pub const LEGEND: [Sign; 7] = [
+    Sign::Off,
+    Sign::On,
+    Sign::Reads,
+    Sign::Twice,
+    Sign::Dangerous,
+    Sign::Refused,
+    Sign::Unknown,
+];
 
 // A shape on a field of 16 by 16, how wide its line is, or 0 for a filled one, and its
 // colour in the light and in the dark style. Without one it has the colour of the text.
@@ -39,6 +53,7 @@ impl Sign {
             Sign::Twice => "On, Think twice",
             Sign::Dangerous => "On, Dangerous",
             Sign::Refused => "SAM refuses this folder",
+            Sign::Unknown => "The window does not know SAM's answer",
         }
     }
 
@@ -53,14 +68,7 @@ impl Sign {
                 ),
                 ("M4.6 8.3l2.3 2.4 4.5-5", 1.9, Some(["#ffffff", "#06301c"])),
             ],
-            Sign::Reads => &[
-                (
-                    "M14.4 8a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 0 1 12.8 0z",
-                    1.7,
-                    GREEN,
-                ),
-                ("M4.9 8.3l2.1 2.2 4.1-4.6", 1.7, GREEN),
-            ],
+            Sign::Reads => &[(RING, 1.7, GREEN), ("M4.9 8.3l2.1 2.2 4.1-4.6", 1.7, GREEN)],
             Sign::Twice => &[
                 ("M8 1.5L15 14H1z", 0.0, Some(["#f0b000", "#f5c211"])),
                 ("M8 1.5L15 14H1z", 1.2, Some(["#7d5800", "#f5c211"])),
@@ -76,18 +84,20 @@ impl Sign {
                     Some(["#ffffff", "#330004"]),
                 ),
             ],
-            Sign::Refused => &[
+            Sign::Refused => &[(RING, 1.7, GREY), ("M4.9 8h6.2", 1.7, GREY)],
+            Sign::Unknown => &[
+                (RING, 1.7, GREY),
                 (
-                    "M14.4 8a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 0 1 12.8 0z",
-                    1.7,
+                    "M6.2 6.5a1.8 1.8 0 1 1 2.7 1.5c-.6.3-.9.6-.9 1.2M8 11.5h0.01",
+                    1.5,
                     GREY,
                 ),
-                ("M4.9 8h6.2", 1.7, GREY),
             ],
         })
     }
 }
 
+const RING: &str = "M14.4 8a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 0 1 12.8 0z";
 const OCTAGON: &str = "M5.1 1h5.8L15 5.1v5.8L10.9 15H5.1L1 10.9V5.1z";
 
 // The picture of the setting `key`. One that the window does not know has a box, so that
@@ -105,10 +115,8 @@ const fn line(path: &'static str) -> [Shape; 1] {
 
 const BOX: [Shape; 1] = line("M8 1.5l6 3v7l-6 3-6-3v-7zM2 4.5l6 3 6-3M8 7.5v7");
 const PROMPT: [Shape; 1] = line("M1.5 2.5h13v11h-13zM4 6l2.2 2L4 10M8 10.5h4");
-const KEYS: [Shape; 1] =
-    line("M1.5 4h13v8h-13zM4 6.7h.1M6.700 6.700h.1M9.300 6.700h.1M12 6.700h.1M5 9.500h6");
-const OPEN: [Shape; 1] =
-    line("M1.8 12.8V3.500h4l1.500 1.700h5.500v2M1.800 12.800l2-5.600h10.700l-2 5.600z");
+const KEYS: [Shape; 1] = line("M1.5 4h13v8h-13zM4 6.7h.1M6.7 6.7h.1M9.3 6.7h.1M12 6.7h.1M5 9.5h6");
+const OPEN: [Shape; 1] = line("M1.8 12.8V3.5h4l1.5 1.7h5.5v2M1.8 12.8l2-5.6h10.7l-2 5.6z");
 const SCREEN: [Shape; 1] = line("M1.5 2.5h13V11h-13zM5.5 14h5M8 11v3");
 
 // Each by how a setting's key begins. "folder:" alone is the line that adds one.
@@ -129,7 +137,7 @@ const PICTURES: [(&str, [Shape; 1]); 27] = [
     ),
     (
         "desktop.ssh_agent",
-        line("M8 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM7.2 8.3L13.5 2M11 4.500l2 2"),
+        line("M8 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM7.2 8.3L13.5 2M11 4.5l2 2"),
     ),
     ("desktop.show_in_folder", OPEN),
     (

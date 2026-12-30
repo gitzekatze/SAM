@@ -240,12 +240,12 @@ without asking" takes these questions away.
 - **One sentence** that names the riskiest settings that are on. Below it stands what
   else is on, but for what SAM gives almost every app, and where nothing is on at all.
 - **The list of settings,** a line for each: a sign for how it stands, its name, its
-  switch, and a few words. A setting that is on and rated *Think twice* or
-  *Dangerous* has SAM's whole sentence there instead. What the signs mean stands below
-  the list. Click a line to read more: what the app can do with the setting, what is
-  missing without it, and how risky it is. "SAM recommends" stands there where you
-  allowed more than SAM proposed for the app, and "SAM proposed" where you allowed
-  less.
+  switch, and a few words, in amber or red for what is rated *Think twice* or
+  *Dangerous*. Before you create a sandbox, such a setting has SAM's whole sentence
+  there. What the signs mean stands below the list. Click a line to read more: what the
+  app can do with the setting, what is missing without it, and how risky it is. "SAM
+  recommends" stands there where you allowed more than SAM proposed for the app, and
+  "SAM proposed" where you allowed less.
 - **Always:** what every app may do, whatever you set.
 
 The list has four areas: *Goes out*, *Sees and hears you*, *Your files and passwords*

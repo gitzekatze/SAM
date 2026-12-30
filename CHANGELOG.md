@@ -26,8 +26,8 @@ words.
   app may do and how risky these settings are, and you change them there before
   you press "Create Sandbox". Without that, SAM keeps nothing of the app.
 - The page of an app is one list with a line for each setting: a sign for how it
-  stands, its name, its switch right beside that, and a few words, or SAM's whole
-  sentence where it is risky. A click on a line explains the setting. The lines stand
+  stands, its name, its switch right beside that, and a few words, in amber or red
+  where it is risky. A click on a line explains the setting. The lines stand
   in four areas, such as "Goes out", which fold and say how many are on there. Above
   the list one sentence names the riskiest settings first.
 - The settings of an app have the short names of the earlier SAM again, such as
