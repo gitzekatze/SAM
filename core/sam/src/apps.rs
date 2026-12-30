@@ -783,12 +783,12 @@ pub fn changed(
 // share one, and so do those that it may change, and all start options. The folders
 // that the person added, on or off, stand in the order of their paths. `short` is the
 // path of a folder, where that leads elsewhere, and why SAM shows it read-only all the
-// same, and is empty for all else (tell()). A row without choices only says something, but for the one by which the person adds a
-// folder, and those that take a text (takes_text()): the start options, each with
-// its whole text and the question's own line (starts()), and the one that adds a
-// variable. The links in the settings folders and the start places are followed
-// once for all rows; where that fails, each folder's row tries it itself and says
-// why.
+// same, and is empty for all else (tell()). A row without choices only says something,
+// but for the one by which the person adds a folder, and those that take a text
+// (takes_text()): the start options, each with its whole text and the question's own
+// line (starts()), and the one that adds a variable. The links in the settings folders
+// and the start places are followed once for all rows; where that fails, each folder's
+// row tries it itself and says why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
@@ -1447,10 +1447,10 @@ pub struct Changed {
 // person's yes to the one question for all of them. SAM needs one where something
 // new is rated "Think twice" or worse, where a folder leads elsewhere (`asks` of
 // Change), or where two or more apps get NESTED, which brings more of the kernel into
-// the reach of each, and which hardly anybody needs for all. Else `agreed` only shows what is new, with the yes known
-// (`Some(true)`), and is not called where nothing is. A change of HIDE needs no
-// yes. Of an app that the person removed, with its files kept, HIDE can only be
-// turned off.
+// the reach of each, and which hardly anybody needs for all. Else `agreed` only shows
+// what is new, with the yes known (`Some(true)`), and is not called where nothing is. A
+// change of HIDE needs no yes. Of an app that the person removed, with its files kept,
+// HIDE can only be turned off.
 //
 // SAM judges each app alone, by its own settings. Where several could do the same
 // new thing, one line of the question names them all, and that is made of the
