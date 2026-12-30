@@ -123,9 +123,6 @@ impl NewPage {
         if self.given.borrow().is_none() {
             return;
         }
-        if !self.main.keeps() {
-            self.last.replace(step.last);
-        }
         self.by.set(Some(forth));
         self.says(serde_json::json!(step.back).to_string());
     }
@@ -181,7 +178,6 @@ impl NewPage {
             by.inspect(|forth| self.steps.drops(*forth));
             let step = Step {
                 title: "the new app's settings".into(),
-                last: last.clone(),
                 back: page.undo.clone(),
                 is: vec![],
             };

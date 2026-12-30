@@ -418,7 +418,7 @@ impl Several {
             false => self.asks(&ids, stop).await.ok(),
         };
         // A change makes this answer an old one, and is read after it.
-        if stop.is_cancelled() || self.main.asked.get() || self.sheet.changes.get() {
+        if stop.is_cancelled() || self.main.asked.get() || self.main.changes.get() > 0 {
             return;
         }
         if self.sheet.again.get() || *self.info.borrow() != info {
@@ -524,7 +524,7 @@ impl Several {
         let info = self.asks(&chosen, stop).await;
         // What the person did meanwhile shows what holds then, and so does the next
         // read, where somebody asked for it.
-        if stop.is_cancelled() || self.sheet.changes.get() || self.ids(false) != chosen {
+        if stop.is_cancelled() || self.main.changes.get() > 0 || self.ids(false) != chosen {
             return;
         }
         if self.main.asked.get() {
@@ -607,10 +607,14 @@ impl Several {
             ));
         }
         // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting, or if a narrow window shows nothing else.
+        // row of its setting, or if a narrow window shows nothing else. It comes here, too,
+        // from a button of the bar that turned grey.
         let here = !last.0.is_empty()
             || self.sheet.content.focus_child().is_some()
-            || self.split.is_collapsed() && self.split.shows_content();
+            || match self.split.is_collapsed() {
+                true => self.split.shows_content(),
+                false => self.main.keyboard().is_none(),
+            };
         (self.sheet).shows(&shown, changed, here.then(|| shown.clone().upcast()));
     }
 

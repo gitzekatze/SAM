@@ -52,9 +52,7 @@ pub struct Sheet {
     // Whether it is to be built again though nothing changed, for the keyboard's
     // focus.
     pub again: Cell<bool>,
-    // Whether a change is under way, and what was changed last: its row has the
-    // keyboard's focus once the page is built anew.
-    pub changes: Cell<bool>,
+    // What was changed last: its row has the keyboard's focus once the page is built anew.
     pub last: RefCell<Last>,
     // The settings whose explanation the person opened.
     pub opens: Marks,
@@ -168,7 +166,6 @@ impl Sheet {
             page: page.clone(),
             content: content.clone(),
             again: Cell::default(),
-            changes: Cell::default(),
             last: RefCell::default(),
             opens: Marks::default(),
         })
@@ -250,7 +247,7 @@ impl AppPage {
         let info = sam::<Info>(&window, &args, stop).await;
         match info {
             // A change makes this answer an old one, and is read after it.
-            _ if self.sheet.changes.get() || self.main.asked.get() => {}
+            _ if self.main.changes.get() > 0 || self.main.asked.get() => {}
             // The person went back meanwhile.
             _ if !self.stays() => {}
             Ok(mut info) => {
@@ -624,11 +621,8 @@ impl Main {
     ) -> impl Future<Output = Result<T, Failed>> {
         self.hush(false);
         self.changes.set(self.changes.get() + 1);
-        if let Some(sheet) = sheet {
-            sheet.changes.set(true);
-            sheet.greys();
-        }
-        let (main, sheet) = (self.clone(), sheet.cloned());
+        sheet.inspect(|sheet| sheet.greys());
+        let main = self.clone();
         let ends = self.works("SAM still works on this change…", None, 2);
         async move {
             let never = gio::Cancellable::new();
@@ -639,7 +633,6 @@ impl Main {
             ends();
             said(window, &args, &notes).await;
             main.changes.set(main.changes.get() - 1);
-            sheet.inspect(|sheet| sheet.changes.set(false));
             done
         }
     }

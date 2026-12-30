@@ -384,12 +384,12 @@ pub async fn sam<T: DeserializeOwned>(
 }
 
 // Shows the `notes` of the command `args`, if there are any. Their title names what
-// the command is about, if that is one thing alone.
+// the command is about, if that is one thing alone. Behind --where the same app stands again.
 pub async fn said(parent: &impl IsA<gtk::Widget>, args: &[&OsStr], notes: &[String]) {
     if notes.is_empty() {
         return;
     }
-    let mut about = args[1..].iter();
+    let mut about = args[1..].iter().take_while(|arg| **arg != "--where");
     let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
     let title = match (about.next(), about.find(next)) {
         (Some(of), None) => {

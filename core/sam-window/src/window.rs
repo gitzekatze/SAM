@@ -47,10 +47,8 @@ pub struct Main {
     // Ends the last message; and whether its button takes a change back.
     said: RefCell<Option<Rc<dyn Fn()>>>,
     offers: Cell<bool>,
-    // What Undo and Redo do, but for a new app; whose steps the bar shows; and how many
-    // changes are under way.
+    // What Undo and Redo do, but for a new app; and how many changes are under way.
     pub steps: Rc<Steps>,
-    pub of: Cell<Option<*const Steps>>,
     pub changes: Cell<usize>,
     // The left side; in it, what holds the list, all its rows, the list it shows,
     // and the app or the file whose page was open last, whose row gets the
@@ -319,7 +317,6 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         said: RefCell::default(),
         offers: Cell::default(),
         steps: Rc::default(),
-        of: Cell::default(),
         changes: Cell::default(),
         left,
         list,
@@ -794,6 +791,11 @@ impl Main {
             .issue_url("https://github.com/gitzekatze/SAM/issues")
             .license_type(gtk::License::Gpl30)
             .build();
+        // As after an answer in ask::agreed(), a second click falls on nothing beneath.
+        let window = self.window.clone();
+        about.connect_closed(move |_| {
+            ask::calm(&window);
+        });
         about.present(Some(&self.window));
     }
 }

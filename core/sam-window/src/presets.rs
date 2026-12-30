@@ -76,7 +76,7 @@ impl Main {
         let now = sam::<Presets>(&self.window, &["presets"], stop).await;
         let both = self.shelf();
         // A change makes this answer an old one, and is read after it.
-        if stop.is_cancelled() || self.asked.get() || both.iter().any(|one| one.changes.get()) {
+        if stop.is_cancelled() || self.asked.get() || self.changes.get() > 0 {
             return;
         }
         let mut now = now.map(|now| now.presets).map_err(|e| e.why);
