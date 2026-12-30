@@ -175,6 +175,12 @@ fn comes(row: &gtk::Widget, waited: bool) {
             })));
             return glib::ControlFlow::Break;
         }
+        // The window may have turned to its other page since. From a hidden part the
+        // toolkit would take the keyboard to the bar.
+        let page = row.ancestor(adw::NavigationPage::static_type());
+        if page.as_ref().is_some_and(|page| !page.is_mapped()) {
+            return glib::ControlFlow::Break;
+        }
         if row.height() == 0 {
             return glib::ControlFlow::Continue;
         }
@@ -183,7 +189,6 @@ fn comes(row: &gtk::Widget, waited: bool) {
         let split = row.ancestor(adw::NavigationSplitView::static_type());
         let split = split.and_downcast::<adw::NavigationSplitView>();
         let left = split.and_then(|split| split.sidebar()).map(Cast::upcast);
-        let page = row.ancestor(adw::NavigationPage::static_type());
         let anew = |at: gtk::Widget| {
             page != left && at.ancestor(adw::NavigationPage::static_type()) == page
         };
