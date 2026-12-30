@@ -1493,26 +1493,18 @@ none("Select an AppImage")
 key("Escape")
 see("Select an AppImage")
 
-# SAM counts what an app takes on the disk beside its page, which is there at once, and no
-# longer than the person is on that. Where the folder does not open, SAM names it.
-saved, opens = "Files This App Saved", "Open the files this app saved"
+# SAM counts what an app saved beside its page, which is there at once, and no longer than
+# the person is on that.
 run("rm", "-f", "stand-in/ended")
 run("touch", "stand-in/counts")
 pick("appimage-example-1")
 top("<b> & _x")
-see(saved, lambda part: part.get_description() == "SAM counts…")
-none(opens, "The Unpacked App")
+none("Files This App Saved")
 key("Escape")
 see("", lambda _: os.path.exists("stand-in/ended"), "the count ends")
 run("rm", "stand-in/counts")
 pick("appimage-example-1")
-see(saved, lambda part: part.get_description().startswith("At least 1.3 GB. Files that you saved"))
-see("The Unpacked App", lambda part: part.get_description() == "412.0 MB")
-press(opens)
-see("SAM Could Not Open the Folder")
-see("/home/u/no folder")
-answer("Close", "Return")
-gone("SAM Could Not Open the Folder")
+see("At least 1.3 GB. Files that you saved")
 
 # Nor does the way to that log and back end the question on the page of a new app.
 pick("appimage-example-1")

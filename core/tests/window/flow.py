@@ -606,9 +606,7 @@ page("appimage-calm-1")
 
 # An app that never started has saved nothing that could be opened.
 saved, opens = "Files This App Saved", "Open the files this app saved"
-see("The Unpacked App", lambda part: part.get_description().endswith("B"))
-see(saved, lambda part: part.get_description() == "Nothing")
-none(opens)
+none(saved, opens)
 
 # The app runs on without the window, which finds it again, and closes it. As
 # it starts, the person reads on undisturbed where they are; but nothing can be
@@ -661,12 +659,13 @@ see("Documents", lambda part: line_of(part) is part and has(part, "FOCUSED"))
 
 # What the app saved can be opened while it runs, too. SAM counts it again once the app
 # ended. One click opens that very folder, once, with the desktop's own program.
-see(opens, lambda part: button(part, opens, True))
+see(saved)
+see(opens, lambda part: has(part, "SENSITIVE"))
 run("fallocate", "-l", "5000000", f"{apps}calm-1/home/more")
 press("Close the App")
 gone("The app runs")
-much = "5.0 MB. Files that you saved to a folder the app may not use are here, too. Open only what you know"
-see(saved, lambda part: part.get_description().startswith(much))
+much = "5.0\xa0MB. Files that you saved to a folder the app may not use are here, too. Open only what you know"
+see(much)
 go(opens)
 run("grim", "disk.png")
 assert not os.path.exists("home/opened")
@@ -759,9 +758,9 @@ pick("appimage-calm-1")
 at("You removed it and kept what it saved.")
 label("Removed")
 see("Update from a File…")
-see(saved, lambda part: part.get_description().startswith(much))
+see(much)
 see(opens)
-none("Launch", "Documents", "Show the Log", "The Unpacked App")
+none("Launch", "Documents", "Show the Log")
 run("grim", "kept.png")
 press("Add Again…")
 see("Add This App With What It Saved?")

@@ -168,7 +168,7 @@ Name=Example
 ''', '''
 add; mkdir Applications Documents; cp App.AppImage Applications/App-2.AppImage; cp App.AppImage Other.AppImage
 { "$0" add Other.AppImage --yes; "$0" remove appimage-other-1 --keep-data; } >said 2>&1
-"$0" set group:Mine $app; echo secret >$presets/Broken.group
+mkdir $at/home; "$0" set group:Mine $app; echo secret >$presets/Broken.group
 printf 'format = 1\n[apps.%s]\nformat = 1\n' $app >$presets/Mine.group
 python3 - "$0" $app <<'END'
 import json, re, subprocess, sys
