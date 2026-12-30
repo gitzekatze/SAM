@@ -619,12 +619,14 @@ assert gui.wait(20) == 0
 # With text of the usual size, too, each sign of the table stands below the head of its app at
 # any width, also once the columns are scrolled, and where the desktop wants scroll bars that
 # take room of their own. So do those of settings without a switch, whose lines are low, with
-# names of about the width of their column. The heading of an area stays on one line.
+# names of about the width of their column, the narrow one and the wide ones. The heading of
+# an area stays on one line.
 replies, again = open("stand-in/list.json").read(), open("stand-in/several.json").read()
 write("stand-in/list.json", json.dumps(many))
 plain = {**docs, "value": "", "rating": "", "words": "", "choices": [], "apps": ids}
 several = json.loads(again)
-several["data"]["rows"] += [{**plain, "key": f"plain{n}", "title": f"Launch argument{'i' * n}"} for n in range(12)]
+longer = [f"Launch argument{'i' * n}" for n in (*range(12), 20, 30, 40)]
+several["data"]["rows"] += [{**plain, "key": title, "title": title} for title in longer]
 write("stand-in/several.json", json.dumps(several))
 areas = [area["title"] for area in info["areas"]]
 heading = lambda part: part.get_role_name() == "label" and part.get_name() in areas

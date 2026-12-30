@@ -387,11 +387,7 @@ impl Table<'_> {
     ) -> (gtk::Box, gtk::Box) {
         name.add_css_class("sam-name");
         name.set_hexpand(true);
-        // A box asks a name that wraps for the width that the height of its line leaves it,
-        // so that a low line would have a wider name. A grid asks for the same in all lines.
-        let front = gtk::Grid::builder().valign(gtk::Align::Center).build();
-        front.attach(name, 0, 0, 1, 1);
-        columns.names.add_widget(&front);
+        columns.names.add_widget(name);
         every.add_css_class("sam-every");
         every.set_visible(self.apps.len() > 1);
         columns.switches.add_widget(every);
@@ -416,9 +412,13 @@ impl Table<'_> {
         let both = column(0);
         both.append(&scrolls);
         if head {
-            // It keeps its room also while all apps are in sight, as the toolkit takes no
-            // new height while it lays the page out.
+            // While all apps are in sight it has no room, but only after the layout that tells
+            // so, as the toolkit takes no new height during one.
             let bar = gtk::Scrollbar::new(gtk::Orientation::Horizontal, Some(across));
+            bar.connect_opacity_notify(|bar| {
+                let bar = bar.clone();
+                glib::idle_add_local_once(move || bar.set_visible(bar.opacity() > 0.0));
+            });
             for size in ["upper", "page-size"] {
                 let shows = |bind: &glib::Binding, _: f64| {
                     let across = bind.source().and_downcast::<gtk::Adjustment>()?;
@@ -432,7 +432,7 @@ impl Table<'_> {
         }
         let rest = beside(0, &[every.upcast_ref(), both.upcast_ref()]);
         rest.set_hexpand(true);
-        let line = beside(0, &[front.upcast_ref(), rest.upcast_ref()]);
+        let line = beside(0, &[name.upcast_ref(), rest.upcast_ref()]);
         columns.below(TINY, &line, "orientation", DOWN);
         (line, all)
     }
@@ -636,11 +636,15 @@ impl Table<'_> {
         let one = line.one;
         let dim = line.cells.iter().flatten().all(|cell| !on(cell));
         let title = panel::title(one, if dim { "sam-dim" } else { "" });
-        // It asks for no room of its own, and takes what its column has.
+        // It asks for no room of its own, and takes what its column has. It wraps only where
+        // each line is high enough for two of text (sam.css): in a lower one the toolkit
+        // gives a name that wraps more width, and the signs would stand aside of their heads.
         title.set_max_width_chars(1);
         title.set_ellipsize(EllipsizeMode::End);
+        title.set_wrap(false);
         title.set_lines(3);
         title.set_hexpand(true);
+        columns.below(NARROW, &title, "wrap", true);
         let picture = picture(&one.key);
         columns.below(NARROW, &picture, "visible", false);
         let name = beside(8, &[picture.upcast_ref(), title.upcast_ref()]);
