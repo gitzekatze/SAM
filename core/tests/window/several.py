@@ -619,11 +619,13 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and loo
 line_at("Add a Folder…")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and look not in part.get_description())
 named()
-# With the menu open Escape closes that alone, and is no answer to the page beneath.
+# With the menu open Escape closes that alone, and is no answer to the page beneath. The
+# toolkit gives the menu's lines no name, so they count by what they are.
+item = lambda part: part.get_role_name() == "menu item"
 key("F10")
-see("About SAM")
+see("", lambda part: item(part) and has(part, "FOCUSED"), "the menu is open")
 key("Escape")
-gone("About SAM")
+see("sam-jail-gui", lambda _: not any(map(item, parts())), "the menu is closed")
 time.sleep(1)  # More than a page takes to go.
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True))
 key("Escape")
