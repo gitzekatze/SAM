@@ -129,7 +129,8 @@ def run(*command):
 
 # Waits until nothing on the screen changes any more, so that no key goes to what is
 # about to give way. After ten pictures, about a second, or more where the window is
-# slow to answer, the key goes all the same, and the log says so.
+# slow to answer, the key goes all the same, and the log says so. Gives the names of what
+# has the keyboard's focus then.
 def still():
     before = None
     for _ in range(10):
@@ -138,7 +139,7 @@ def still():
         except GLib.Error:
             now = None
         if now and now == before:
-            return
+            return [name for _, name, states in now if holds(states, "FOCUSED")]
         before = now
         time.sleep(0.05)
     print(f"{since():6.1f} the screen still changes as a key comes")
@@ -234,9 +235,11 @@ def parts(*top):
 
 # Presses the key `letter` with Ctrl, and with the keys `more`. With Shift the toolkit wants
 # the capital, which the key of a real keyboard gives then. wtype has it only as a text, and
-# takes the name of a key for the small one.
+# takes the name of a key for the small one. The log says where the keyboard was before: once
+# Ctrl+F right after the change to "Several Apps" did not lead to the search, and nobody
+# knows why.
 def ctrl(letter, *more):
-    still()
+    print(f"{since():6.1f} ctrl {letter} on", still())
     down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
     run("wtype", *down, *([letter.upper()] if "shift" in more else ["-k", letter]), *up)
 
