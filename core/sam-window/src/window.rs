@@ -9,9 +9,10 @@
 
 use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
-use crate::left::{sign, Left};
+use crate::left::Left;
 use crate::new::NewPage;
 use crate::panel::Marks;
+use crate::parts::{column, sign};
 use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::undo::{self, Steps};
@@ -146,10 +147,7 @@ pub fn narrow(most: f64) -> adw::Breakpoint {
 // The bar `banner` above `shown`.
 pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> gtk::Box {
     shown.set_vexpand(true);
-    let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    both.append(banner);
-    both.append(shown);
-    both
+    column(0, &[banner, shown])
 }
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
@@ -526,8 +524,7 @@ impl Main {
             None => (ADDS.into(), "flat"),
         };
         self.plus.set_tooltip_text(Some(&says));
-        self.plus
-            .update_property(&[gtk::accessible::Property::Description(&says)]);
+        ask::describe(&self.plus, &says);
         self.plus.set_css_classes(&[style, "image-button"]);
         let old = self.new.replace(new);
         self.tells();

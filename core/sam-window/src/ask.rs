@@ -28,7 +28,7 @@ where
     // The toolkit names the subtitle as what describes the row, but then finds
     // no description in it, and a screen reader hears none.
     row.reset_relation(gtk::AccessibleRelation::DescribedBy);
-    row.update_property(&[gtk::accessible::Property::Description(subtitle)]);
+    describe(&row, subtitle);
     row
 }
 
@@ -92,7 +92,7 @@ pub fn leads(title: &str, says: &str) -> adw::PreferencesGroup {
 pub fn advice() -> adw::PreferencesGroup {
     let says = "What SAM noticed. An arrow leads to the setting, and changes nothing.";
     let advice = group("Advice");
-    advice.update_property(&[gtk::accessible::Property::Description(says)]);
+    describe(&advice, says);
     advice
 }
 
@@ -148,6 +148,11 @@ pub fn call(part: &impl IsA<gtk::Accessible>, name: &str) {
     part.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 
+// Has a screen reader hear what `part` `says` after its name.
+pub fn describe(part: &impl IsA<gtk::Accessible>, says: &str) {
+    part.update_property(&[gtk::accessible::Property::Description(says)]);
+}
+
 // A page that only says something, with one button, if any.
 pub fn status(title: &str, says: &str, button: Option<&gtk::Button>) -> adw::StatusPage {
     let status = adw::StatusPage::builder()
@@ -179,7 +184,7 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str) -> gtk::Widget {
         says += &format!("\n{full}");
     }
     row.set_tooltip_text(Some(full));
-    row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
+    describe(row, says.trim());
     row.clone().upcast()
 }
 

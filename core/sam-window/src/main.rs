@@ -15,6 +15,7 @@ mod look;
 mod new;
 mod pages;
 mod panel;
+mod parts;
 mod presets;
 mod several;
 mod signs;

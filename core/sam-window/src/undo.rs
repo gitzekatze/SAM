@@ -10,6 +10,7 @@
 use crate::app::Sheet;
 use crate::ask;
 use crate::call::{Changed, Failed, Row};
+use crate::parts::beside;
 use crate::window::Main;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -111,9 +112,7 @@ pub fn title(rows: &[Row], key: &str, value: &str) -> String {
 pub fn buttons() -> [(gtk::Button, gtk::Label); 2] {
     BUTTONS.map(|[name, icon, does, ..]| {
         let word = gtk::Label::new(Some(name));
-        let both = gtk::Box::builder().spacing(6).build();
-        both.append(&gtk::Image::from_icon_name(icon));
-        both.append(&word);
+        let both = beside(6, &[&gtk::Image::from_icon_name(icon), &word]);
         let button = gtk::Button::builder().child(&both).build();
         button.set_action_name(Some(&format!("win.{does}")));
         ask::call(&button, name);
@@ -194,7 +193,7 @@ impl Main {
                 self.hush(false);
             }
             button.set_tooltip_text(Some(&says));
-            button.update_property(&[gtk::accessible::Property::Description(&says)]);
+            ask::describe(button, &says);
             if step.is_none() && button.is_focus() {
                 gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
             }

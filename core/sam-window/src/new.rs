@@ -278,7 +278,7 @@ impl NewPage {
                 }
             };
             create.set_tooltip_text(Some(says));
-            create.update_property(&[gtk::accessible::Property::Description(says)]);
+            ask::describe(create, says);
         };
         tells(&create, ends.is_empty() && sure.is_none() && !unseen);
         ask::calm(&shown);

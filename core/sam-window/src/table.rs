@@ -15,15 +15,16 @@
 
 use crate::app::{self, Last, Set};
 use crate::call::{App, Area, Choice, Group, Row, Settings};
-use crate::panel::{beside, column, label, mark, named, on, refused, sign, unknown};
-use crate::panel::{explains, judges, stranger, titles, Columns, Marks, Page, DOWN, NARROW, TINY};
+use crate::panel::{explains, judges, mark, named, on, refused, sign, stranger, titles, unknown};
+use crate::panel::{Columns, Marks, Page, NARROW, TINY};
+use crate::parts::{beside, column, list, text, DOWN};
 use crate::signs::{picture, Sign};
 use crate::window::{focus, Main};
 use crate::{ask, panel};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use glib::clone;
-use gtk::accessible::{Property, State};
+use gtk::accessible::State;
 use gtk::pango::EllipsizeMode;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -210,11 +211,7 @@ impl Table<'_> {
         let (rows, many) = (&self.settings.rows, self.apps.len());
         let (columns, areas) = (Columns::new(), self.settings.areas());
         let (turns, views) = (Turns::default(), adw::ToggleGroup::new());
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .tab_behavior(gtk::ListTabBehavior::Item)
-            .build();
-        ask::call(&list, "Permissions");
+        let list = list("Permissions", &[]);
         let advice = ask::advice();
         let (mut parts, mut seen, mut differ, mut odd) = (vec![], vec![], 0, false);
         let mut near = None;
@@ -278,8 +275,8 @@ impl Table<'_> {
         if odd {
             let frame = gtk::Box::builder().css_classes(["sam-frame"]).build();
             frame.set_valign(gtk::Align::Center);
-            let says = label("Missing only here", &["caption", "sam-dim"]);
-            legend.append(&beside(6, &[frame.upcast_ref(), says.upcast_ref()]));
+            let says = text("Missing only here", &["caption", "sam-dim"]);
+            legend.append(&beside(6, &[&frame, &says]));
         }
         page.add(&legend);
         // The signs say in the table what is risky, so the table stands above this.
@@ -351,9 +348,8 @@ impl Table<'_> {
             Some(group) => format!("{}: {is}", group.name),
             None => is,
         };
-        let says = column(0);
-        says.append(&label(&is, &["heading"]));
-        says.append(&label(does, &["caption", "sam-dim"]));
+        let does = text(does, &["caption", "sam-dim"]);
+        let says = column(0, &[&text(&is, &["heading"]), &does]);
         says.set_hexpand(true);
         for (name, says) in [
             ("all", "Everything"),
@@ -366,7 +362,7 @@ impl Table<'_> {
         views.set_active_name(Some(if view.is_empty() { "all" } else { &view }));
         views.set_valign(gtk::Align::Center);
         ask::call(views, "What the table shows");
-        columns.below(TINY, views, "orientation", DOWN);
+        columns.below(TINY, views, &[("orientation", &DOWN)]);
         let areas = self.settings.areas();
         let place = self.place.clone();
         views.connect_active_name_notify(clone!(
@@ -381,8 +377,8 @@ impl Table<'_> {
                 turn(&turns);
             }
         ));
-        let all = beside(12, &[says.upcast_ref(), views.upcast_ref()]);
-        columns.below(NARROW, &all, "orientation", DOWN);
+        let all = beside(12, &[&says, views]);
+        columns.below(NARROW, &all, &[("orientation", &DOWN)]);
         all
     }
 
@@ -409,10 +405,9 @@ impl Table<'_> {
         every.set_visible(self.apps.len() > 1);
         columns.switches.add_widget(every);
         for part in [name, every] {
-            columns.below(NARROW, part, "name", "sam-slim");
+            columns.below(NARROW, part, &[("name", &"sam-slim")]);
         }
-        columns.below(NARROW, every, "orientation", DOWN);
-        columns.below(NARROW, every, "spacing", 0);
+        columns.below(NARROW, every, &[("orientation", &DOWN), ("spacing", &0)]);
         let all = gtk::Box::builder().homogeneous(true).build();
         cells.iter().for_each(|cell| all.append(cell));
         columns.cells.add_widget(&all);
@@ -427,12 +422,11 @@ impl Table<'_> {
             .css_classes(["sam-cells"])
             .child(&all)
             .build();
-        let both = column(0);
+        let both = column(0, &[&scrolls]);
         // Level with the name, however high the line is.
         for part in [every, &both] {
             part.set_valign(gtk::Align::Center);
         }
-        both.append(&scrolls);
         if head {
             // While all apps are in sight it has no room, but only after the layout that tells
             // so, as the toolkit takes no new height during one.
@@ -452,10 +446,10 @@ impl Table<'_> {
             }
             both.append(&bar);
         }
-        let rest = beside(0, &[every.upcast_ref(), both.upcast_ref()]);
+        let rest = beside(0, &[every, &both]);
         rest.set_hexpand(true);
-        let line = beside(0, &[name.upcast_ref(), rest.upcast_ref()]);
-        columns.below(TINY, &line, "orientation", DOWN);
+        let line = beside(0, &[name, &rest]);
+        columns.below(TINY, &line, &[("orientation", &DOWN)]);
         (line, all)
     }
 
@@ -473,11 +467,8 @@ impl Table<'_> {
                 .yalign(0.0)
                 .css_classes(["caption"])
                 .build();
-            let both = column(4);
-            both.append(&self.main.small(&app.icon));
-            both.append(&name);
             let head = gtk::Button::builder()
-                .child(&both)
+                .child(&column(4, &[&self.main.small(&app.icon), &name]))
                 .css_classes(["flat", "sam-head"])
                 .tooltip_text(format!("Open the page of {}\n{}", app.name, app.app))
                 .build();
@@ -510,12 +501,11 @@ impl Table<'_> {
             }
         ));
         let all = format!("All {}", self.apps.len());
-        let (name, every) = (beside(0, &[]), beside(0, &[]));
-        name.append(&label("Permission", &["caption", "sam-dim"]));
-        every.append(&label(&all, &["heading"]));
+        let name = beside(0, &[&text("Permission", &["caption", "sam-dim"])]);
+        let every = beside(0, &[&text(&all, &["heading"])]);
         let (head, _) = self.beside(&name, &every, &heads, columns, true);
         head.set_hexpand(true);
-        let head = beside(0, &[head.upcast_ref()]);
+        let head = beside(0, &[&head]);
         head.add_css_class("sam-heads");
         head.add_controller(keys);
 
@@ -575,11 +565,9 @@ impl Table<'_> {
             glib::Propagation::Stop
         });
         down.add_controller(wheel);
-        let whole = column(0);
+        let whole = column(0, &[&head, &down]);
         whole.set_css_classes(&["card", "sam-list", "sam-table"]);
         whole.set_overflow(gtk::Overflow::Hidden);
-        whole.append(&head);
-        whole.append(&down);
         whole
     }
 
@@ -606,10 +594,9 @@ impl Table<'_> {
             cell.build().upcast()
         };
         let cells: Vec<_> = worst.iter().map(cell).collect();
-        let (arrow, note) = (gtk::Image::new(), label("", &["caption", "sam-dim"]));
-        let title = label(&area.title, &["heading"]);
-        let name = beside(8, &[arrow.upcast_ref(), title.upcast_ref()]);
-        let every = beside(0, &[note.upcast_ref()]);
+        let (arrow, note) = (gtk::Image::new(), text("", &["caption", "sam-dim"]));
+        let name = beside(8, &[&arrow, &text(&area.title, &["heading"])]);
+        let every = beside(0, &[&note]);
         let (line, signs) = self.beside(&name, &every, &cells, columns, false);
         row.set_child(Some(&line));
         row.set_css_classes(&["sam-area"]);
@@ -646,7 +633,7 @@ impl Table<'_> {
                     beside.set_visible(shut || !says.is_empty());
                 }
                 let all = format!("{says}\n{}", if shut { &how } else { "" });
-                row.update_property(&[Property::Description(all.trim())]);
+                ask::describe(&row, all.trim());
                 row.update_state(&[State::Expanded(Some(!shut))]);
                 for (line, differs) in &inside {
                     if let Some(line) = line.upgrade() {
@@ -689,12 +676,12 @@ impl Table<'_> {
         title.set_ellipsize(EllipsizeMode::End);
         title.set_wrap(false);
         title.set_hexpand(true);
-        columns.below(NARROW, &title, "wrap", true);
-        // Only there, as the toolkit asks for their height also where the name does not wrap.
-        columns.below(NARROW, &title, "lines", 3);
+        // The lines only there, as the toolkit asks for their height also where the name does
+        // not wrap.
+        columns.below(NARROW, &title, &[("wrap", &true), ("lines", &3)]);
         let picture = picture(&one.key);
-        columns.below(NARROW, &picture, "visible", false);
-        let name = beside(8, &[picture.upcast_ref(), title.upcast_ref()]);
+        columns.below(NARROW, &picture, &[("visible", &false)]);
+        let name = beside(8, &[&picture, &title]);
         let (count, every) = self.every(line, who, parts);
         let cell = |(at, app): (usize, &App)| {
             let cell = self.cell(line, at, frame == Some(&app.app));
@@ -706,19 +693,19 @@ impl Table<'_> {
         let (first, _) = self.beside(&name, &every, &cells, columns, false);
 
         let more = self.more(line);
-        let text = panel::opened(&more, columns);
-        let (has, mut all) = (column(2), vec![count]);
+        let opened = panel::opened(&more, columns);
+        let (has, mut all) = (column(2, &[]), vec![count]);
         for (how, of) in who {
             let ids: Vec<_> = of.iter().map(|at| self.apps[*at].app.clone()).collect();
             let names = self.names(&ids).join(", ");
             all.push(format!("{how}: {names}"));
-            let (how, names) = (label(&format!("{how}:"), &["heading"]), label(&names, &[]));
+            let (how, names) = (text(&format!("{how}:"), &["heading"]), text(&names, &[]));
             // On one line, also beside the higher button.
             how.set_valign(gtk::Align::BaselineCenter);
             names.set_valign(gtk::Align::BaselineCenter);
             names.set_hexpand(true);
-            let both = beside(8, &[how.upcast_ref(), names.upcast_ref()]);
-            columns.below(NARROW, &both, "orientation", DOWN);
+            let both = beside(8, &[&how, &names]);
+            columns.below(NARROW, &both, &[("orientation", &DOWN)]);
             if who.len() > 1 {
                 let only = ask::button("Choose Only These", "");
                 only.add_css_class("sam-remove");
@@ -730,7 +717,7 @@ impl Table<'_> {
             }
             has.append(&both);
         }
-        text.prepend(&has);
+        opened.prepend(&has);
         if let Some(path) = one.key.strip_prefix("folder:") {
             let ids = self.ids(line, |cell| cell.is_some_and(|cell| !cell.value.is_empty()));
             let of = match ids.len() == self.apps.len() && ids.len() > 1 {
@@ -742,18 +729,15 @@ impl Table<'_> {
             let remove = panel::removes(self.main, path, &of, does);
             remove.set_halign(gtk::Align::Start);
             remove.set_sensitive(!self.still());
-            text.append(&remove);
+            opened.append(&remove);
         }
-        let whole = column(0);
-        whole.append(&first);
-        whole.append(&text);
-        row.set_child(Some(&whole));
+        row.set_child(Some(&column(0, &[&first, &opened])));
         let all = [&all.join("\n"), &one.short, &one.line];
         let all = panel::said(all.map(|says| &says[..]));
-        panel::tells(one, row, all, &text, more, self.opens);
-        let folds = text.clone();
+        panel::tells(one, row, all, &opened, more, self.opens);
+        let folds = opened.clone();
         (self.main).opens(row, move |_| folds.set_visible(!folds.get_visible()));
-        text
+        opened
     }
 
     // What the opened `line` explains: the same for all, and then what holds for some of the
@@ -813,7 +797,7 @@ impl Table<'_> {
             all if all == many => "differ".into(),
             some => format!("{some} of {many}"),
         };
-        let says = label(&count, &["caption", "sam-dim"]);
+        let says = text(&count, &["caption", "sam-dim"]);
         let all = beside(7, &[]);
         let [off, first, ..] = &one.choices[..] else {
             let each = "Each app has its own text here. Click its sign to change it.";
@@ -835,7 +819,7 @@ impl Table<'_> {
             .build();
         let name = format!("{} for all {many} apps", one.title);
         ask::call(&turn, &name);
-        turn.update_property(&[Property::Description(&count)]);
+        ask::describe(&turn, &count);
         let (set, key) = (self.set.clone(), one.key.clone());
         let (off, first) = (off.value.clone(), first.value.clone());
         turn.connect_toggled(move |turn| match turn.is_active() {

@@ -12,10 +12,11 @@
 use crate::app::{self, Set, Sheet};
 use crate::call::{sam, App, Row, Settings};
 use crate::groups::Card;
-use crate::left::{boxed, column, search, text};
+use crate::left::side;
 use crate::list::row;
 use crate::look::{room, state};
 use crate::panel::{gives, Page};
+use crate::parts::{beside, list, search, text, Parts};
 use crate::table::{quoted, Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
@@ -23,7 +24,6 @@ use crate::{ask, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use glib::clone;
-use gtk::accessible::Property;
 use gtk::{CheckButton, ListBoxRow};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -95,28 +95,21 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
     let all = text("", &[]);
     let every = CheckButton::builder().child(&all).build();
     let count = text("", &["caption", "dim-label"]);
+    count.set_hexpand(true);
     let clear = ask::button("C_lear", "Clear the selection");
-    let line = gtk::Box::builder().spacing(8).build();
-    line.append(&count);
-    line.append(&clear);
-    let list = boxed("Sandboxed apps");
-    let left = column(6, 12);
-    let card = Card::default();
-    left.append(&card.all);
-    left.append(&text("Apps", &["heading"]));
-    left.append(&seeks);
-    left.append(&four);
-    left.append(&every);
-    left.append(&line);
-    left.append(&list);
+    let line = beside(8, &[&count, &clear]);
+    let list = list("Sandboxed apps", &["boxed-list"]);
+    let (card, title) = (Card::default(), text("Apps", &["heading"]));
+    let left: Parts = &[&card.all, &title, &seeks, &four, &every, &line, &list];
     let leads = ask::button("Change _Them", "");
     leads.set_css_classes(&["pill", "suggested-action", "sam-leads"]);
-    let side = adw::ToolbarView::builder().content(&scrolls(&left)).build();
-    side.add_bottom_bar(&leads);
+    let left = adw::ToolbarView::builder().content(&scrolls(&side(6, left, 12)));
+    let left = left.build();
+    left.add_bottom_bar(&leads);
     let content = adw::Bin::new();
     let page = page("Settings", &content, &bar());
     let split = adw::NavigationSplitView::builder()
-        .sidebar(&adw::NavigationPage::new(&side, "Sandboxed apps"))
+        .sidebar(&adw::NavigationPage::new(&left, "Sandboxed apps"))
         .content(&page)
         .min_sidebar_width(280.0)
         .max_sidebar_width(280.0)
@@ -130,7 +123,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         .sync_create()
         .build();
     page.child().inspect(|view| folds(&split, view));
-    side.add_bottom_bar(&foot(&main.stack, &split));
+    left.add_bottom_bar(&foot(&main.stack, &split));
     (main.stack).add_titled_with_icon(&split, None, "Several Apps", "view-app-grid-symbolic");
     let several = Rc::new(Several {
         main: main.clone(),
@@ -324,7 +317,7 @@ impl Several {
         self.every.set_inconsistent(0 < now && now < many);
         self.sets.set(false);
         self.every.set_sensitive(many > 0);
-        self.every.update_property(&[Property::Label(&says)]);
+        ask::call(&self.every, &says);
         self.all.set_label(&says);
         let mut says = match chosen {
             0 => "No app selected".into(),
@@ -423,8 +416,7 @@ impl Several {
                 .active(chosen.contains(&app.app))
                 .valign(gtk::Align::Center)
                 .build();
-            let name = format!("Select {}, {}", app.name, app.app);
-            check.update_property(&[Property::Label(&name)]);
+            ask::call(&check, &format!("Select {}, {}", app.name, app.app));
             check.connect_toggled(clone!(
                 #[weak(rename_to = several)]
                 self,

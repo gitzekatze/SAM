@@ -9,7 +9,7 @@
 
 use crate::app::{Last, Set, Sheet};
 use crate::call::{sam, Failed, Preset, Presets};
-use crate::left::sign;
+use crate::parts::sign;
 use crate::window::{bar, page, Main};
 use crate::{ask, head, look, panel};
 use adw::prelude::*;
