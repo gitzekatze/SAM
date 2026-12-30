@@ -43,10 +43,6 @@ pub struct Place {
     fits: RefCell<Option<glib::SignalHandlerId>>,
 }
 
-// What a person does with a part of a line: the part, the line's key, the IDs of the apps
-// that it is about, and the value that these get.
-pub type Does = Rc<dyn Fn(&str, &str, &[String], &str)>;
-
 // What chooses only the apps with these IDs.
 type Only = Rc<dyn Fn(&[String])>;
 
@@ -58,7 +54,7 @@ pub struct Table<'a> {
     pub place: &'a Rc<Place>,
     pub opens: &'a Marks,
     pub last: &'a Last,
-    pub does: &'a Does,
+    pub set: &'a Set,
     pub only: Only,
 }
 
@@ -222,11 +218,7 @@ impl Table<'_> {
                 list.append(&row);
                 parts.push(row.clone().upcast());
                 if one.key == "folder:" {
-                    let does = self.does.clone();
-                    let set: Set = Rc::new(move |key: &str, _: &[String], value: &str| {
-                        does("", key, &[], value);
-                    });
-                    panel::adds(self.main, one, &row, &beside(8, &[]), &set);
+                    panel::adds(self.main, one, &row, &beside(8, &[]), self.set);
                     row.set_sensitive(!self.still());
                     inside.push((row.downgrade(), false));
                     continue;
@@ -690,8 +682,8 @@ impl Table<'_> {
         text.prepend(&has);
         if let Some(path) = one.key.strip_prefix("folder:") {
             let ids = self.ids(line, |cell| cell.is_some_and(|cell| !cell.value.is_empty()));
-            let (does, key) = (self.does.clone(), one.key.clone());
-            let remove = panel::removes(self.main, path, move || does("", &key, &ids, "remove"));
+            let (set, key) = (self.set.clone(), one.key.clone());
+            let remove = panel::removes(self.main, path, move || set("", &key, &ids, "remove"));
             remove.set_halign(gtk::Align::Start);
             remove.set_sensitive(!self.still());
             text.append(&remove);
@@ -788,11 +780,11 @@ impl Table<'_> {
         let name = format!("{} for all {many} apps", one.title);
         ask::call(&turn, &name);
         turn.update_property(&[Property::Description(&count)]);
-        let (does, key) = (self.does.clone(), one.key.clone());
+        let (set, key) = (self.set.clone(), one.key.clone());
         let (off, first) = (off.value.clone(), first.value.clone());
         turn.connect_toggled(move |turn| match turn.is_active() {
-            true => does("switch", &key, &lacks, &first),
-            false => does("switch", &key, &has, &off),
+            true => set("switch", &key, &lacks, &first),
+            false => set("switch", &key, &has, &off),
         });
         let mut own = vec![("switch", turn.upcast::<gtk::Widget>())];
         if one.choices.len() > 2 && on > 0 {
@@ -809,11 +801,11 @@ impl Table<'_> {
                 &ways,
                 &format!("{name}: {}", now.map_or(&count, |n| &n.title)),
             );
-            let (does, key) = (self.does.clone(), one.key.clone());
+            let (set, key) = (self.set.clone(), one.key.clone());
             let ids = self.ids(line, |_| true);
             let now = now.map_or("", |now| &now.value);
             chooses(&ways, &one.choices[1..], now, move |way| {
-                does("ways", &key, &ids, way);
+                set("ways", &key, &ids, way);
             });
             own.push(("ways", ways.upcast()));
         }
@@ -848,7 +840,7 @@ impl Table<'_> {
         if odd {
             says += ", missing only here";
         }
-        let (does, key, ids) = (self.does.clone(), one.key.clone(), [app.app.clone()]);
+        let (set, key, ids) = (self.set.clone(), one.key.clone(), [app.app.clone()]);
         let known = cell.filter(|cell| !unknown(cell));
         let made: gtk::Widget = match &one.choices[..] {
             [] => {
@@ -870,7 +862,7 @@ impl Table<'_> {
                 // SAM takes nothing from a list that does not have the folder.
                 let ways = if value.is_empty() { &ways[1..] } else { ways };
                 chooses(&opens, ways, value, move |way| {
-                    does(&ids[0], &key, &ids, way);
+                    set(&ids[0], &key, &ids, way);
                 });
                 opens.upcast()
             }
@@ -888,7 +880,7 @@ impl Table<'_> {
                 };
                 turns.update_state(&[State::Checked(is)]);
                 turns.connect_clicked(move |_| {
-                    to.iter().for_each(|to| does(&ids[0], &key, &ids, to));
+                    to.iter().for_each(|to| set(&ids[0], &key, &ids, to));
                 });
                 turns.upcast()
             }

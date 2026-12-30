@@ -171,7 +171,7 @@ pub fn named(part: &str, key: &str) -> String {
 pub fn find((key, part): &Last, parts: &[gtk::Widget]) -> Option<gtk::Widget> {
     let works = parts.iter().filter(|part| part.is_sensitive());
     let find = |name: String| works.clone().find(|part| part.widget_name() == name);
-    let used = find(named(&part.join(" "), key));
+    let used = find(named(part, key));
     let adds = || find(named("", "folder:")).filter(|_| key.starts_with("folder:"));
     let changed = used.or_else(|| find(named("", key))).or_else(adds);
     changed.filter(|_| !key.is_empty()).cloned()
@@ -535,8 +535,8 @@ impl List<'_> {
 
     // What the `part` of the line of `one` does with a value.
     fn does(&self, one: &Row, part: &str) -> impl Fn(&str) + 'static {
-        let (set, key, part) = (self.set.clone(), one.key.clone(), [part.to_owned()]);
-        move |value: &str| set(&key, &part, value)
+        let (set, key, part) = (self.set.clone(), one.key.clone(), part.to_owned());
+        move |value: &str| set(&part, &key, &[], value)
     }
 
     // The switch of `one`, of which a screen reader hears all that the line `says`.
@@ -842,7 +842,7 @@ pub fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, line: &gtk::Box, 
     main.opens(row, move |main| {
         let set = set.clone();
         folder(main, move |_, at| {
-            set(&format!("folder:{at}"), &[], "read-only");
+            set("", &format!("folder:{at}"), &[], "read-only");
         });
     });
 }

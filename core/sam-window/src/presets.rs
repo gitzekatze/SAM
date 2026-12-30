@@ -162,7 +162,7 @@ impl Main {
             row,
             move |_| {
                 if let Some(name) = names.string(row.selected()) {
-                    set("like", &[], &format!("preset:{name}"));
+                    set("", "like", &[], &format!("preset:{name}"));
                 }
             }
         ));
@@ -280,7 +280,7 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         let (main, sheet) = (main.clone(), sheet.clone());
         bin.connect_clicked(move |_| {
             let preset = format!("preset:{name}");
-            let last = (name.clone(), vec![]);
+            let last = (name.clone(), String::new());
             change(&main, &sheet, last, vec!["remove".into(), preset]);
         });
     }
@@ -302,7 +302,7 @@ fn opens(main: &Rc<Main>, name: &str) {
     }
     main.shelf.adds.set(false);
     // By then it may have another risk.
-    all.last.replace((name.into(), vec![]));
+    all.last.replace((name.into(), String::new()));
     all.again.set(true);
     one.opens.borrow_mut().clear();
     one.page.set_title(name);
@@ -332,9 +332,9 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         main,
         #[strong]
         sheet,
-        move |key: &str, part: &[String], value: &str| {
+        move |part: &str, key: &str, _: &[String], value: &str| {
             let to = [format!("preset:{name}"), format!("{key}={value}")];
-            let last = (key.to_owned(), part.to_vec());
+            let last = (key.into(), part.into());
             change(&main, &sheet, last, [&["set".into()], &to[..]].concat());
         }
     ));

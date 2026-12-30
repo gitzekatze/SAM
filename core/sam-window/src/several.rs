@@ -14,7 +14,7 @@ use crate::left::{boxed, column, search, text};
 use crate::list::row;
 use crate::look::{room, state};
 use crate::panel::{gives, Page};
-use crate::table::{Does, Place, Table};
+use crate::table::{Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
 use crate::{ask, ID};
@@ -520,7 +520,7 @@ impl Several {
         if !apps.is_empty() {
             // Also those without a column: SAM says why it leaves one out.
             let all = chosen.clone();
-            let does: Does = Rc::new(clone!(
+            let set: Set = Rc::new(clone!(
                 #[weak(rename_to = several)]
                 self,
                 move |part: &str, key: &str, apps: &[String], value: &str| {
@@ -540,15 +540,12 @@ impl Several {
                 place: &self.place,
                 opens: &self.sheet.opens,
                 last: &last,
-                does: &does,
+                set: &set,
                 only: Rc::new(only),
             };
             let first;
             (first, changed) = table.shows(&page);
             top = top.or(first);
-            let set: Set = Rc::new(move |key: &str, _: &[String], value: &str| {
-                does("", key, &[], value);
-            });
             let still = apps.iter().all(|app| app.running);
             let waits = |row: &gtk::Widget| row.set_sensitive(!still);
             let [block, like] = (self.main).block(&chosen, &set, &waits);
@@ -588,7 +585,7 @@ impl Several {
         let info = info.as_ref().and_then(|info| info.as_ref().ok());
         let about = title(info.map_or(&[], |info| &info.rows), key, value);
         let words = [apps, &[format!("{key}={value}")]].concat();
-        self.sheet.last.replace((key.into(), vec![part.into()]));
+        self.sheet.last.replace((key.into(), part.into()));
         (self.main).alters(Some(self.sheet.clone()), words, about, None);
     }
 }

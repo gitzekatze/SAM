@@ -62,7 +62,7 @@ pub struct Sheet {
 
 // A permission by its key, and which part of its line it was, if any (panel.rs): in the
 // table of several apps that can be the ID of an app (table.rs).
-pub type Last = (String, Vec<String>);
+pub type Last = (String, String);
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
 // while it runs; and at its add, but for what the page says itself.
@@ -167,7 +167,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
 pub fn open_at(main: &Rc<Main>, id: &str, key: &str) {
     open(main, id);
     if let Some(now) = &*main.open.borrow() {
-        now.sheet.last.replace((key.into(), vec![]));
+        now.sheet.last.replace((key.into(), String::new()));
         now.sheet.again.set(true);
         panel::mark(&now.sheet.opens, key, true);
     }
@@ -251,8 +251,8 @@ impl Sheet {
     // name of two lines (panel.rs, table.rs, Main::block()).
     fn of(&self, mut at: Option<gtk::Widget>) -> Last {
         while let Some(one) = at.filter(|at| at.is_ancestor(&self.content)) {
-            if let Some((of, key)) = one.widget_name().split_once('\n') {
-                return (key.into(), of.split(' ').map(Into::into).collect());
+            if let Some((part, key)) = one.widget_name().split_once('\n') {
+                return (key.into(), part.into());
             }
             at = one.parent();
         }
@@ -492,8 +492,8 @@ impl AppPage {
     }
 
     // Changes one permission, of whose line the `part` then gets the keyboard's focus.
-    fn set(self: &Rc<Self>, key: &str, part: &[String], value: &str) {
-        self.sheet.last.replace((key.to_owned(), part.to_vec()));
+    fn set(self: &Rc<Self>, part: &str, key: &str, value: &str) {
+        self.sheet.last.replace((key.into(), part.into()));
         let shown = self.shown.borrow();
         let rows = shown
             .as_ref()
@@ -598,7 +598,7 @@ impl AppPage {
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
-            move |key: &str, part: &[String], value: &str| app.set(key, part, value)
+            move |part: &str, key: &str, _: &[String], value: &str| app.set(part, key, value)
         ));
         let list = panel::List {
             main: &self.main,
@@ -632,9 +632,9 @@ impl AppPage {
     }
 }
 
-// What a person does to set a permission, by its key, to a value, with the part of its
-// line that they used (Last).
-pub type Set = Rc<dyn Fn(&str, &[String], &str)>;
+// What a person does to set a permission: the part of its line that they used (Last), its
+// key, the IDs of the apps that it is about, none for all of the page, and the value.
+pub type Set = Rc<dyn Fn(&str, &str, &[String], &str)>;
 
 impl Main {
     // Has sam-jail make the change `args`, and gives what comes of it. The page `sheet` is
