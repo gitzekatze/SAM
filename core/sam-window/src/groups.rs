@@ -82,11 +82,7 @@ impl Several {
         list.set_placeholder(groups.is_empty().then_some(&none));
         let mut to = self.seeks.clone().upcast();
         for group in &*groups {
-            let row = self.member(group);
-            if now.as_ref() == Some(group) {
-                row.add_css_class("sam-chosen");
-                row.update_state(&[gtk::accessible::State::Selected(Some(true))]);
-            }
+            let row = self.member(group, now.as_ref() == Some(group));
             list.append(&row);
             if row.prev_sibling().is_none() || *group.name <= *last {
                 to = row;
@@ -173,8 +169,9 @@ impl Several {
     }
 
     // The row of `group`: its name with how many apps it has, or with why SAM cannot use it,
-    // and the cross.
-    fn member(self: &Rc<Self>, group: &Group) -> gtk::Widget {
+    // and the cross. Whether it is the `chosen` one its words say, too, as the toolkit tells
+    // a screen reader nothing of a row's state in a list like this one.
+    fn member(self: &Rc<Self>, group: &Group, chosen: bool) -> gtk::Widget {
         let (group, rows) = (group.clone(), self.rows.borrow());
         let row = ask::row(&group.name, &group.says);
         row.set_widget_name(&group.name);
@@ -185,8 +182,12 @@ impl Several {
                 .collect();
             row.add_suffix(&gtk::Label::new(Some(&apps.len().to_string())));
             row.set_activatable(true);
-            let apps = apps.join(", ");
-            ask::whole(&row, &format!("Choose only the apps of this group: {apps}"));
+            let mut says = "Choose only the apps of this group";
+            if chosen {
+                row.add_css_class("sam-chosen");
+                says = "The apps of this group are selected";
+            }
+            ask::whole(&row, &format!("{says}: {}", apps.join(", ")));
         }
         let cross = gtk::Button::builder()
             .icon_name("window-close-symbolic")

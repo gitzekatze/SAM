@@ -396,11 +396,10 @@ saves, of, cross = "Save These 2 as a Group…", 'the group "Office"', "Delete t
 groups = lambda: [(one["name"], one["apps"], len(one["changes"])) for one in sam("presets")["groups"]]
 
 
-# The row of the group says how many `apps` it has, and which. It is low, as five of them
-# leave the apps in sight then.
-def grouped(part, *apps):
-    only = f"Choose only the apps of this group: {', '.join(apps)}"
-    says = str(len(apps)) in lines(part) and part.get_description() == only
+# The row of the group says how many `apps` it has, and which, and whether they are selected
+# or what a click `does`. It is low, as five of them leave the apps in sight then.
+def grouped(part, does, *apps):
+    says = str(len(apps)) in lines(part) and part.get_description() == f"{does}: {', '.join(apps)}"
     return listed(part, "Office") and says and box(part).height <= 36
 
 
@@ -431,7 +430,7 @@ answer("Close", "Return")
 at("Name of the group")
 key("End BackSpace space Return")  # A space at the end does no harm.
 settled('SAM saved the group "Office"')
-see("Office", lambda part: grouped(part, "asks", "calm") and has(part, "SELECTED"))
+see("Office", lambda part: grouped(part, "The apps of this group are selected", "asks", "calm"))
 see("Office: 2 apps, ")
 gone(saves)
 assert groups() == [("Office", [*both], 0)], groups()
@@ -443,7 +442,6 @@ assert groups() == []
 press("Redo")
 see(f"Done again: {of}")
 see(cross, lambda part: min(box(part).height, box(part).width) >= 24)
-step("Undo", of)
 
 # A change of one of its apps works at once, as ever, and the group says that there is one
 # since. "Go Back…" asks once, also after a double click, and names the app that has it, no
@@ -451,7 +449,7 @@ step("Undo", of)
 # saved. "Keep It" has the group remember the change. Each is a step of its own, and one
 # that gives the risky thing back asks, too.
 since, way = "1 change since you saved this group. It already works.", 'back as saved in the group "Office"'
-to("asks, Network access: On, Think twice")
+to("asks, Network access: Full network, Think twice")
 key("space")
 see(since)
 run("grim", "group-changed.png")
@@ -518,7 +516,7 @@ press("Undo")
 see("SAM Did Not Change Your Groups")
 see('Your group "Office" was changed since, so it stays as it is')
 answer("Close", "Return")
-see("Office", lambda part: grouped(part, "asks"))
+see("Office", lambda part: grouped(part, "Choose only the apps of this group", "asks"))
 write("home/.local/share/sam-jail/presets/Office.group", "damaged")
 key("F5")
 see('SAM cannot use your group "Office": ')
