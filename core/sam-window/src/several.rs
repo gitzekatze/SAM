@@ -510,8 +510,8 @@ impl Several {
         let apps: Vec<_> = apps.iter().filter(|app| known(app)).cloned().collect();
         let (mut top, mut changed) = (warns.clone().upcast(), None);
         if !apps.is_empty() {
-            let ids: Vec<_> = apps.iter().map(|app| app.app.clone()).collect();
-            let all = ids.clone();
+            // Also those without a column: SAM says why it leaves one out.
+            let all = chosen.clone();
             let does: Does = Rc::new(clone!(
                 #[weak(rename_to = several)]
                 self,
@@ -541,7 +541,7 @@ impl Several {
             });
             let still = apps.iter().all(|app| app.running);
             let waits = |row: &gtk::Widget| row.set_sensitive(!still);
-            let [block, like] = (self.main).block(&ids, &set, &waits);
+            let [block, like] = (self.main).block(&chosen, &set, &waits);
             page.add(&block);
             changed = changed.or((last.0 == "like").then_some(like));
         }
