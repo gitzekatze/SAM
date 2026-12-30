@@ -537,53 +537,32 @@ impl AppPage {
         self.ends("Change", done);
     }
 
-    // Has sam-jail review or remove the app, as `how` says.
+    // Has sam-jail review or remove the app, as `how` says. An app that SAM removed loses
+    // its page.
     fn change(self: &Rc<Self>, how: &str) {
         let args = vec![how.to_owned(), self.id.clone()];
         let done = self.main.makes::<IgnoredAny>(Some(&self.sheet), args);
-        let what = if how == "remove" { "Removal" } else { "Review" };
-        self.ends(what, async { done.await.map(|_| ()) });
+        let (app, goes) = (self.clone(), how == "remove");
+        self.ends(if goes { "Removal" } else { "Review" }, async move {
+            done.await?;
+            // What it said at the add may hold no more.
+            app.main.notes.borrow_mut().remove(&app.id);
+            if goes {
+                app.main.toast(&format!("SAM removed {}", app.id));
+                if app.stays() {
+                    app.main.split.set_show_content(false);
+                }
+            }
+            Ok(())
+        });
     }
 
-    // Shows what holds once the change `done` has ended, which is a `what`; the page waits
-    // meanwhile. After a no, or a refusal, that is the same as before. An app that SAM
-    // removed loses its page.
-    fn ends(
-        self: &Rc<Self>,
-        what: &'static str,
-        done: impl Future<Output = Result<(), Failed>> + 'static,
-    ) {
-        let app = self.clone();
-        glib::spawn_future_local(async move {
-            let done = done.await;
-            // What it said at the add may hold no more.
-            if done.is_ok() {
-                app.main.notes.borrow_mut().remove(&app.id);
-            }
-            match done {
-                Ok(()) if what == "Removal" => {
-                    app.main.toast(&format!("SAM removed {}", app.id));
-                    if app.stays() {
-                        app.main.split.set_show_content(false);
-                    }
-                }
-                // Who said no knows. SAM may have done a part of it.
-                Err(e) if e.answer != "needs-yes" => {
-                    // Another app's page may be open by now.
-                    let title = format!("SAM Did Not Finish the {what} of {}", app.id);
-                    let on = ask::offer(&app.main.window, &title, &e.why, way(&e.answer)).await;
-                    // The page may have been built anew beneath the message: a
-                    // grey one gets the focus again (Sheet::shows()).
-                    app.sheet.greys();
-                    if on {
-                        app.leads(&e.answer);
-                    }
-                }
-                _ => {}
-            }
-            app.sheet.again.set(true);
-            app.main.refresh();
-        });
+    // Main::ends() for the change `done` of this app, which is a `what`. Another app's page
+    // may be open by then, so a message names this one.
+    fn ends(self: &Rc<Self>, what: &str, done: impl Future<Output = Result<(), Failed>> + 'static) {
+        let fails = format!("SAM Did Not Finish the {what} of {}", self.id);
+        let (sheet, app) = (Some(self.sheet.clone()), Some(self.clone()));
+        self.main.ends(sheet, fails, app, done);
     }
 
     // Keeps `row` grey while the app runs.
@@ -693,6 +672,40 @@ impl Main {
             main.changes.set(main.changes.get() - 1);
             done
         }
+    }
+
+    // Waits until the change `done` has ended, for which the page `sheet` waits, and has all
+    // read and shown anew, as SAM may have done a part of it. Where it failed, SAM says why
+    // under the title `fails`, and on the page of an `app` what leads on from there; but who
+    // said no knows.
+    pub fn ends(
+        self: &Rc<Self>,
+        sheet: Option<Rc<Sheet>>,
+        fails: String,
+        app: Option<Rc<AppPage>>,
+        done: impl Future<Output = Result<(), Failed>> + 'static,
+    ) {
+        let main = self.clone();
+        glib::spawn_future_local(async move {
+            let fault = done.await.err().filter(|e| e.answer != "needs-yes");
+            let last = sheet.as_ref().map(|sheet| sheet.last.borrow().clone());
+            let mut on = false;
+            if let Some(e) = &fault {
+                let way = app.as_ref().and_then(|_| way(&e.answer));
+                on = ask::offer(&main.window, &fails, &e.why, way).await;
+            }
+            if let (Some(sheet), Some(last)) = (sheet, last) {
+                // It may have been built anew beneath the message: a grey one gets the
+                // focus again (Sheet::shows()), and what was changed last there.
+                sheet.last.replace(last);
+                sheet.greys();
+                sheet.again.set(true);
+            }
+            if let (Some(app), Some(e), true) = (app, fault, on) {
+                app.leads(&e.answer);
+            }
+            main.refresh();
+        });
     }
 }
 

@@ -251,9 +251,8 @@ impl Main {
         self.alters(sheet, words, step.title, Some(forth), None);
     }
 
-    // Has sam-jail change settings by `words`, as sets() does, says why where it did not,
-    // and of which app, whose page may not be open, and has all read anew. Who said no
-    // knows.
+    // Has sam-jail change settings by `words`, as sets() does. Where it does not, a message
+    // says of which app, as its page may not be open (Main::ends()).
     pub fn alters(
         self: &Rc<Self>,
         sheet: Option<Rc<Sheet>>,
@@ -269,22 +268,7 @@ impl Main {
             false => "SAM Did Not Change Your Groups".into(),
         };
         let done = self.sets(sheet.as_ref(), words, title, by, says);
-        let main = self.clone();
-        glib::spawn_future_local(async move {
-            match done.await {
-                Err(e) if e.answer != "needs-yes" => {
-                    ask::tell(&main.window, &fails, &e.why).await;
-                }
-                _ => {}
-            }
-            if let Some(sheet) = sheet {
-                // It may have been built anew beneath the message: a grey one gets the
-                // keyboard again (Sheet::shows()).
-                sheet.greys();
-                sheet.again.set(true);
-            }
-            main.refresh();
-        });
+        self.ends(sheet, fails, None, done);
     }
 
     // Has sam-jail change settings by `words`, for which the page `sheet` waits, and notes
