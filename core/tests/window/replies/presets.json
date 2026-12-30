@@ -1,14 +1,15 @@
 {"ok": true, "data": {"presets": [
   {"name": "Offline", "says": "", "risk": "harmless", "raises": "Nothing that is on raises it",
+  "areas": [{"title": "Your files and passwords", "reached": ""}],
   "groups": [
     {"title": "Overview", "line": "How much an app can reach with the settings below."},
     {"title": "Files", "line": "Folders the app can see. Everything else in your home stays hidden, but for your fonts and themes."}
   ],
   "rows": [
-    {"group": "Files", "key": "files.user_folders.documents", "title": "Documents", "line": "Your files in ~/Documents.", "value": "read-only", "rating": "harmless", "words": "read your Documents folder", "label": "Documents", "proposal": "", "hint": "The app misses something", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": [{"value": "off", "title": "No access", "rating": ""}, {"value": "read-only", "title": "Read-only", "rating": "harmless"}, {"value": "read-write", "title": "Read & write", "rating": "some-access"}]},
-    {"group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "value": "", "rating": "", "words": "", "label": "", "proposal": "", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": []}
+    {"area": "Your files and passwords", "group": "Files", "key": "files.user_folders.documents", "title": "Documents", "line": "Your files in ~/Documents.", "short": "~/Documents", "more": {"with": "The app can open the files in it.", "without": "The app does not see this folder.", "know": ""}, "value": "read-only", "rating": "harmless", "words": "read your Documents folder", "label": "Documents", "proposal": "", "hint": "The app misses something", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": [{"value": "off", "title": "No access", "rating": ""}, {"value": "read-only", "title": "Read-only", "rating": "harmless"}, {"value": "read-write", "title": "Read & write", "rating": "some-access"}]},
+    {"area": "Your files and passwords", "group": "Files", "key": "folder:", "title": "Add a _Folder…", "line": "", "short": "", "more": {"with": "", "without": "", "know": ""}, "value": "", "rating": "", "words": "", "label": "", "proposal": "", "hint": "", "lacks": "", "reached": "", "apps": [], "scope": "preset", "choices": []}
   ]},
   {"name": "Old", "says": "SAM cannot use your preset \"Old\": it holds a word that SAM does not know", "risk": "", "raises": "",
-  "groups": [{"title": "Overview", "line": "How much an app can reach with the settings below."}], "rows": []},
-  {"name": "Quiet", "says": "", "risk": "harmless", "raises": "Nothing that is on raises it", "groups": [], "rows": []}
+  "areas": [], "groups": [{"title": "Overview", "line": "How much an app can reach with the settings below."}], "rows": []},
+  {"name": "Quiet", "says": "", "risk": "harmless", "raises": "Nothing that is on raises it", "areas": [], "groups": [], "rows": []}
 ]}}

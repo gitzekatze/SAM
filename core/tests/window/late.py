@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
-    key, label, lines, listed, low, named, none, on, paints, parts, pick, press, run, see, see_all, since, size, stands,
-    to, top, widen, write, wrong,
+    key, label, line_at, line_of, lines, listed, low, named, none, on, paints, parts, pick, press, run, see, see_all,
+    since, size, stands, to, top, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -103,7 +103,7 @@ many["data"]["apps"] = [{**many["data"]["apps"][0], "app": id, "name": f"Example
 many["data"]["apps"][1]["running"] = True
 many["data"]["apps"][2].update(state="broken", says="SAM cannot read it")
 write("stand-in/list.json", json.dumps(many))
-several = {name: info[name] for name in ("risk", "raises", "groups")}
+several = {name: info[name] for name in ("risk", "raises", "areas", "groups")}
 several["rows"] = [
     {**row, "value": one["value"], "rating": "dangerous", "apps": apps}
     for row in info["rows"]
@@ -336,8 +336,8 @@ key("F5")
 gone(ids[-1])
 
 # So has the page of a new app there: the keyboard alone comes past what is risky,
-# to the button and back to the list. The first risky line has the keyboard, and so
-# its end is in sight at once: the button waits for the second one, X11.
+# to the button and back to the list. The sentence that names it has the keyboard first,
+# and the button waits until each of its lines, further down, was in sight.
 replies = open("stand-in/new.json").read()
 write("stand-in/new.json", replies.replace('"off", "rating"', '"true", "rating"'))
 run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
@@ -345,7 +345,7 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "large-text-page.png")
 creates(False)
-go("Harmless")
+line_at("Add a Folder…")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and low(part))
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and places())
 key("Escape")
@@ -353,33 +353,33 @@ gone("Create Sandbox")
 see("AppImages found")
 write("stand-in/new.json", replies)
 
-# So has the page of an app whose switches and lists each have the longest label
-# for a risk and all that SAM can say of a setting. A piece of advice brings the
-# setting that it speaks of into sight. A start option is on, whatever its text
+# So has the page of an app whose settings are each on, Dangerous, and have all that SAM
+# can say of one. A piece of advice brings the setting that it speaks of into sight. A
+# start option is on, whatever its text
 # says, also "off".
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
-most["data"].update(risk="dangerous", raises="Set by the riskiest: all")
 for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
         row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
 start = {"key": "variable:LANG", "title": "LANG", "value": "off", "rating": "think-twice", "words": "start with it"}
-most["data"]["rows"].append({**most["data"]["rows"][-1], **start})
+start.update(area="Your computer", short="A start option")
+most["data"]["rows"].insert(-1, {**most["data"]["rows"][-1], **start})
 write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
-see("LANG", lambda part: "Think twice" in lines(part) and "Think twice: start with it" in part.get_description())
+see("LANG", lambda part: "Think twice: start with it" in lines(part) and "start with it" in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
 for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     go(f"Advice about {name}")
     key("Return")
-    at(name, state)
-    see(name, lambda part: has(part, "FOCUSED") and "Dangerous" in lines(part) and in_sight(part))
+    see(name, lambda part: line_of(part) is part and has(part, "FOCUSED"))
+    see(name, lambda part, on=state: part.get_role_name() == "switch" and stands(part, on) and in_sight(part))
 run("grim", "large-text-advice.png")
 key("Escape")
 see("AppImages found")
@@ -411,7 +411,7 @@ see("What you change here changes no app.")
 gone("The app misses something")
 run("touch", "stand-in/fails")
 to("Documents")
-key("space Down Return")
+key("space")
 press("Allow")  # The real one asks nothing here.
 see("SAM Did Not Change Your Presets")
 answer("Close", "Return")
@@ -419,10 +419,10 @@ at("Documents", "Read-only")
 run("rm", "stand-in/fails")
 
 # It also stays there where another program changes the preset.
-fewer["data"]["presets"][0]["raises"] = "Something else raises it"
+fewer["data"]["presets"][0]["rows"][0]["reached"] = "Something else leads there"
 write("stand-in/presets.json", json.dumps(fewer))
 key("F5")
-see("Something else raises it")
+see("Something else leads there")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Documents", "Read-only")
 
@@ -615,21 +615,20 @@ key("F5")
 top("<b> & _x")
 gone("Said after")
 
-# A page as narrow as the smallest window leaves out of its head what the app may do,
-# however high it is: each of these labels would take a line, and no setting would be in
-# sight. As a wide window shrinks to that at once, the toolkit lays the head out with all
-# of them once more. Where that left what is below less than no room, it would warn, and
-# flow.sh fails. The fullest row, a folder of the person's with the longest value and a
-# label for its rating, still has room for the × at its end.
+# The head of the page does not grow with what the app may do, which the list says: a page as
+# narrow as the smallest window has a setting in sight, and as a wide window shrinks to that
+# at once, the toolkit warns of nothing, or flow.sh fails. The fullest line, a folder of the
+# person's that is risky, still has room for the button at its end, and all of it is as
+# wide as the page at most.
 many = json.loads(replies)
 rows = many["data"]["rows"]
-rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+rows[3:3] = [{**rows[2], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
 own = {"key": "folder:/home/u/Photos", "title": "/home/u/Photos", "value": "read-write", "rating": "think-twice"}
-rows.append({**rows[1], **own, "label": ""})
+rows.insert(3, {**rows[2], **own, "short": "~/Photos"})
 write("stand-in/info.json", json.dumps(many))
 size("1400x600")
 key("F5")
-label("In the head 21")
+see("Folder 21")
 heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
 whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
 size("360x294")
@@ -638,7 +637,7 @@ size("360x660")
 see("Risk of these settings", lambda part: 0 < box(part).y <= 660 - box(part).height)
 none("In the head")
 see("Sandboxed", lambda part: part.get_role_name() == "label" and box(part).width >= whole)
-see("Documents", lambda part: reads(part, "Read-only"))
+see("Documents", lambda part: stands(part, "Read-only") and places())
 see('Remove the folder "/home/u/Photos"', lambda part: 0 < box(part).x <= 360 - box(part).width)
 run("grim", "narrow-high.png")
 write("stand-in/info.json", replies)
@@ -686,15 +685,15 @@ for message in False, True:
     to("Network access")
     if message:
         run("touch", "stand-in/slow")
-    key("space Up Return")
+    key("space")
     if message:
         run("stand-in/sam-jail-gui", "second")
         see("SAM Did Not Take the File")
         run("rm", "stand-in/slow")
-        see("Think twice: X11 / XWayland")
+        see("Think twice: Network access, X11 / XWayland")
         time.sleep(1)  # More than the toolkit takes to place the keyboard.
         answer("Close", "Return")
-    see("Think twice: X11 / XWayland")
+    see("Think twice: Network access, X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
     press("Apply the preset")
@@ -743,7 +742,7 @@ assert waited > 5e8
 # What SAM says after the yes stands on the app's page, until the person changes
 # something there. A no is no change.
 see("Said after")
-go("X11 / XWayland")
+to("X11 / XWayland")
 key("space")
 answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
@@ -809,14 +808,14 @@ pick("appimage-example-1")
 press("Cancel")
 top("<b> & _x")
 run("rm", "stand-in/hangs")
-go("X11 / XWayland")
-go("Open links without asking")
+to("X11 / XWayland")
+to("Open links without asking")
 named()
 
 # After a no the keyboard comes back to the row, also where SAM's next look at
 # the app takes long.
 size("1000x860")
-go("X11 / XWayland")
+to("X11 / XWayland")
 key("space")
 see("A question")
 run("touch", "stand-in/slow")
@@ -836,9 +835,9 @@ run("touch", "stand-in/fails")
 key("space")
 press("Allow")
 see("SAM Did Not Finish the Change of appimage-example-1")
-run("sed", "-i", "s/app came from/app comes from/", "stand-in/info.json")
+run("sed", "-i", "s/read its AppImage/read the AppImage/", "stand-in/info.json")
 away()
-gone("The file that the app came from")
+gone("Always: the app may read its AppImage")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
