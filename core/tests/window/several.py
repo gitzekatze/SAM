@@ -8,10 +8,10 @@ import contextlib, glob, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, answer, at, back, bar, beside, box, button, chosen, ctrl, first, go, gone, halfway, has, key, label, leads_to,
-    line_at, line_of, lines, listed, lists, low, message, named, none, nothing, on, page, parts, passes, pick,
-    press, removes, run, sam, see, size, stands, step, still, switches, table, takes, to, top, turn, view, walk, widen,
-    write,
+    Mouse, act, answer, at, back, bar, beside, box, button, chosen, ctrl, first, go, gone, halfway, has, key, label,
+    leads_to, line_at, line_of, lines, listed, lists, low, message, named, none, nothing, on, page, parts, passes, pick,
+    press, removes, rests, run, sam, see, size, stands, step, still, switches, table, takes, to, top, turn, view, walk,
+    widen, write,
 )
 
 from gi.repository import GLib
@@ -460,7 +460,9 @@ see("With this change, appimage-asks-1 may")
 see("use every network, and services on this computer")
 run("grim", "group-back.png")
 answer("Cancel", "Escape")
-see("Go Back…", lambda part: button(part, "Go Back…", True) and act(part) and act(part), "Go Back… twice")
+[back_at] = rests("Go Back…")
+with Mouse() as mouse:
+    mouse.twice(back_at.x + back_at.width // 2, back_at.y + back_at.height // 2)
 press("Go Back")
 settled(f'SAM changed "asks": {way}')
 press("Undo")
