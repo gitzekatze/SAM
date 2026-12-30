@@ -106,6 +106,10 @@ pub struct App {
     #[serde(default)]
     pub failed: bool,
     pub lost: Vec<String>,
+    // Whether the person removed it and kept what it saved. `info` says so, and `list` by
+    // where the app stands (List::sorted()).
+    #[serde(default)]
+    pub removed: bool,
     // Its ID behind its name, where another one has the same name (List::sorted()).
     #[serde(skip)]
     apart: String,
@@ -122,10 +126,13 @@ impl App {
         format!("{:?}{}", self.name, self.apart)
     }
 
-    // How it is, for its label (look::state): SAM's word for its state, but
-    // "lost" while it runs without a part of SAM's protection.
+    // How it is, for its label (look::state): SAM's word for its state, but "removed"
+    // where only what it saved is left, and "lost" while it runs without a part of SAM's
+    // protection.
     pub fn is(&self) -> &str {
-        if self.lost.is_empty() {
+        if self.removed {
+            "removed"
+        } else if self.lost.is_empty() {
             &self.state
         } else {
             "lost"
@@ -151,6 +158,8 @@ pub struct Locations {
 #[derive(serde::Deserialize, PartialEq)]
 pub struct List {
     pub apps: Vec<App>,
+    // Those that the person removed, with what they saved kept.
+    pub left: Vec<App>,
     pub found: Vec<Found>,
     // Empty, or that SAM may not have found all.
     pub says: String,
@@ -159,7 +168,10 @@ pub struct List {
 impl List {
     // The same, each part by name, whatever its case, and apps of one name told apart.
     pub fn sorted(mut self) -> List {
-        self.apps.sort_by_key(|app| app.name.to_lowercase());
+        for apps in [&mut self.apps, &mut self.left] {
+            apps.sort_by_key(|app| app.name.to_lowercase());
+        }
+        self.left.iter_mut().for_each(|app| app.removed = true);
         let names: Vec<_> = self.apps.iter().map(|app| app.name.clone()).collect();
         for app in &mut self.apps {
             if names.iter().filter(|name| **name == app.name).count() > 1 {

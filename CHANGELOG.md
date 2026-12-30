@@ -100,7 +100,9 @@ words.
   logins, settings and files. The app's AppImage gets them back when you add it
   again, after a question. On a terminal the answer is now the word "delete" or
   "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
-  the window, *Remove…* still deletes everything.
+  the window the two answers are buttons. An app whose files you kept stands at the
+  end of the list there, under "Removed, files kept", until you add it again or
+  delete them.
   [The guide](docs/guide.md#remove-an-app) says how it works.
 - On the command line, `sam-jail set` changes several apps at once and asks one
   question, which names every risk with the apps that it is about. An app that it
@@ -147,7 +149,9 @@ words.
   Dangerous, and it is off until you turn it on.
 - SAM can start an app with your own options each time: launch arguments such as
   `--disable-gpu`, and variables such as `QT_SCALE_FACTOR=1.5`. You store them for
-  one app with `sam-jail set`, and SAM asks before each new one and each change.
+  one app with `sam-jail set`, and SAM asks before each new one and each change. For a
+  secret, `sam-jail set ID -` reads them from a line that you type, so that nobody else
+  who uses the computer can read it.
   [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
   [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
   variables SAM keeps for itself.

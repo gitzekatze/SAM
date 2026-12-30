@@ -338,9 +338,9 @@ const STARTS: [&str; 3] = [
      --disable-gpu. A variable is a small setting, such as QT_SCALE_FACTOR=1.5 for larger \
      windows.",
     "The app starts with its usual settings.",
-    "They do not open the sandbox, but they can weaken the app's own protection or send its \
-     data elsewhere. If a website tells you to set one, find out first what it does. Write no \
-     password in the options.",
+    "They do not open the sandbox, but they can weaken the app's own protection, send its \
+     data elsewhere or let others control the app. If a website tells you to set one, find \
+     out first what it does. Write no password in the options.",
 ];
 
 // Where the row with the key `key` stands among all, its area, and its words. None for

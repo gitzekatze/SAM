@@ -12,7 +12,9 @@
 # file `reply` names in `undo`. `does` makes a change for `turn` to take back: that asks
 # for the same, but only where all still is as `redo` in that line says, and keeps the new
 # reply, unless SAM changed nothing. So the next one makes the change again. `other`
-# makes one that neither knows of. `stored` shows what is on in the permissions file,
+# makes one that neither knows of. `typed` asks for the changes in the line that it gets first,
+# where "|" is the end of a line: ask.py and type.py write to SAM what `line` in their
+# environment holds, before they read anything. `stored` shows what is on in the permissions file,
 # or with "all" each key, `each` what is on for each app that it names, and `led`
 # where the granted folders led when the person confirmed them.
 #
@@ -56,6 +58,7 @@ print(*data["undo"], "--where", *data["redo"])')
     ! tail -n 1 new | grep -q '"ok": true' || mv new reply
 }
 other() { python3 ask.py "$0" $app yes true "$@" >said || cat said; }
+typed() { line=$1; shift; line=$line python3 ask.py "$0" $app "$@" -; }
 stored() { python3 stored.py $at/permissions.toml $1; }
 each() { for one in "$@"; do python3 stored.py $apps/$one/permissions.toml; done; }
 visible=visible_folders=read-only
@@ -92,6 +95,8 @@ import json, os, subprocess, sys
 command, app, answer, script, *changes = sys.argv[1:]
 sam = subprocess.Popen([command, "--ask", os.environ.get("verb", "set"), app, *changes],
                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+sam.stdin.write(os.environ.get("line", "").replace("|", "\n").encode())
+sam.stdin.flush()
 for line in sam.stdout:
     said = json.loads(line)
     if "ask" not in said:
@@ -139,6 +144,7 @@ sam, terminal = pty.fork()
 if sam == 0:
     os.execv(command[0], command)
 shown = b""
+os.write(terminal, os.environ.get("line", "").replace("|", "\n").encode())
 try:
     while not re.search(rb"(type [a-z ]+:|y/N\]) $", shown):
         shown += os.read(terminal, 1)
@@ -1362,10 +1368,10 @@ add; does variable:A=old >/dev/null; does variable:A=new >/dev/null; turn no; tu
 other variable:A=mine; turn yes; stored
 ''', '''
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "variable:A=old"], "undo": ["appimage-app-1", "variable:A=new"]}, "ok": true}
 format=1 launch.variables.A=old
 {"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"variable:A\"", "ok": false}
@@ -3249,35 +3255,35 @@ echo; echo 'C = "mine"' >>$at/permissions.toml; "$0" --json run $app 2>/dev/null
 "$0" review $app </dev/null 2>&1 | grep C=
 ''', '''
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with "--disable-gpu", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with "--disable-gpu", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with "--disable-gpu --ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
-- [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
-- [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with "--disable-gpu --ozone-platform=x11", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with the variable "A=b=c", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"app": "appimage-app-1"}, "ok": true}
 format=1 launch.arguments=--disable-gpu --ozone-platform=x11 launch.variables.A=b=c launch.variables.B=two  "words"
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"app": "appimage-app-1"}, "ok": true}
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with "off", which can weaken the app's own protections or send its data elsewhere
-- [Think twice] start with the variable "A=b", which can weaken the app's own protections or send its data elsewhere
-- [Think twice] start with the variable "C=off", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with "off", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with the variable "A=b", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with the variable "C=off", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-    Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
-    A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
-    B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
+    Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections, send its data elsewhere or let others control the app
+    A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections, send its data elsewhere or let others control the app
+    B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"app": "appimage-app-1"}, "ok": true}
 
-{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: there is no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: the variable \"A\" needs a value. An empty one takes a variable away, but the app has none of that name"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
 format=1
 harmless
 Launch arguments |  |  | launch.arguments
 Environment variables |  |  | variable:
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
-- [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with the variable "A=b=c", which can weaken the app's own protections, send its data elsewhere or let others control the app
 {"data": {"app": "appimage-app-1"}, "ok": true}
 format=1 launch.arguments=--ozone-platform=x11 launch.variables.A=b=c
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -3287,7 +3293,7 @@ A | think-twice | off | variable:A
 Environment variables |  |  | variable:
 
 "answer":"review"
-- [Think twice] start with the variable "C=mine", which can weaken the app's own protections or send its data elsewhere
+- [Think twice] start with the variable "C=mine", which can weaken the app's own protections, send its data elsewhere or let others control the app
 ''']
 
 # Who gets a start option, and whose value counts. The app gets the arguments, cut
@@ -3381,6 +3387,119 @@ Starts of appimage-app-1 that SAM asked to close: 1
 var=var
 ''']
 
+# So a program hands SAM such a text as a line on its input, with "-" in place of the
+# changes: while SAM asks, it stands in no command line, but it does as an argument of `set`.
+# SAM asks about it, keeps it as it was typed, and refuses it while the app runs or needs a
+# review, like any other change. A yes that lies behind the line already is none.
+#
+# Whatever SAM does not take, it repeats no text of it: a line without an end, none at all,
+# one that is no list of texts in pairs or longer than SAM reads, a key that is no start
+# option, and "-" beside other words; and what a start option cannot hold, whose name SAM
+# says alone. Nor is the text in a log, or in any file but the app's permissions. A program
+# that asks for SAM gets it in the question, and not on stderr, which may end in a log.
+#
+# While a line is open, SAM holds up nothing: the app starts, and can be changed.
+piped = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; mkdir -m 700 $at/home; mkfifo $at/home/wait
+n=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n'); echo $n >text
+seen='echo in the command of: $(cat /dev/null $(grep -a -s -l -f text /proc/[0-9]*/cmdline |
+    sed "s/cmdline$/comm/") | LC_ALL=C sort -u)'
+ask no "$seen" variable:A=$n | grep ^in
+typed "[\"variable:A\",\"$n\"]|" yes "$seen" >shown; sed "s/$n/TEXT/" shown; grep -c $n $at/permissions.toml
+timeout -s KILL 60 "$0" --json run $app -- "$HOME/wait" >one.reply 2>one.said &
+for i in $(seq 250); do ! grep -q wait one.said || break; sleep 0.1; done
+typed '["variable:A","b"]|' yes true; "$0" stop $app; wait; rm text; grep -r -l $n .local
+typed '["launch.arguments","b"]|yes|' yes true | cut -c1-81
+typed '["variable:B","a=b \"c\"\n\u202ed","launch.arguments","/dev/null\n/dev/null","variable:A",""]|' yes true
+line='["variable:C","on a terminal"]|' python3 type.py y "$0" set $app -
+launch() { python3 -c 'import sys, tomllib
+with open(sys.argv[1], "rb") as file:
+    print(ascii(tomllib.load(file)["launch"]))' $at/permissions.toml; }
+launch; echo
+refused() {
+    sed "s/TEXT/$n/g" | "$0" --json set $app "$@" >said 2>&1; echo "$? $(grep -c $n said)" \
+        $(grep -o -e '"answer":"[^"]*"' -e '"error":"the.*,"' -e 'SAM can set no ...."' said)
+}
+printf '["variable:A","TEXT"]' | refused -; refused - </dev/null
+refused - desktop.gpu=true </dev/null; refused desktop.gpu=true - </dev/null
+{ printf '["variable:A","TEXT"'; head -c 1048576 /dev/zero | tr '\0' ' '; echo ']'; } | refused -
+for line in TEXT '"TEXT"' '[]' '["variable:A"]' '["variable:A","TEXT","launch.arguments"]' '{"variable:A":"TEXT"}' \
+    '["variable:A",["TEXT"]]' '["variable:A","TEXT","desktop.gpu","true"]' '["like","preset:TEXT"]' \
+    "$(printf '["variable:A","TEXT\377"]')" '["variable:A","TEXT\ud800"]' \
+    '["variable:","TEXT"]' '["variable:2A","TEXT"]' '["variable:A B","TEXT"]' '["variable:A","TEXT\u0000"]' \
+    '["variable:A",""]' "[\"variable:A\",\"TEXT$(head -c 4096 /dev/zero | tr '\0' a)\"]"
+do printf '%s\n' "$line" | refused -; done
+printf '["variable:A","%s"]\n' $n | "$0" --ask set $app - 2>&1 >/dev/null | grep -c $n; launch; echo
+python3 - "$0" $app <<'END'
+import fcntl, json, subprocess, sys, termios, time
+
+sam, app = sys.argv[1:]
+line = subprocess.Popen([sam, "--ask", "set", app, "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL)
+line.stdin.write(b'["launch.arguments",')
+line.stdin.flush()
+while line.poll() is None and any(fcntl.ioctl(line.stdin, termios.FIONREAD, bytes(4))):
+    time.sleep(0.01)
+for words in ("run", app), ("set", app, "desktop.gpu=true"):
+    print(*words, subprocess.run([sam, *words], capture_output=True, stdin=subprocess.DEVNULL).returncode)
+print(line.poll(), json.loads(line.communicate(b'""]\n')[0]))
+END
+grep gpu $at/permissions.toml; echo '# mine' >>$at/permissions.toml; typed '["variable:A","b"]|' yes true | cut -c1-84
+''', '''
+in the command of: python3 sam-jail
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=TEXT", which can weaken the app's own protections, send its data elsewhere or let others control the app
+in the command of:
+{"data": {"app": "appimage-app-1"}, "ok": true}
+1
+{"data": null, "error": "appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "ok": false}
+Starts of appimage-app-1 that SAM asked to close: 1
+.local/share/sam-jail/apps/appimage-app-1/permissions.toml
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with "/dev/null\n/dev/null", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with the variable "B=a=b \"c\"\n\u{202e}d", which can weaken the app's own protections, send its data elsewhere or let others control the app
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Do you agree? [y/N] y 0
+{'arguments': '/dev/null\n/dev/null', 'variables': {'B': 'a=b "c"\n\u202ed', 'C': 'on a terminal'}}
+
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+1 0 SAM can set no \"-\"
+1 0 SAM can set no \"-\"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
+1 0 "error":"the permissions file names the variable \"\", but it needs a name of letters, digits and \"_\", no digit first, and a value","
+1 0 "error":"the permissions file names the variable \"2A\", but it needs a name of letters, digits and \"_\", no digit first, and a value","
+1 0 "error":"the permissions file names the variable \"A B\", but it needs a name of letters, digits and \"_\", no digit first, and a value","
+1 0 "error":"the permissions file holds a start option of more than 4096 bytes, or with a zero byte","
+1 0 "error":"the variable \"A\" needs a value. An empty one takes a variable away, but the app has none of that name","
+1 0 "error":"the permissions file holds a start option of more than 4096 bytes, or with a zero byte","
+0
+{'arguments': '/dev/null\n/dev/null', 'variables': {'B': 'a=b "c"\n\u202ed', 'C': 'on a terminal'}}
+
+run appimage-app-1 0
+set appimage-app-1 desktop.gpu=true 0
+None {'data': {'app': 'appimage-app-1', 'apps': ['appimage-app-1'], 'kept': 0, 'left_out': [], 'redo': ['appimage-app-1', 'launch.arguments='], 'running': 0, 'undo': ['appimage-app-1', 'launch.arguments=/dev/null\n/dev/null']}, 'ok': True}
+gpu = true
+{"data": {"answer": "review"}, "error": "The settings of appimage-app-1 were changed
+''']
+
 # What a person types wrong gets a sentence with what is possible, and changes
 # nothing, also beside a change that is right. No shell writes a home in place of a
 # "~" in the middle of a word, so SAM says that it needs a folder's full path.
@@ -3409,8 +3528,8 @@ sam-jail: "one" is not the full path of a folder. Write all of it, such as folde
 sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
 sam-jail: the permissions file names the variable "a-", but it needs a name of letters, digits and "_", no digit f
 sam-jail: the permissions file names the variable "1a", but it needs a name of letters, digits and "_", no digit f
-sam-jail: there is no variable "A" that SAM could take away
-sam-jail: there is no variable "" that SAM could take away
+sam-jail: the variable "A" needs a value. An empty one takes a variable away, but the app has none of that name
+sam-jail: the variable "" needs a value. An empty one takes a variable away, but the app has none of that name
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
     Hide other menu entries for this AppImage: true
@@ -3584,7 +3703,7 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  locations  info  set  presets  set  set  set  remove  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
+  add  list  locations  info  set  set  presets  set  set  set  remove  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
      56 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}

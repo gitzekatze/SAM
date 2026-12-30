@@ -1,6 +1,7 @@
 // The list on the window's left side, below what filters and searches it
 // (left.rs): the apps SAM has, then the AppImages SAM found and does not have
-// yet, each with a label for how it is; and the ways to add one. A row bears the
+// yet, and last the apps that the person removed, whose files SAM keeps, each with a
+// label for how it is; and the ways to add one. A row bears the
 // name of what it stands for, an app's ID or a file's path, as its widget's
 // name, which nobody sees. Nothing here decides: sam-jail looks at each file,
 // asks before it adds it, and adds nothing without the person's yes.
@@ -92,7 +93,7 @@ pub fn row(
 impl Main {
     // A part of the list, for `many` rows on `side`, in the toolkit's look for a
     // window's left side, below the grey `title`. That shows where the filter
-    // leaves both parts, and this one has a row.
+    // leaves all parts, and this one has a row.
     fn part(&self, side: &gtk::Box, title: &str, many: usize) -> ListBox {
         let title = Label::builder()
             .label(title)
@@ -106,6 +107,7 @@ impl Main {
         let rows = ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .selection_mode(gtk::SelectionMode::Browse)
+            .visible(many > 0)
             .build();
         rows.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         side.append(&title);
@@ -218,18 +220,22 @@ impl Main {
         banner.set_button_label(Some("See _Why"));
         banner.set_action_name(Some("win.computer"));
         let left = &self.left;
-        let apps = list.apps.iter();
-        let (apps, rest): (Vec<_>, Vec<_>) =
-            apps.partition(|a| left.takes(true, &[&a.name, &a.app, &a.shown]));
+        let takes = |a: &&App| left.takes(true, &[&a.name, &a.app, &a.shown]);
+        let (apps, rest): (Vec<_>, Vec<_>) = list.apps.iter().partition(takes);
         let found = list.found.iter();
         let found: Vec<_> = found.filter(|f| left.takes(false, &[&f.shown])).collect();
-        let every = list.apps.len() + list.found.len();
+        // No app any more, and no AppImage either, so that both filters hide it.
+        let kept = list.left.iter().filter(|_| left.filters[0].is_active());
+        let kept: Vec<_> = kept.filter(takes).collect();
+        let every = list.apps.len() + list.found.len() + list.left.len();
         // SAM may say something about a sound app, too.
         let warned = rest.iter().filter(|a| a.is() != "ready");
-        left.tell(apps.len() + found.len(), every, warned.count(), &list.says);
+        let now = apps.len() + found.len() + kept.len();
+        left.tell(now, every, warned.count(), &list.says);
         let side = column(0, &[]);
-        self.boxed(&side, &apps, &mut all);
+        self.boxed(&side, "Sandboxed", &apps, &mut all);
         self.found(&side, &found, &mut all);
+        self.boxed(&side, "Removed, files kept", &kept, &mut all);
         self.rows.replace(all);
         self.mark();
         let all = self.rows.borrow();
@@ -264,9 +270,16 @@ impl Main {
         }
     }
 
-    // Shows on `side` the `apps` SAM has, and puts their rows into `all`.
-    fn boxed(self: &Rc<Self>, side: &gtk::Box, apps: &[&App], all: &mut Vec<ListBoxRow>) {
-        let boxed = self.part(side, "Sandboxed", apps.len());
+    // Shows on `side`, below `title`, the `apps` SAM has or whose files it keeps, and puts
+    // their rows into `all`.
+    fn boxed(
+        self: &Rc<Self>,
+        side: &gtk::Box,
+        title: &str,
+        apps: &[&App],
+        all: &mut Vec<ListBoxRow>,
+    ) {
+        let boxed = self.part(side, title, apps.len());
         for app in apps {
             // The name is the app's own word, the ID is SAM's.
             let id = if app.app == app.name { "" } else { &app.app };
@@ -274,8 +287,10 @@ impl Main {
             let file = app.shown.rsplit('/').next().unwrap_or_default();
             let mut about = vec![id, runs, file];
             about.retain(|a| !a.is_empty());
-            // Why it is damaged is long, and stands on its page.
-            let says = if app.state == "broken" { "" } else { &app.says };
+            // Why it is damaged is long, and stands on its page, as what to do with one that
+            // was removed.
+            let long = app.removed || app.state == "broken";
+            let says = if long { "" } else { &app.says };
             let says = format!("{}\n{says}", about.join(" · "));
             // The number at the end of an ID tells two apps apart.
             let cut = match id {

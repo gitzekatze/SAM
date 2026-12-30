@@ -458,11 +458,12 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // tells of the entries of others that start its AppImage (menu::others), for
 // which each call reads the menu's entries; and its settings (tell()): the rows,
 // one for each thing it may always do and for each setting, on or off. An app
-// that is broken has no rows, and one that was removed neither HIDE's nor such
-// entries: SAM brought them back itself.
+// that is broken has no rows, and one that was removed (`removed`) neither HIDE's nor
+// such entries: SAM brought them back itself.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);
+    data["removed"] = json!(Record::read(host.home(), &id).is_ok_and(|r| r.removed));
     data["others"] = json!(menu::others(host, &id, false).2);
     let kept = Record::kept(host.home(), &id, false);
     let own = kept.map(|(r, permissions, _)| own(host, &id, &r, &permissions));
@@ -1092,7 +1093,8 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
                 launch.variables.remove(name).ok_or_else(|| {
                     let name = quoted(name);
                     failed(format!(
-                        "there is no variable {name} that SAM could take away"
+                        "the variable {name} needs a value. An empty one takes a variable away, \
+                         but the app has none of that name"
                     ))
                 })?;
             }
