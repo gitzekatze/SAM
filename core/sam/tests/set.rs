@@ -14,9 +14,13 @@ fn sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes() {
     let rows = include_str!("set.toml").replace("{replies}", replies);
     // By this computer's own setting, which is on in CI's Ubuntu jobs (core/ci/cases.sh).
     let set = std::fs::read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
-    let closed = match set.as_deref() {
-        Ok(b"1\n") => ", which this system closes to it outside SAM",
-        _ => "",
+    let (closed, needs) = match set.as_deref() {
+        Ok(b"1\n") => (
+            ", which this system refuses an app without SAM",
+            ". Without SAM, this system refuses it",
+        ),
+        _ => ("", " to start"),
     };
-    common::rows("set", &rows.replace("{closed}", closed));
+    let rows = rows.replace("{closed}", closed).replace("{needs}", needs);
+    common::rows("set", &rows);
 }
