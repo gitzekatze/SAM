@@ -99,9 +99,16 @@
 # - groups with the steps that undo and redo them, counted by their author from a sketch
 #   that was not compiled: 409, with a quarter for growth 510.
 # Together 22,910, rounded up to 22,950. This raise serves nothing else either, and the
-# budgets are lowered once for all four raises.
+# budgets are lowered once for all raises.
+#
+# Raised a fifth time, by 30, for the same groups, which are the last part. In code
+# units, when this was written:
+# - the shipped code with everything that comes before them, counted: 22,441;
+# - the groups, written and reviewed, counted: 522.
+# Together 22,963. The other 17 are for repairs before the groups are merged. This uses
+# 3,496 of the 3,500 that the owner approved for the whole design.
 core_paths = ["core", ".github"]
-core_budget = 22950
+core_budget = 22980
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -151,5 +158,11 @@ core_budget = 22950
 # limit. Corrections of its steps, estimated: 60, less 16 for steps that repeat others.
 # Those of the marks, estimated: 60. Those of the groups, estimated: 200. Together 18,966,
 # rounded up to 19,000.
+#
+# Raised a fifth time, by 150, together with `core_budget`. The tests of everything that
+# comes before the groups, counted: 18,950. That is more than the fourth raise reckoned
+# with, as the table's test got steps for faults that it found. Those of the groups,
+# counted: 138. Together 19,088. The other 62 are for steps that the last review of the
+# groups may ask for.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 19000
+core_test_budget = 19150
