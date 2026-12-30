@@ -367,9 +367,10 @@ no rating | nothing
 # The rows of the page stand in the order of its areas, and in each in one order that
 # the settings of an app never change: all are there, those that are no permission last
 # and without an area. A row has a few words for beside its switch, a folder its path,
-# with where that leads and why SAM shows it read-only all the same. An area names what is
-# on in another one and reaches into it, as long as that is on, also where one of several
-# apps has it.
+# with where that leads and why SAM shows it read-only all the same. Before these the path
+# stands in quotes, as a folder's name could pass for them. An area names what is on in
+# another one and reaches into it, as long as that is on, also where one of several apps
+# has it.
 areas = ['''
 format = 1
 files.folders_off = ["/a"]
@@ -416,17 +417,17 @@ in Your files and passwords
 - files.user_folders.documents | ~/Papers
 - files.user_folders.downloads | ~/Downloads
 - files.user_folders.pictures | ~/Pictures
-- files.user_folders.music | ~/Music, which leads to "{root}/areas/over" now
+- files.user_folders.music | "~/Music", which leads to "{root}/areas/over" now
 - files.user_folders.videos | ~/Videos
 - files.user_folders.desktop | ~/Desktop
 - files.opened_files | Each file that you hand to it
 - desktop.saved_logins | Can read and change every password
 - folder:/a | /a
-- folder:{root}/areas/bin | ~/bin; SAM shows the extra folder "{root}/areas/bin" read-only, because it is "{root}/areas/bin", from which other programs load files or run commands
+- folder:{root}/areas/bin | "~/bin"; SAM shows the extra folder "{root}/areas/bin" read-only, because it is "{root}/areas/bin", from which other programs load files or run commands
 - folder: | no choice
 in Your computer
 - desktop.wayland | Shows its windows, apart from other apps
-- desktop.gpu | Fast graphics, which most apps need
+- desktop.gpu | Fast graphics, for games, films and web pages
 - devices.game_controllers | Gamepads and joysticks
 - desktop.dbus | File dialogs, printing, notifications
 - desktop.media_keys | Media keys, and keeps the screen on
@@ -442,14 +443,14 @@ in no area
 True
 Goes out: X11 / XWayland | Your files and passwords: X11 / XWayland
 Goes out: X11 / XWayland | Your files and passwords: X11 / XWayland
-Your files and passwords: SSH agent
-Your files and passwords: SSH agent
-Your files and passwords: All of /usr
-Your files and passwords: All of /usr
-Your files and passwords: Open links without asking
-Your files and passwords: Open links without asking
+Sees and hears you: SSH agent | Your files and passwords: SSH agent
+Sees and hears you: SSH agent | Your files and passwords: SSH agent
+Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
+Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
+Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
+Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
 
-Goes out: X11 / XWayland | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
+Goes out: X11 / XWayland, All of /usr | Sees and hears you: SSH agent, All of /usr | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
 ''']
 
 # Every permission of the format can be set and has a row: with all of them on,

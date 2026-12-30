@@ -341,11 +341,11 @@ done: appimage-app-1
 think-twice
 read "{root}/back/shared", which led to "{root}/back/one" and leads to "{root}/back/two" now
 A folder beside those above, which leads to "{root}/back/two" now.
-~/shared, which leads to "{root}/back/two" now
+"~/shared", which leads to "{root}/back/two" now
 think-twice
 read and change "{root}/back/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
 A folder beside those above.
-~/two; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
+"~/two"; SAM shows the extra folder "{root}/back/two" read-only, like the extra folder "{root}/back/shared", which is the same place
 one
 granted = ["{root}/back/two", "{root}/back/two"]
 ''']
