@@ -401,6 +401,13 @@ def grouped(part, *apps):
     return listed(part, "Office") and says and box(part).height <= 36
 
 
+# The message says `text`, the keyboard is on the group, and no change is left since.
+def settled(text):
+    message(text)
+    at("Office")
+    gone("since you saved")
+
+
 see("Select several apps to save them as a group.")
 gone("Save These")
 go("Select all 2 apps")
@@ -420,12 +427,10 @@ see('"Office/" is no name for a preset or a group')
 answer("Close", "Return")
 at("Name of the group")
 key("End BackSpace space Return")  # A space at the end does no harm.
-message('SAM saved the group "Office"')
-at("Office")
+settled('SAM saved the group "Office"')
 see("Office", lambda part: grouped(part, "asks", "calm") and has(part, "SELECTED"))
 see("Office: 2 apps, ")
 gone(saves)
-gone("since you saved")
 assert groups() == [("Office", [*both], 0)], groups()
 press("Undo")
 see(f"Undone: {of}")
@@ -438,58 +443,43 @@ see(cross, lambda part: min(box(part).height, box(part).width) >= 24)
 step("Undo", of)
 
 # A change of one of its apps works at once, as ever, and the group says that there is one
-# since. "Go Back…" asks once, also after a double click, sets the app that has it as the
-# group was saved, and names no other. "Keep It" has the group remember the change. Each is
-# a step of its own.
-takes("asks, Pictures: No access", "Read-only")
-see("1 change since you saved this group. It already works.")
+# since. "Go Back…" asks once, also after a double click, and names the app that has it, no
+# other, with what that gets back, here something risky. Then the app is as the group was
+# saved. "Keep It" has the group remember the change. Each is a step of its own, and one
+# that gives the risky thing back asks, too.
+since, way = "1 change since you saved this group. It already works.", 'back as saved in the group "Office"'
+to("asks, Network access: On, Think twice")
+key("space")
+see(since)
 run("grim", "group-changed.png")
 go("Go Back…")
 key("Return")
 see('Set "Office" Back as You Saved It?')
-see('SAM takes from appimage-asks-1: "Pictures"')
+see("With this change, appimage-asks-1 may")
+see("use every network, and services on this computer")
 run("grim", "group-back.png")
 answer("Cancel", "Escape")
 see("Go Back…", lambda part: button(part, "Go Back…", True) and act(part) and act(part), "Go Back… twice")
 press("Go Back")
-message('SAM changed "asks": back as saved in the group "Office"')
-at("Office")
-gone("since you saved")
+settled(f'SAM changed "asks": {way}')
 press("Undo")
-see('Undone: back as saved in the group "Office" for "asks"')
-see("1 change since you saved")
+see(f'Undone: {way} for "asks"')
+see(since)
 press("Redo")
-see('Done again: back as saved in the group "Office" for "asks"')
-gone("since you saved")
+press("Allow")
+see(f'Done again: {way} for "asks"')
+gone(since)
 press("Undo")
-see("1 change since you saved")
+see(since)
 go("Keep It")
 key("Return")
-message('The group "Office" remembers the settings as they are now')
-at("Office")
-gone("since you saved")
+settled('The group "Office" remembers the settings as they are now')
 press("Undo")
-see("1 change since you saved this group. It already works.")
-press("Undo")
-see('Undone: Pictures for "asks"')
-gone("since you saved")
-
-# What an app gets back by that may be risky, and the question says so.
-to("asks, Network access: On, Think twice")
-key("space")
-see("1 change since you saved")
-press("Go Back…")
-see("use every network, and services on this computer")
-run("grim", "group-back-risky.png")
-press("Go Back")
-message('SAM changed "asks": back as saved in the group "Office"')
-gone("since you saved")
-press("Undo")
-see("1 change since you saved")
+see(since)
 press("Undo")
 press("Allow")
 see('Undone: Network access for "asks"')
-gone("since you saved")
+gone(since)
 
 # A click on a group, or Enter, chooses its apps. The cross deletes it once SAM asked, and
 # that is a step, too. The field begins with the name of the last one, and Enter alone
@@ -511,8 +501,7 @@ at("Search apps")
 press(saves)
 at("Name of the group")
 key("Return")
-message('SAM saved the group "Office"')
-at("Office")
+settled('SAM saved the group "Office"')
 press("Undo")
 gone(cross)
 press("Undo")
