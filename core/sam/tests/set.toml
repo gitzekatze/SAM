@@ -82,7 +82,7 @@ for line in sam.stdout:
     keep = asked["keep"] and f" [{asked['keep']}]"
     print("{title} [{button}]".format(**asked) + keep, asked["says"])
     deletes = asked.get("deletes")
-    if deletes != (not asked["may"] and not asked["title"].startswith("Some")):
+    if deletes != (not asked["may"] and not asked["title"].startswith(("Some", "Set Back"))):
         print("deletes:", deletes)
     for grant in asked["may"]:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
@@ -281,8 +281,8 @@ sam-jail: SAM has no app appimage-none-1
 
 # What the page tells beside the settings. Each row but the one that adds a folder has
 # a line. A setting says what SAM proposed where it is another: "recommends" where more
-# is on, "proposed" where less is, and nothing of a folder that the person
-# named. The app says what it may miss, but nothing of logins without the
+# is on, "proposed" where less is, and of a folder that the person named, once it is
+# on, that SAM proposed none. The app says what it may miss, but nothing of logins without the
 # network, and what this computer lacks for it: Wayland only where X11 does not
 # show its windows either, but X11 always, as many apps know nothing else, and a
 # folder that is not there, but none that is off. The line of a user folder names
@@ -349,6 +349,7 @@ Sound & microphone | proposal | SAM recommends: Off
 Sound & microphone | lacks | PipeWire is not installed or does not run, so the app has no sound
 Files you open with the app | proposal | SAM proposed: Read-only
 Passwords & keyring | hint | The app may forget your logins, as "Passwords & keyring" is off for it
+/none | proposal | SAM proposed none.
 /none | lacks | There is no folder "/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 Desktop services | proposal | SAM proposed: On
@@ -372,8 +373,156 @@ Input method | proposal | SAM proposed: On
 harmless
 Network access | hint | The app has no internet, as "Network access" is off for it
 0
-5
+6
 no rating
+''']
+
+# Which settings the person changed ("*"), also by a file handed in, as long as they are not
+# as SAM proposed: after an undo or a redo as after any other change, by a preset only what
+# that really changed, and of a folder or a start option only while it is on. An update keeps
+# the marks of what is not as the new proposal has it, and gives none to what nobody
+# changed. If the person sets such a one as proposed and takes that back, it has a mark:
+# they did decide it. Without a proposal nothing has one, but SAM notes what the person
+# changes for the next update. Changes from outside SAM, also of the record, take all
+# marks along.
+marks = ['''
+format = 1
+desktop = { wayland = true, dbus = true, input_method = true, sound = true }
+files.opened_files = "read-only"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Music;
+''', '''
+cat >marks.py <<'END'
+import json, sys
+
+rows = [row for row in json.load(sys.stdin)["data"]["rows"] if row["proposal"] or row.get("changed")]
+print(*("*" * row.get("changed", 0) + " ".join([row["title"], *row["apps"]]) + ": " + row["proposal"]
+        for row in rows), sep="; ")
+END
+marks() { "$0" --json info $app "$@" | python3 marks.py; }
+quiet() { ask yes true "$@" >/dev/null; }
+again() {
+    "$0" add App.AppImage --permissions $at/permissions.toml --yes \
+        --checksum "$(sha256sum App.AppImage | cut -d' ' -f1)" >said 2>&1 || cat said
+}
+add; marks; quiet desktop.sound=off; marks; grep -c '^changed = \[' $at/record.toml
+does desktop.dbus=off >/dev/null; marks; for _ in 1 2 3; do turn yes >/dev/null; marks; done
+for word in "" desktop.sound=true; do preset Mine no true $word >/dev/null; done; quiet like=preset:Mine; marks
+quiet folder:/own=read-only launch.arguments=--new variable:A=b desktop.gpu=true; marks
+quiet folder:/own=off launch.arguments= variable:A=; add Two; marks appimage-two-1
+echo; x11=/tmp/.X11-unix/X78; unused $x11; mkdir -p "${x11%/*}"; rm -f $x11
+python3 -c 'import socket, sys
+socket.socket(socket.AF_UNIX).bind(sys.argv[1])' $x11
+quiet desktop.x11=true; marks; (export DISPLAY=:78; again); marks; rm $x11; again; marks
+does desktop.x11=off >/dev/null; marks; turn yes >/dev/null; marks
+echo; echo '# mine' >>$at/permissions.toml; marks
+sum=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
+"$0" review $app --checksum $sum --yes >/dev/null 2>&1; quiet desktop.media_keys=true; marks; again; marks
+sed -i 's/^changed = \[/&"desktop.gpu", /' $at/record.toml; marks; "$0" --json info $app | grep -o '"state":"[a-z]*"'
+''', '''
+*Sound & microphone: SAM recommends: Off
+
+0
+*Desktop services: SAM proposed: On
+
+*Desktop services: SAM proposed: On
+
+*Sound & microphone: SAM recommends: Off
+*Sound & microphone: SAM recommends: Off; */own: SAM proposed none.; *GPU acceleration: SAM recommends: Off; *Launch arguments: SAM proposed none.; *A: SAM proposed none.
+*Sound & microphone appimage-app-1 appimage-two-1: SAM recommends: Off; *GPU acceleration appimage-app-1: SAM recommends: Off
+
+*Sound & microphone: SAM recommends: Off; *X11 / XWayland: SAM recommends: Off; *GPU acceleration: SAM recommends: Off
+*Sound & microphone: SAM recommends: Off; *GPU acceleration: SAM recommends: Off
+*Sound & microphone: SAM recommends: Off; X11 / XWayland: SAM recommends: Off; *GPU acceleration: SAM recommends: Off
+*Sound & microphone: SAM recommends: Off; *GPU acceleration: SAM recommends: Off
+*Sound & microphone: SAM recommends: Off; *X11 / XWayland: SAM recommends: Off; *GPU acceleration: SAM recommends: Off
+
+
+
+Sound & microphone: SAM recommends: Off; X11 / XWayland: SAM recommends: Off; GPU acceleration: SAM recommends: Off; *Media controls: SAM recommends: Off
+
+"state":"review"
+''']
+
+# The way back to SAM's proposal is one change that always asks, also where it only takes
+# something away. It names what SAM takes, and what the app gets by it. A folder that the
+# person added goes off and stays in the list, and start options stay as they are, and only
+# they keep their marks. Undo gives all back. Of several apps SAM leaves out one that has
+# nothing to change, or no proposal.
+returns = ['''
+format = 1
+network.access = "full"
+desktop = { wayland = true, dbus = true, sound = true, gpu = true }
+files = { opened_files = "read-write", extra_folders = [{ path = "/own", access = "read-only" }] }
+launch.arguments = "--new"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Music;
+''', '''
+marks() { "$0" --json info $app | grep -o '"changed":true' | wc -l; }
+add; add Two; ask no true like=proposal; stored; marks
+undo=1 python3 ask.py "$0" $app yes true like=proposal | tee reply; stored; marks
+ask yes true like=proposal; ask no true $two like=proposal; back yes | tail -n 1; stored; marks
+echo; for word in like=proposal desktop.gpu=true; do ask yes true $word >/dev/null; done; ask no true like=proposal
+echo '# mine' >>$at/permissions.toml
+sum=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
+"$0" review $app --checksum $sum --yes >/dev/null 2>&1; ask yes true like=proposal
+''', '''
+Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-app-1: "Network access", "Sound & microphone", "GPU acceleration", "Files you open with the app" (stays read-only), "/own"
+Start options stay as they are
+With this change, appimage-app-1 may
+- [Harmless] use your input method
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+desktop.dbus=True desktop.gpu=True desktop.sound=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.opened_files=read-write format=1 launch.arguments=--new network.access=full
+7
+Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-app-1: "Network access", "Sound & microphone", "GPU acceleration", "Files you open with the app" (stays read-only), "/own"
+Start options stay as they are
+With this change, appimage-app-1 may
+- [Harmless] use your input method
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.gpu=true", "desktop.input_method=off", "desktop.sound=true", "files.opened_files=read-write", "folder:/own=read-only", "network.access=full"]}, "ok": true}
+desktop.dbus=True desktop.input_method=True desktop.wayland=True files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--new
+1
+{"data": null, "error": "SAM has nothing to set back", "ok": false}
+Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-two-1: "Network access", "Sound & microphone", "GPU acceleration", "Files you open with the app" (stays read-only), "/own"
+Start options stay as they are
+SAM leaves out appimage-app-1: SAM has nothing to set back
+With this change, the apps named in each line may
+- [Harmless] use your input method: appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.dbus=True desktop.gpu=True desktop.sound=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.opened_files=read-write format=1 launch.arguments=--new network.access=full
+7
+
+Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-app-1: "GPU acceleration"
+Start options stay as they are
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": null, "error": "SAM has no proposal for this app. It makes one when you update the app from its AppImage, if it can look at the app's programs", "ok": false}
+''']
+
+# What is risky in SAM's proposal, and the person took away, the way back gives again only
+# with a yes, and by its rating.
+regains = ['''
+format = 1
+desktop = { wayland = true, dbus = true, input_method = true, sound = true, gpu = true }
+files.opened_files = "read-write"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Network;
+''', '''
+add; ask no true like=proposal; stored; ask yes true like=proposal; stored
+''', '''
+Set Back to SAM's Proposal? [Set Back] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True desktop.wayland=True files.opened_files=read-write format=1
+Set Back to SAM's Proposal? [Set Back] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True desktop.wayland=True files.opened_files=read-write format=1 network.access=full
 ''']
 
 # The rows of the page stand in the order of its areas, and in each in one order that
@@ -2591,7 +2740,7 @@ uninstall True []
 # that is no ID, such as a change. So it is with a variable without a "=", which SAM
 # would else take away, with `info` for an app named twice, and with a word that
 # could be no app's ID. And so it is with a preset for an app beside another change,
-# an app's settings for another app or a preset's for another preset, a preset beside
+# an app's settings for another app, or a preset's or SAM's proposal for a preset, a preset beside
 # an app, and a removal of one that says what to do with files, as a preset has none. The
 # words behind --where name the very apps and settings before it, each with a value, or
 # SAM would change what it was to compare first; a preset has none of them.
@@ -2623,6 +2772,7 @@ for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "
     "set $app variable:A" "info $app $app" "info $app --yess" "presets One" \
     "set $app like=preset:One desktop.gpu=true" "set $app like=preset:One like=preset:Two" \
     "set $app like=$two" "set $app $two like=$app" "set preset:One like=preset:Two" \
+    "set preset:One like=proposal" "set $app like=proposal desktop.gpu=true" \
     "set preset:One like=$app network.access=off" "set preset:One $app network.access=off" \
     "remove preset:One --keep-data" "remove preset:One --yes --yes" "lst --help" "add App.AppImage --help" \
     "set $app --where $app desktop.gpu=off" "set $app desktop.gpu=true --where" \
@@ -2645,10 +2795,10 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  locations  info  set  presets  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
+  add  list  locations  info  set  presets  set  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     45 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     47 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True

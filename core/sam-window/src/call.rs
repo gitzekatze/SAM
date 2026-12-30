@@ -244,6 +244,8 @@ pub struct Row {
     pub words: String,
     // Whether almost every app has it, so that a glance at what is on leaves it out.
     pub usual: bool,
+    // Whether the person changed it, and it is not as SAM proposed.
+    pub changed: bool,
     // Each empty, or a sentence: that SAM proposed something else, what the app
     // may miss by this setting, what this computer lacks for it, and through which
     // folder that is on the app still reaches this one, which is off.

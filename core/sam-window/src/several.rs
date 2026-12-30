@@ -31,7 +31,7 @@ pub struct Several {
     pub split: adw::NavigationSplitView,
     pub seeks: gtk::SearchEntry,
     // The buttons that leave the apps which are so (Line::is).
-    are: [gtk::ToggleButton; 3],
+    are: [gtk::ToggleButton; 4],
     // "Select all", which is about the apps in sight, and its text; how many are
     // chosen, and the button that chooses none; and the one that leads to their settings
     // in a narrow window.
@@ -54,24 +54,25 @@ pub struct Several {
 }
 
 // The row of an app, whose ID is the row's name, with what the list says of it, and
-// what it is found by: whether it runs, needs a review or may not start; and the words
-// that the search finds.
+// what it is found by: whether it runs, has something that the person changed, needs a
+// review or may not start; and the words that the search finds.
 struct Line {
     app: App,
     row: ListBoxRow,
     check: CheckButton,
-    is: [bool; 3],
+    is: [bool; 4],
     words: String,
 }
 
 // Makes the page, and puts it beside the other one.
 pub fn new(main: &Rc<Main>) -> Rc<Several> {
     let seeks = search("Search apps or permissions");
-    let three = room(&[]);
-    three.set_justify(adw::JustifyMode::Fill);
-    three.set_justify_last_line(true);
+    let four = room(&[]);
+    four.set_justify(adw::JustifyMode::Fill);
+    four.set_justify_last_line(true);
     let are = [
         ("Running", "Show only apps that are running now"),
+        ("Changed", "Show only apps in which you changed something"),
         (
             "Needs review",
             "Show only apps whose settings you have to confirm first",
@@ -85,7 +86,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
     let are = are.map(|(says, tip)| {
         let one = gtk::ToggleButton::with_label(says);
         one.set_tooltip_text(Some(tip));
-        three.append(&one);
+        four.append(&one);
         one
     });
     let all = text("", &[]);
@@ -98,7 +99,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
     let list = boxed("Sandboxed apps");
     let left = column(6, 12);
     left.append(&seeks);
-    left.append(&three);
+    left.append(&four);
     left.append(&every);
     left.append(&line);
     left.append(&list);
@@ -433,11 +434,12 @@ impl Several {
             let fails = app.failed || matches!(state, "broken" | "add-again");
             let mut words = vec![&app.name[..], &app.app, &app.shown];
             words.extend(has.map(|row| &row.title[..]));
+            let changed = own.iter().any(|row| row.changed);
             rows.push(Line {
                 app: app.clone(),
                 row,
                 check,
-                is: [app.running, state == "review", fails],
+                is: [app.running, changed, state == "review", fails],
                 words: words.join("\n").to_lowercase(),
             });
         }

@@ -94,6 +94,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         name: Default::default(),
         adding: false,
         proposed: Default::default(),
+        changed: Default::default(),
         removed: false,
     };
     let _x11 = common::x_server(7);

@@ -58,8 +58,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -111,6 +111,15 @@ window or for people, and may change or go at any time.
   too: what the app can do `with` it, what is missing `without` it, and what is good to
   `know`. All of these may be empty. `usual` is whether almost every app with a window has
   the setting, or it says little, so that who sums up what is on need not name it.
+- `proposal` in a row is a sentence where the setting is not as SAM proposed for the app,
+  and else empty. `changed` is whether the person changed such a setting: with `set`, in
+  the window, by a preset, or by a permissions file. To take a change back is a change
+  like any other, so a setting that is as proposed again is not `changed`. An update
+  keeps what is `changed`, except where the new proposal has the same, and a setting that
+  only the new proposal has otherwise is not `changed`. If the person sets such a one as
+  proposed and takes that back, it is `changed`, although all is as before: they decided it.
+  Without a proposal, as after a change outside SAM, both say nothing in any row, but
+  what the person changes from then on counts once SAM has a new one.
 - `apps` in a row is an empty list, except where `info` names several apps (below).
 - `undo` in the reply of `set` is what takes the change back, in the form that the
   next point describes, also for one app. After a change of a variable it holds the
@@ -160,6 +169,11 @@ window or for people, and may change or go at any time.
   it anew after that. `set` with `like=preset:NAME` replies like any other `set`
   of these apps, but it needs the person's yes for anything new to an app, whatever
   its rating.
+- `set` with `like=proposal` gives each of the apps what SAM proposed for it, and takes
+  every other permission, but never a start option. A folder that the person added
+  stays in the list, switched off. This always needs the person's yes, also where it only
+  takes something away. `ok` is false where SAM has no proposal for the app, and where
+  nothing is other than proposed. Of several apps, such a one is in `left_out`.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.

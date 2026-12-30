@@ -256,8 +256,16 @@ without asking" takes these questions away.
   *Dangerous*. Before you create a sandbox, such a setting has SAM's whole sentence
   there. What the signs mean stands below the list. Click a line to read more: what the
   app can do with the setting, what is missing without it, and how risky it is. "SAM
-  recommends" stands there where you allowed more than SAM proposed for the app, and
-  "SAM proposed" where you allowed less.
+  recommends" stands there where more is allowed than SAM proposed for the app, and
+  "SAM proposed" where less is. A blue pen behind the name marks what you changed
+  yourself. Without a pen, SAM does not know that you did: its proposal may be a new
+  one, or the settings changed outside SAM. An app without a proposal has no pens.
+- **Set Back…** at the end of the one sentence goes back to what SAM proposed for the
+  app. SAM asks first, and says what the app gets and what it loses. Folders that you
+  added stay in the list, switched off, and start options stay as they are. The button
+  is there only while something is not as SAM proposed. Undo takes this back, too. After
+  an update, Undo puts a pen on each setting that is not as SAM proposed, as you then
+  decided it.
 - **Always:** what every app may do, whatever you set.
 
 The list has four areas: *Goes out*, *Sees and hears you*, *Your files and passwords*
@@ -296,9 +304,10 @@ To find and choose apps:
 
 - The search finds an app by its name, its ID, its file, and by what it may do: type
   "webcam" for all apps that may use yours.
-- The buttons *Running*, *Needs review* and *May not start* each leave the apps in
-  the list of which that is true. An app may not start where it failed at once the
-  last time, is damaged, or has a changed AppImage.
+- The buttons *Running*, *Changed*, *Needs review* and *May not start* each leave the
+  apps in the list of which that is true. *Changed* are those with a blue pen on their
+  own page, so it does not find an app without a proposal. An app may not start where
+  it failed at once the last time, is damaged, or has a changed AppImage.
 - SAM leaves out apps that run, and names them at the top. There it also says why an app
   has no column, for example as it is damaged: click that line to open the app's page.
 - SAM asks once before several apps get something risky, or *Sandboxes of its own*,

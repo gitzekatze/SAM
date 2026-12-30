@@ -204,7 +204,7 @@ use crate::permissions::Permissions;
 use crate::places::{self, Host, Judged};
 use crate::record::{self, AppId, Fingerprint, Record, APPS};
 use crate::run::locked;
-use crate::{escaped, failed, menu, new_private_folder, no_box, open_read_only};
+use crate::{apps, escaped, failed, menu, new_private_folder, no_box, open_read_only};
 use crate::{private_folders, quoted, Error};
 use goblin::elf::{header, Elf};
 use rustix::fs::{fstatvfs, renameat_with, syncfs, OFlags, RenameFlags, ResolveFlags, CWD};
@@ -619,8 +619,12 @@ pub struct Prepared {
 impl Prepared {
     // The record of it as the app `id` with the permissions `asked`: the app
     // by the name SAM saw, and where the folders granted in `asked` led as they
-    // were judged. It has learned no names.
-    fn record(&self, id: &AppId, asked: &Asked) -> Record {
+    // were judged. It has learned no names. `was` is the app that SAM had of it
+    // (renew()), whose marks stay as far as they still fit.
+    fn record(&self, id: &AppId, asked: &Asked, was: Option<&Known>) -> Record {
+        let was = was.map(|was| (was.record.changed.clone(), &was.permissions));
+        let (marked, was) = was.unzip();
+        let marked = marked.unwrap_or_default();
         Record {
             id: id.clone(),
             appimage: self.appimage.clone(),
@@ -632,6 +636,7 @@ impl Prepared {
             name: self.seen.entry.name.clone(),
             adding: false,
             proposed: self.proposed.clone(),
+            changed: apps::marks(marked, was, &asked.permissions, &self.proposed),
             removed: false,
         }
     }
@@ -897,7 +902,9 @@ fn commit(prepared: &Prepared, asked: &Asked) -> Result<AppId, Error> {
         if taken.iter().any(|at| fs::symlink_metadata(at).is_ok()) {
             continue;
         }
-        prepared.record(&id, asked).write(&stage.at, &asked.text)?;
+        prepared
+            .record(&id, asked, None)
+            .write(&stage.at, &asked.text)?;
         synced(stage)?;
         match noreplace(&stage.at, &to) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -976,7 +983,7 @@ fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Err
     synced(stage).and_then(|()| taken("permissions.toml"))?;
     Record {
         own_names: was.own_names.clone(),
-        ..prepared.record(&was.id, asked)
+        ..prepared.record(&was.id, asked, Some(known))
     }
     .write(&folder, &asked.text)?;
     Ok(was.id.clone())

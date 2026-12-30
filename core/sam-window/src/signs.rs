@@ -12,9 +12,11 @@ use adw::{gdk, gtk};
 use gtk::gsk;
 
 // How a setting stands. The one that gives the app the most is the last: a folded area and
-// the sentence above the list have the highest one of their settings.
+// the sentence above the list have the highest one of their settings. The first is no such
+// sign: it stands behind the name of a setting that the person changed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sign {
+    Changed,
     Off,
     Refused,
     Reads,
@@ -25,7 +27,7 @@ pub enum Sign {
 }
 
 // In the order in which the words below the list explain them.
-pub const LEGEND: [Sign; 7] = [
+pub const LEGEND: [Sign; 8] = [
     Sign::Off,
     Sign::On,
     Sign::Reads,
@@ -33,6 +35,7 @@ pub const LEGEND: [Sign; 7] = [
     Sign::Dangerous,
     Sign::Refused,
     Sign::Unknown,
+    Sign::Changed,
 ];
 
 // A shape on a field of 16 by 16, how wide its line is, or 0 for a filled one, and its
@@ -54,6 +57,7 @@ impl Sign {
             Sign::Dangerous => "On, Dangerous",
             Sign::Refused => "SAM refuses this folder",
             Sign::Unknown => "The window does not know SAM's answer",
+            Sign::Changed => "Changed by you",
         }
     }
 
@@ -93,6 +97,11 @@ impl Sign {
                     GREY,
                 ),
             ],
+            Sign::Changed => &[(
+                "M11.3 1.3l3.4 3.4L13 6.4 9.6 3zM8.7 3.9l3.4 3.4-7 7L1 15l.7-4.1z",
+                0.0,
+                Some(["#3584e4", "#78aeed"]),
+            )],
         })
     }
 }

@@ -68,6 +68,7 @@ fn record() -> Record {
         name: "App".into(),
         adding: false,
         proposed: "App".into(),
+        changed: ["App".into()].into(),
         removed: false,
     }
 }
@@ -157,6 +158,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         own_names: Default::default(),
         name: Default::default(),
         proposed: Default::default(),
+        changed: Default::default(),
         ..record
     };
     next.write(&id.folder(&home), "").unwrap();
@@ -170,7 +172,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let unknown = format!(
         "{at}: the record, line 3: unknown field `root`, expected one of `format`, `check`, \
          `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `granted`, \
-         `name`, `proposed`, `adding`, `removed`, `fingerprint`"
+         `name`, `proposed`, `changed`, `adding`, `removed`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
@@ -181,7 +183,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     ];
     // The record of a SAM that kept none of these yet.
     let newer = "terminal = true\nown_names = [\"org.example.App\"]\nname = \"App\"\n\
-                 proposed = \"App\"\n";
+                 proposed = \"App\"\nchanged = [\"App\"]\n";
     let older = written.replace(newer, "");
     assert_ne!(older, written);
     fs::write(&file, older).unwrap();
@@ -212,10 +214,15 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     fs::write(&permissions, "format = 1\n").unwrap();
     let kept = || Record::kept(&home, id, true);
     // Of a record from before SAM kept the name, of one from before it kept its
-    // proposal, and of the record() above, worked out apart from SAM.
+    // proposal, of one from before it kept what the person changed, and of the
+    // record() above, worked out apart from SAM.
+    let unmarked = Record {
+        changed: Default::default(),
+        ..record.clone()
+    };
     let older = Record {
         proposed: String::new(),
-        ..record.clone()
+        ..unmarked.clone()
     };
     let nameless = Record {
         name: String::new(),
@@ -225,9 +232,11 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
         "600de7a59804410b3be79839ee4b540a12eed42203ad24b520cfc9b7ad4e0d70",
         "ac80e2ea08eeef25a8abf554babe738a696ab0d6e9bb60d2a57fbbbd18e56a25",
         "65b8dca1c8d28b75dc21354c4977ca5843d1e0273460dc2226f548eb3433cbaf",
+        "2a01016c0c951d4a62db343542e26bc18961730a777dc26b1bd3189d7a0f9f22",
     ];
     let mut written = String::new();
-    for (record, check) in [&nameless, &older, &record].into_iter().zip(checks) {
+    let records = [&nameless, &older, &unmarked, &record];
+    for (record, check) in records.into_iter().zip(checks) {
         record.write(&folder, "format = 1\n").unwrap();
         assert_eq!(kept().unwrap().0, *record);
         written = fs::read_to_string(&file).unwrap();
@@ -254,7 +263,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
             changed += 1;
         }
     }
-    assert_eq!(changed, 13);
+    assert_eq!(changed, 14);
     fs::write(&file, &written).unwrap();
     fs::write(&permissions, "format = 1 # changed\n").unwrap();
     refused("the permissions");

@@ -92,6 +92,11 @@ const LEVELS: Choices = &[
 // permission and not in the permissions file: the app's folder holds it, and
 // put() only takes its values.
 pub(crate) const HIDE: &str = "menu.hide_others";
+
+// What "like" names for the way back to what SAM proposed for the app. No app has this
+// ID, as an add makes each (intake.rs).
+pub const PROPOSAL: &str = "proposal";
+
 const NESTED: &str = "engine.nested_sandboxes";
 
 // What a person can set: its key in the permissions file, its title, a line of
@@ -467,7 +472,8 @@ fn own(host: &Host, id: &AppId, r: &Record, permissions: &Permissions) -> Vec<Va
     let always = always(&r.appimage, r.x86_32);
     let shows = id.folder(host.home()).join("hidden").is_file();
     let hides = (!r.removed).then_some(!shows);
-    rows(host, always, &r.granted, permissions, &r.proposed, hides)
+    let proposed = (&r.proposed[..], &r.changed);
+    rows(host, always, &r.granted, permissions, proposed, hides)
 }
 
 // One page for the apps `ids`, each named once, in the form of info(), but with
@@ -626,12 +632,13 @@ pub fn page(
          unless you create its sandbox. SAM also hides menu entries of other programs that start \
          this AppImage without a sandbox, and you can bring them back."
     );
+    let changed = marks(BTreeSet::new(), None, &asked.permissions, &it.proposed);
     let mut rows = rows(
         host,
         always,
         &asked.judged.granted(),
         &asked.permissions,
-        &it.proposed,
+        (&it.proposed, &changed),
         None,
     );
     let folders = iter::zip(folders(&asked.permissions), &asked.judged.shown);
@@ -675,7 +682,7 @@ pub fn changed(
     }
     let mut then = asked.permissions.clone();
     let presets = &mut BTreeMap::new();
-    let changes = wanted(host.home(), &then, changes, presets)?;
+    let changes = wanted(host.home(), (&then, ""), changes, presets)?;
     for (key, to) in &changes {
         put(&mut then, key, to)?;
     }
@@ -710,8 +717,10 @@ pub fn changed(
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
-// turn off, as it goes by what the app says of itself (propose.rs), and it says
-// nothing of an extra folder, which it never proposes. `hint` is what the app
+// turn off, as it goes by what the app says of itself (propose.rs), and of an extra
+// folder and a start option that is on it says that it proposed none, as it never
+// does. `changed` is whether the person did that (`marks`, marks()); without a
+// proposal neither says anything. `hint` is what the app
 // may miss by the setting (hint()), and `lacks` what this computer lacks for one
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
 // as many apps know nothing else; and a folder that is not there. `reached` says of a
@@ -729,12 +738,14 @@ fn rows(
     always: Vec<(Risk, String)>,
     led: &[String],
     permissions: &Permissions,
-    proposed: &str,
+    (proposed, marks): (&str, &BTreeSet<String>),
     hides: Option<bool>,
 ) -> Vec<Value> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
     let proposed = Permissions::parse(proposed).ok();
+    let changed = |key: &str| proposed.is_some() && marks.contains(key);
+    let none = proposed.as_ref().map_or("", |_| "SAM proposed none.");
     let missed = hint(permissions);
     // Where each folder that is on leads: as the person confirmed it, else as SAM looks,
     // as for an app that needs a review.
@@ -753,12 +764,12 @@ fn rows(
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |key: &str, title: &str, line: &str| {
         json!({"key": key, "title": title, "line": line, "short": "", "value": "",
-               "rating": "", "words": "", "proposal": "", "hint": "", "lacks": "",
-               "reached": "", "through": {"value": "", "rating": ""}, "choices": []})
+               "rating": "", "words": "", "changed": changed(key), "proposal": "", "hint": "",
+               "lacks": "", "reached": "", "through": {"value": "", "rating": ""}, "choices": []})
     };
     let setting = |(key, title, line, choices): (&str, &str, &str, Choices), at: usize| {
         let mut through = json!({"value": "", "rating": ""});
-        let (line, path, reached, none) = match line {
+        let (line, path, reached, not_there) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
@@ -820,6 +831,7 @@ fn rows(
         let then = then.map_or(at, |then| value(then, key, choices));
         let proposal = match then.cmp(&at) {
             Less => format!("SAM recommends: {}", choices[then].1),
+            Equal if at > 0 && key.starts_with("folder:") => none.into(),
             Equal => String::new(),
             Greater => format!("SAM proposed: {}", choices[then].1),
         };
@@ -835,11 +847,11 @@ fn rows(
             "desktop.sound" if !sound::offered(host) => {
                 "PipeWire is not installed or does not run, so the app has no sound"
             }
-            _ => &none,
+            _ => &not_there,
         };
         json!({"key": key, "title": title, "line": line, "short": short,
                "value": choices[at].0, "rating": rating, "words": words,
-               "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
+               "changed": changed(key), "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
                "lacks": lacks, "reached": reached, "through": through,
                "choices": each.collect::<Vec<_>>()})
     };
@@ -877,7 +889,7 @@ fn rows(
         let mut row = line(&key, title, about);
         if !value.is_empty() {
             (row["value"], row["words"]) = (value.into(), words.into());
-            row["rating"] = json!(Risk::ThinkTwice);
+            (row["rating"], row["proposal"]) = (json!(Risk::ThinkTwice), none.into());
         }
         rows.push(row);
     }
@@ -1007,6 +1019,38 @@ fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTr
     changes.iter().map(has).collect()
 }
 
+// The keys of the settings that the person changed in an app and that are not as SAM
+// proposed: those `marked` before, and those that are other in its settings `is` than
+// they `was`, or, as in a new app, than SAM `proposed`. A folder in the list that is off
+// is as one that is not there. Without a proposal nothing says which of them still
+// count, so all stay for the next one, and no page shows them (rows()).
+pub(crate) fn marks(
+    mut marked: BTreeSet<String>,
+    was: Option<&Permissions>,
+    is: &Permissions,
+    proposed: &str,
+) -> BTreeSet<String> {
+    let proposed = Permissions::parse(proposed).ok();
+    let was = was.or(proposed.as_ref()).unwrap_or(is);
+    let has = |of: &Permissions, key: &str| match takes_text(key) {
+        true => of.launch.starts().find(|s| s.0 == key).map(|s| s.1.into()),
+        false => Some(set_to(of, key).to_owned()).filter(|to| to != "off"),
+    };
+    let own = [was, is].into_iter().flat_map(|of| {
+        let folders = of.files.extra_folders.iter();
+        let folders = folders.map(|folder| format!("folder:{}", folder.path.display()));
+        folders.chain(of.launch.starts().map(|start| start.0))
+    });
+    let all = own.chain(SETTINGS.iter().map(|row| row.0.into()));
+    marked.extend(all.filter(|key| has(was, key) != has(is, key)));
+    marked.retain(|key| {
+        proposed
+            .as_ref()
+            .is_none_or(|of| has(of, key) != has(is, key))
+    });
+    marked
+}
+
 // Sets `key` to `value` in `permissions`, both as a row holds them. A folder that is
 // "off" stays in the app's list, and "remove" takes it off that, whether it is on or
 // off; "listed" is "off" also for one that is not there, as only `undo` needs it
@@ -1116,30 +1160,49 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
 // In place of settings they may name one preset, as "like" with the value
 // "preset:NAME": then it is what gives the app what that one holds. `presets` keeps
 // what SAM read, so that all apps of one question get the same, whatever becomes of
-// the file meanwhile.
+// the file meanwhile. Or they name PROPOSAL, what SAM `proposed` for the app: then only
+// what is not so by now is in the changes, and nothing left of them is an error.
 fn wanted<'a>(
     home: &Path,
-    was: &Permissions,
+    (was, proposed): (&Permissions, &str),
     changes: &[(&str, &'a str)],
     presets: &mut BTreeMap<&'a str, Permissions>,
 ) -> Result<Vec<(String, &'a str)>, Error> {
     let [("like", from)] = changes else {
         return Ok(changes.iter().map(|c| (c.0.to_owned(), c.1)).collect());
     };
+    if *from == PROPOSAL {
+        let to = Permissions::parse(proposed).map_err(|_| {
+            failed(
+                "SAM has no proposal for this app. It makes one when you update the app from its \
+                 AppImage, if it can look at the app's programs",
+            )
+        })?;
+        let mut back = instead(was, &to, true);
+        back.retain(|(key, to)| {
+            let mut then = was.clone();
+            put(&mut then, key, to).is_ok() && then != *was
+        });
+        return match back.is_empty() {
+            true => Err(failed("SAM has nothing to set back")),
+            false => Ok(back),
+        };
+    }
     let name = from.strip_prefix("preset:").unwrap_or_default();
     if !presets.contains_key(name) {
         presets.insert(name, presets::read(home, name)?);
     }
-    Ok(instead(was, &presets[name]))
+    Ok(instead(was, &presets[name], false))
 }
 
 // The changes that give an app with the settings `was` what the preset `to` holds,
 // and take what the preset lacks: a folder that the person added is off then, and
 // stays in the app's list. One that is off in the preset adds nothing. What no
-// preset holds stays. Each key comes once: "off" and then on again would make what
-// the app has already new (Change::new).
-fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
-    let keys = SETTINGS.iter().filter(|row| row.5);
+// preset holds stays. With `all`, where `to` is SAM's proposal, only start options do.
+// Each key comes once: "off" and then on again would make what the app has already new
+// (Change::new).
+fn instead(was: &Permissions, to: &Permissions, all: bool) -> Vec<(String, &'static str)> {
+    let keys = SETTINGS.iter().filter(|row| all || row.5);
     let own = [was, to].into_iter().flat_map(|of| &of.files.extra_folders);
     // As paths, since put() finds a folder also where it is spelled in another way.
     let own: BTreeSet<_> = own.map(|folder| &folder.path).collect();
@@ -1189,7 +1252,8 @@ pub(crate) fn shared(mut all: Permissions) -> Result<Permissions, Error> {
 // The rows of the preset `preset`, as an app's page has them.
 pub(crate) fn sheet(host: &Host, preset: &Permissions) -> Vec<Value> {
     let led = places::judge(host, preset, &[]).map(|all| all.granted());
-    let mut rows = rows(host, vec![], &led.unwrap_or_default(), preset, "", None);
+    let led = led.unwrap_or_default();
+    let mut rows = rows(host, vec![], &led, preset, ("", &BTreeSet::new()), None);
     rows.retain(|row| row["key"].as_str().is_some_and(shares));
     rows
 }
@@ -1416,6 +1480,9 @@ pub struct Changed {
 // and what is risky and stays on, as no preset holds it. Where it only takes, SAM asks
 // nothing, as for any other change, but tells both.
 //
+// The way back to SAM's proposal (PROPOSAL) names no setting either, so it is asked about
+// in the same way, but always, also where it only takes. Only start options stay then.
+//
 // Where the same changes go to several apps, the person had none of them alone in
 // mind. So where such a change takes from one what SAM proposed for it, SAM asks too,
 // and names that app and what it loses. The person may then keep these apps as they
@@ -1446,7 +1513,10 @@ pub fn set(
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     let mut since = 0;
     let answer = "changed-since";
+    // Whether an app goes back to SAM's proposal.
+    let mut back = false;
     for (ids, changes, still) in all {
+        let own = changes[..] == [("like", PROPOSAL)];
         for named in ids {
             let mut judged = || {
                 let id = AppId::there(home, named)?;
@@ -1456,7 +1526,7 @@ pub fn set(
                 })?;
                 let (mut record, was, _) = Record::kept(home, &id, true)?;
                 let like = changes.iter().any(|c| c.0 == "like");
-                let mut changes = wanted(home, &was, changes, &mut presets)?;
+                let mut changes = wanted(home, (&was, &record.proposed), changes, &mut presets)?;
                 let is = now(&id.folder(home), &was, &changes);
                 let other = |s: &(&str, &str)| !is.contains(&[s.0.into(), s.1.into()]);
                 let other: Vec<_> = still.iter().filter(|s| other(s)).map(|s| s.0).collect();
@@ -1469,6 +1539,9 @@ pub fn set(
                     return Err(Error::Declined { answer, why });
                 }
                 let mut change = Change::new(host, &was, &record.granted, &changes)?;
+                let marked = mem::take(&mut record.changed);
+                let is = Permissions::parse(&change.text)?;
+                record.changed = marks(marked, Some(&was), &is, &record.proposed);
                 let note = &mut change.read_only;
                 note.extend((!other.is_empty()).then_some(why));
                 let proposed = if ids.len() > 1 { &record.proposed } else { "" };
@@ -1498,7 +1571,7 @@ pub fn set(
                         let may = alone.grants(home, &[], &[]);
                         may.iter().any(|(risk, _)| *risk >= Risk::ThinkTwice)
                     };
-                    let on = SETTINGS.iter().filter(|row| !row.5).filter(risky);
+                    let on = SETTINGS.iter().filter(|row| !own && !row.5).filter(risky);
                     let text = was.launch != Default::default();
                     for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                         if !stays.contains(&title) {
@@ -1515,6 +1588,7 @@ pub fn set(
                 Ok((lock, app)) => {
                     locks.push(lock);
                     ready.push(app);
+                    back |= own;
                 }
                 Err(why) if one => return Err(why),
                 Err(why) => done.left_out.push(leaves_out(named, &why)),
@@ -1544,7 +1618,9 @@ pub fn set(
     if !rest.is_empty() {
         lost.push(format!("SAM{also} takes from {}", rest.join("; from ")));
     }
-    if !stays.is_empty() {
+    if back && stays == ["Start options"] {
+        lost.push("Start options stay as they are".into());
+    } else if !stays.is_empty() {
         lost.push(format!(
             "No preset changes these, so they stay on where an app has them: \"{}\"",
             stays.join("\", \"")
@@ -1554,7 +1630,9 @@ pub fn set(
     let mut says = [&lost[..], &done.left_out].concat();
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
-            says.push(format!("With this change, {} may", record.id.as_str()));
+            if !change.may.is_empty() {
+                says.push(format!("With this change, {} may", record.id.as_str()));
+            }
             ("Let the App Do This?", change.may.clone())
         }
         _ => {
@@ -1577,14 +1655,18 @@ pub fn set(
             (title, may)
         }
     };
+    let (title, button) = match back {
+        true => ("Set Back to SAM's Proposal?", "Set Back"),
+        false => (title, button),
+    };
     let mut question = Question::new(Yes::Allow, title, button, says.join("\n"), may);
     if (1..ready.len()).contains(&fails) {
         question.keep = "Change Only the Others";
     }
     let low = question.risk() < Risk::ThinkTwice && ready.iter().all(|app| !app.1.asks);
-    let low = low && nested < 2;
+    let low = low && nested < 2 && !back;
     let known = low.then_some(true);
-    if question.may.is_empty() && fails == 0 {
+    if question.may.is_empty() && fails == 0 && !back {
         done.tell = lost;
     } else if agreed(known, &question)? {
         done.kept = fails;
