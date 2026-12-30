@@ -885,7 +885,8 @@ step("Undo", 'Network access for "calm"')
 
 # A folded area has the sign of what gives each app the most there. Its lines come back as
 # the person unfolds it. "Only differences" leaves the lines where the two are not the same,
-# and what a line explains says who has what, and leads to these apps alone.
+# and what a line explains says who has what, and leads to these apps alone. What the setting
+# gives an app stands there once, not again for those that lack it.
 view("Overview")
 gone("asks, Webcam: ")
 see("Goes out", lambda part: part is line_of(part) and "asks: On" in part.get_description())
@@ -900,6 +901,7 @@ none("asks, Webcam: ")
 line_at("Network access")
 key("Return")
 see("Full network:")
+see("Network access", lambda part: part is line_of(part) and part.get_description().count("SAM asks you ") == 1)
 run("grim", "manager-differences.png")
 go("Choose Only These")
 key("Return")
