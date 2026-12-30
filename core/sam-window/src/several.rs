@@ -204,8 +204,9 @@ impl Several {
                 several.picks(row, !turns && !adds, (!turns).then_some(true));
             }
         ));
-        // Who presses a key or clicks while the settings are grey goes elsewhere: the
-        // row of the last change does not take the keyboard from there any more.
+        // Who presses a key or clicks while the settings are grey goes elsewhere, also in the
+        // bar, where the Tab key leads first then: the row of the last change does not take
+        // the keyboard from there any more. A key in a question is none of these.
         let clicks = gtk::GestureClick::builder()
             .propagation_phase(gtk::PropagationPhase::Capture)
             .build();
@@ -216,7 +217,6 @@ impl Several {
                 sheet.last.take();
             }
         ));
-        self.split.add_controller(clicks);
         // The space bar on a row does what a click on its check mark does.
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -234,7 +234,10 @@ impl Several {
                     .into()
             }
         ));
-        self.split.add_controller(keys);
+        if let Some(whole) = self.main.window.content() {
+            whole.add_controller(clicks);
+            whole.add_controller(keys);
+        }
     }
 
     // Whether the person holds `key` down now.
