@@ -236,7 +236,7 @@ impl Pads {
             }
             there
         });
-        for node in fs::read_dir(AT).into_iter().flatten().flatten() {
+        for node in crate::readable_in(Path::new(AT)) {
             let name = node.file_name().into_string().unwrap_or_default();
             let known = self.pads.iter().any(|pad| pad.at == node.path());
             if known || !name.starts_with("event") && !name.starts_with("js") {

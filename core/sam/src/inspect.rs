@@ -47,7 +47,7 @@
 // - what the person is warned of is what the app gets, never what was found.
 
 use crate::intake::HERE;
-use crate::log;
+use crate::{log, readable_in};
 use goblin::elf::Elf;
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
@@ -461,7 +461,7 @@ fn facts(app: &Path) -> Facts {
 fn files(top: &Path) -> Vec<PathBuf> {
     let (mut todo, mut found) = (vec![top.to_owned()], Vec::new());
     while let Some(folder) = todo.pop() {
-        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        for entry in readable_in(&folder) {
             match entry.file_type() {
                 Ok(t) if t.is_dir() => todo.push(entry.path()),
                 _ => found.push(entry.path()),
@@ -511,9 +511,8 @@ fn electron_version(data: &[u8]) -> Option<(u32, u32)> {
 // script beside it, as Electron's packagers put one before the program, sets
 // the app to X11, as far as it reads them before `until`.
 fn scripts_set_x11(top: &Path, until: Instant) -> bool {
-    let within = |folder| fs::read_dir(folder).into_iter().flatten().flatten();
-    let hooks = within(top.join("apprun-hooks")).map(|e| e.path());
-    let beside = within(top.to_owned()).map(|e| e.path());
+    let hooks = readable_in(&top.join("apprun-hooks")).map(|e| e.path());
+    let beside = readable_in(top).map(|e| e.path());
     // Files alone, as a link to a pipe would hold the look until it is ended.
     let beside = beside.filter(|f| f.is_file() && start(f, 2) == b"#!");
     let scripts = ["AppRun", "AppRun.env", ".env"].map(|s| top.join(s));

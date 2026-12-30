@@ -209,7 +209,7 @@ use crate::links::{self, Portal};
 use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
-use crate::places::{self, Host};
+use crate::places::{self, session_var, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
 use crate::risk::{always, Question, Yes};
@@ -385,7 +385,7 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         tell(line);
     };
     let mut once = |app| {
-        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
+        let (host, bwrap) = (Host::new(session_var)?, Bubblewrap::find()?);
         let mut service = rooms::SERVICE.map(OsString::from).to_vec();
         service.push(bwrap.path().into());
         let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &service);
@@ -474,8 +474,7 @@ pub fn start(
         network,
         all_of_usr: permissions.files.all_of_usr,
     };
-    let var = |name: &str| std::env::var_os(name);
-    let mut b = boxes::base(bwrap, host, var, helper, kind)?;
+    let mut b = boxes::base(bwrap, host, session_var, helper, kind)?;
     let at = host.home();
     match new_private_folder(folder.join("home")) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(failed(&folder, e)),
@@ -632,7 +631,7 @@ pub fn start(
     if ASKED.load(SeqCst) {
         return Ok(closed());
     }
-    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, var, tell)?;
+    let _display = crate::display::show(&mut b, desktop, host, &id, &mine.0, session_var, tell)?;
     let _relay = crate::sound::relay(&mut b, desktop.sound, host, bwrap, helper, &mine.0, tell);
     let twin = (!service.is_empty()).then(|| {
         let mut twin = b.twin(record.x86_32)?;
@@ -649,7 +648,7 @@ pub fn start(
         crate::cameras::show(&mut b);
     }
     if desktop.ssh_agent {
-        let at = var("SSH_AUTH_SOCK").unwrap_or_default();
+        let at = session_var("SSH_AUTH_SOCK").unwrap_or_default();
         match host.own_socket(at.as_ref()) {
             Ok(agent) => b.socket(agent, "ssh-agent.sock", "SSH_AUTH_SOCK", ""),
             Err(_) if at.is_empty() => tell("SAM found no SSH agent, as SSH_AUTH_SOCK is not set"),
@@ -1299,13 +1298,12 @@ pub fn remove(
     home: &Path,
     data: &Path,
     runtime: &Path,
-    id: &str,
+    id: &AppId,
     keep: bool,
     still: impl Fn() -> bool,
     tell: impl Fn(&str),
 ) -> Result<Vec<String>, Error> {
-    let id = AppId::new(id)?;
-    let held = locked(runtime, &id, Some("remove its sandbox"));
+    let held = locked(runtime, id, Some("remove its sandbox"));
     if !still() {
         return Err(Error::Failed(format!(
             "{} changed meanwhile, so SAM left it as it is. Remove it again to see the question for \
@@ -1325,17 +1323,17 @@ pub fn remove(
         _ => {}
     }
     if keep {
-        let (mut record, _, permissions) = Record::kept(home, &id, true)?;
+        let (mut record, _, permissions) = Record::kept(home, id, true)?;
         record.removed = true;
         record.own_names.clear();
         record.write(&app, &permissions)?;
     }
-    let mut stays = menu::shown(home, &id, tell);
-    stays.extend(menu::remove(data, &id));
-    let starts = starts(runtime, &id);
+    let mut stays = menu::shown(home, id, tell);
+    stays.extend(menu::remove(data, id));
+    let starts = starts(runtime, id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
-    let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, &id));
+    let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, id));
     let folders = [(&starts, open_folder(&starts, 0)), (&logs, held)].into_iter();
     let program = keep.then(|| (&program, open_folder(&program, 0)));
     let marked = match keep {
@@ -1356,7 +1354,7 @@ pub fn remove(
     if keep {
         let _ = fs::remove_dir_all(app.join("hidden"));
     } else {
-        intake::remove(home, id.as_str())?;
+        intake::remove(home, id)?;
     }
     Ok(stays)
 }

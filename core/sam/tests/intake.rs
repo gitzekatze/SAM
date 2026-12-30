@@ -197,15 +197,15 @@ fn an_add_stores_the_app_whole_or_nothing() {
             f.add_rule_conditional(busy, call, flags.as_slice())
                 .unwrap();
             f.load().unwrap();
-            intake::remove(host.home(), added.id.as_str())
+            intake::remove(host.home(), &added.id)
         });
         half.join().unwrap()
     });
     assert!(half.is_err());
     assert_eq!(names(&folder), ["app", "home", "record.toml"]);
-    intake::remove(host.home(), added.id.as_str()).unwrap();
+    intake::remove(host.home(), &added.id).unwrap();
     assert_eq!(names(&apps), [".adding-appimage-running-1"]);
-    assert!(intake::remove(host.home(), added.id.as_str()).is_err());
+    assert!(intake::remove(host.home(), &added.id).is_err());
 }
 
 // The unpack box writes nothing but its output folder: its root, /dev, its

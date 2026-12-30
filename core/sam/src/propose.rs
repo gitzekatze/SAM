@@ -215,6 +215,6 @@ pub fn propose(host: &Host, seen: &Seen, x11_only: bool) -> Result<(Asked, Vec<S
     // address it is handed, so an app without the network does not get it.
     granted.desktop.show_in_folder = network && granted.desktop.dbus && !kept.is_empty();
     granted.files.user_folders = kept;
-    let text = toml::to_string(&granted).map_err(|e| Error::Failed(e.to_string()))?;
+    let text = toml::to_string(&granted).map_err(crate::apps::failed)?;
     Ok((Asked::of(host, text)?, tell))
 }

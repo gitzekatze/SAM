@@ -201,11 +201,11 @@
 use crate::boxes::{self, Bubblewrap};
 use crate::inspect::{self, Answer, Seen};
 use crate::permissions::Permissions;
-use crate::places::{self, Host, Judged};
+use crate::places::{self, session_var, Host, Judged};
 use crate::record::{self, AppId, Fingerprint, Record, APPS};
 use crate::run::locked;
 use crate::{apps, escaped, failed, menu, new_private_folder, no_box, open_read_only};
-use crate::{private_folders, quoted, Error};
+use crate::{private_folders, quoted, readable_in, Error};
 use goblin::elf::{header, Elf};
 use rustix::fs::{fstatvfs, renameat_with, syncfs, OFlags, RenameFlags, ResolveFlags, CWD};
 use rustix::io::Errno;
@@ -1187,9 +1187,9 @@ pub fn unpack_box(
     program: &[&str],
     tool: Tool,
 ) -> Result<(Command, PipeReader, Option<PipeWriter>), Error> {
-    let (var, itself) = (|name: &str| std::env::var_os(name), tool == Tool::Itself);
+    let itself = tool == Tool::Itself;
     let kind = boxes::Kind::Unpack { itself };
-    let mut b = boxes::base(&Bubblewrap::find()?, host, var, helper, kind)?;
+    let mut b = boxes::base(&Bubblewrap::find()?, host, session_var, helper, kind)?;
     b.bind(
         File::open(image).map_err(|e| failed(image, e))?.into(),
         IMAGE,
@@ -1625,15 +1625,12 @@ enum Way {
 // ".." after it counts as written; a ".." above the top, more than 40
 // links (a loop) or a name that cannot be looked at leads out.
 fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
-    fn push(todo: &mut Vec<OsString>, path: &Path) {
-        todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
-    }
     // Names walked as named below `here`, and the file the last name is.
     let (mut todo, mut links, mut below, mut file) = (Vec::new(), 0, 0, None);
     if to.is_absolute() {
         return Way::Absolute;
     }
-    push(&mut todo, to);
+    places::push(&mut todo, to);
     while let Some(part) = todo.pop() {
         if part == "." {
             continue;
@@ -1656,7 +1653,7 @@ fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
                     match fs::read_link(by(&here).join(&part)) {
                         Ok(_) if links > 40 => return Way::Out,
                         Ok(to) if to.is_absolute() => return Way::Absolute,
-                        Ok(to) => push(&mut todo, &to),
+                        Ok(to) => places::push(&mut todo, &to),
                         Err(_) => return Way::Out,
                     }
                 }
@@ -1777,7 +1774,7 @@ fn staging(apps: &Path) -> Result<Stage, Error> {
 // Removes the staging folders in SAM's apps folder `apps` that no running
 // add holds: what adds that were killed left.
 pub fn sweep(apps: &Path) {
-    for entry in fs::read_dir(apps).into_iter().flatten().flatten() {
+    for entry in readable_in(apps) {
         let path = entry.path();
         if !entry.file_name().as_bytes().starts_with(b".adding-") {
             continue;
@@ -1831,8 +1828,7 @@ pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
 // handles with no link in it followed (removed()), so nothing outside SAM's
 // folder goes, also where the app made folders in its home that nobody may
 // enter.
-pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
-    let id = AppId::new(id)?;
+pub fn remove(home: &Path, id: &AppId) -> Result<(), Error> {
     let folder = id.folder(home);
     let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
     removed(&folder, &held).map_err(|e| failed(&folder, e))

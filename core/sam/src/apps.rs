@@ -61,12 +61,12 @@ use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
-use crate::places::{self, real_path, unjudged, Host};
+use crate::places::{self, real_path, session_var, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk, Yes};
 use crate::{
-    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, words,
-    Error,
+    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, readable_in, replace, run,
+    sound, words, Error,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -385,8 +385,7 @@ pub fn locations(
             done.map_err(|_| crate::failed(named, not))?;
         }
     }
-    let kept = fs::read_dir(&links).into_iter().flatten().flatten();
-    let kept = kept.filter_map(|kept| {
+    let kept = readable_in(&links).filter_map(|kept| {
         let at = fs::read_link(kept.path()).ok()?;
         let at = at.to_str()?;
         (at.starts_with('/') && link(at) == kept.path()).then_some(at.into())
@@ -759,9 +758,8 @@ fn rows(
     let risks = permissions.grants(host.home(), &[], &places).into_iter();
     let on = iter::zip(&on, &places).zip(risks.map(|(risk, _)| risk));
     let on: Vec<_> = on.collect();
-    let var = |name: &str| env::var_os(name);
-    let x11 = offers_x11(var);
-    let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
+    let x11 = offers_x11(session_var);
+    let shows = offers_wayland(host, session_var) || x11 && permissions.desktop.x11;
     let line = |key: &str, title: &str, line: &str| {
         json!({"key": key, "title": title, "line": line, "short": "", "value": "",
                "rating": "", "words": "", "changed": changed(key), "proposal": "", "hint": "",
@@ -1841,7 +1839,7 @@ fn seen(at: &Path) -> Result<fs::Metadata, Error> {
 // even open. The place is an absolute path, so the tool takes it for no option.
 fn look(place: PathBuf, send: impl Fn(PathBuf)) {
     if place.as_os_str().is_empty() {
-        let host = Host::new(|name| env::var_os(name));
+        let host = Host::new(session_var);
         let entries = host.iter().flat_map(menu::all);
         let files = entries.flat_map(|at| menu::starts(&at, 0..10_000));
         return files.filter(|at| at.is_file()).for_each(send);

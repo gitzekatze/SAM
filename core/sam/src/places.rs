@@ -367,7 +367,7 @@ struct Place {
 
 impl Host {
     // Reads the session's facts through `var`, which looks up an
-    // environment variable (std::env::var_os at a start; a test passes its
+    // environment variable (session_var at a start; a test passes its
     // own), and the top of the home. HOME and XDG_RUNTIME_DIR must be
     // absolute; USER and the other variables are used where set, the
     // folders they name only when absolute, as the XDG rules say.
@@ -1113,6 +1113,12 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
     resolve(path, false, &mut Vec::new()).map_err(|e| crate::failed(path, e))
 }
 
+// Puts the parts of `path` on `todo`, the first one last, as a walk takes them off the end:
+// before those that are left where a link on the way leads elsewhere.
+pub(crate) fn push(todo: &mut Vec<OsString>, path: &Path) {
+    todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
+}
+
 // real_path's work, with each link followed on the way added to `ways`, at the
 // place where it lies, with its owner. With `as_named`, a part that cannot be
 // looked at is kept as named too, as one that does not exist is.
@@ -1121,9 +1127,6 @@ pub(crate) fn resolve(
     as_named: bool,
     ways: &mut Vec<(PathBuf, u32)>,
 ) -> io::Result<PathBuf> {
-    fn push(todo: &mut Vec<OsString>, path: &Path) {
-        todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
-    }
     if !path.is_absolute() {
         return Err(io::Error::other("not an absolute path"));
     }
@@ -1259,6 +1262,13 @@ fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
 fn nowhere(e: &io::Error) -> bool {
     use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
     matches!(e.kind(), NotFound | PermissionDenied | NotADirectory) || e.to_string() == LOOP
+}
+
+// The environment variable `name` of this process: what a start passes to Host::new and
+// all else that looks variables up through a parameter `var`. It has another name than
+// that, so that a function here which forgets the parameter does not compile.
+pub fn session_var(name: &str) -> Option<OsString> {
+    std::env::var_os(name)
 }
 
 // The folder the variable `name` names through `var`, which must be an
