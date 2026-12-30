@@ -865,13 +865,13 @@ sam-jail: The settings of appimage-app-1 were changed outside SAM
 Remove This App? [Remove, Delete Its Files]
 The settings of this app were changed outside SAM. Confirm them first, then you can keep what it saved.
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/others/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/others/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/others/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 done: appimage-app-1
 Remove All Apps? [Remove All, Delete Their Files] [Remove All, Keep Their Files]
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets and groups, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files meant for a folder they may not use, goes too, also of apps that you removed before, and so do your presets and groups, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 refused, something-stays: SAM removed appimage-app-1. Not all is gone:
@@ -906,7 +906,7 @@ sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it fi
 Remove This App? [Remove, Delete Its Files] [Remove, Keep Its Files]
 The app is running. SAM closes it first, so save your work there now.
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/closes/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 "running":true
 done: appimage-app-1
@@ -1034,7 +1034,7 @@ record.toml
 Remove This App? [Remove, Delete Its Files] [Remove, Keep Its Files]
 You removed this app before and kept what it saved, but its program is still there.
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/kept/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, unless you keep it for a later add. If you do not trust the app, delete its files too. What SAM deletes cannot be brought back.
 done: appimage-app-1
 home
 permissions.toml
@@ -1050,7 +1050,7 @@ done: appimage-app-1
 Remove This App? [Remove, Delete Its Files]
 The settings of this app were changed outside SAM. Confirm them first, then you can keep what it saved.
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from, "{root}/kept/App.AppImage", stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-app-1`.
 app
@@ -1059,7 +1059,7 @@ record.toml
 done: appimage-app-1
 Remove This App? [Remove, Delete Its Files]
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 sam-jail: SAM cannot read what it stored of this app: "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
 app

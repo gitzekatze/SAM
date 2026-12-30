@@ -58,7 +58,7 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `removed`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
 | `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
@@ -74,7 +74,8 @@ window or for people, and may change or go at any time.
   what it stored. `failed` tells whether the app's last start failed by itself within
   10 seconds, as `soon` does in the reply of `run`. The next start takes that back.
 - `left` is, in `list`, the apps that the person removed and whose files they
-  kept, each with the `state` `add-again`, or `review` or `broken` as above. In
+  kept, each with the `state` `add-again`, or `review` or `broken` as above. For such
+  an app `removed` is true in `info`. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
   `uninstall` also whether the presets and groups do. Where it is false but `kept` is
   not empty, these stay all the same, and `error` says so.
@@ -164,8 +165,8 @@ window or for people, and may change or go at any time.
   `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
-  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`
-  and `others`. It has one field more. `left_out`: a sentence for each app that
+  `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`,
+  `removed` and `others`. It has one field more. `left_out`: a sentence for each app that
   SAM cannot show, for example because its settings need a review. Where no app is
   left, `ok` is false. An app that the person removed, with its files kept, is
   shown like any other: `list` tells which these are. In `rows` stand the rows of each

@@ -1483,8 +1483,8 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
         let says = format!(
             "{closes}{first}SAM deletes the app {id}, its menu entry and its logs. The AppImage it \
              came from{} stays. Files in your own folders, such as Documents, stay too.\nWhat the \
-             app saved in its private home, such as logins, settings and files, goes too, {goes} \
-             What SAM deletes cannot be brought back.",
+             app saved in its private home, such as logins, settings and files meant for a folder \
+             it may not use, goes too, {goes} What SAM deletes cannot be brought back.",
             from.unwrap_or_default()
         );
         let button = "Remove, Delete Its Files";
@@ -1566,9 +1566,10 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                 "SAM deletes all its apps, each with its menu entry and its logs: {}. The \
                  AppImages they came from stay. Files in your own folders, such as Documents, stay \
                  too.\nWhat the apps saved in their private homes, such as logins, settings and \
-                 files, goes too, also of apps that you removed before, and so do your presets and \
-                 groups, unless you keep it all for a later add. If you do not trust an app, \
-                 delete its files too. What SAM deletes cannot be brought back.",
+                 files meant for a folder they may not use, goes too, also of apps that you removed \
+                 before, and so do your presets and groups, unless you keep it all for a later add. \
+                 If you do not trust an app, delete its files too. What SAM deletes cannot be \
+                 brought back.",
                 all.join(", ")
             );
             let button = "Remove All, Delete Their Files";
