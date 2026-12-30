@@ -387,9 +387,13 @@ impl Table<'_> {
     }
 
     // A line of the table: `name`, what is about `every` app, and the `cells`, which scroll,
-    // with a bar of their own where the line is the head. In a narrow page the first two
+    // with a bar below them where the line is the head. In a narrow page the first two
     // take less, and in a very narrow one the name has a line for itself. Also gives what
     // holds the cells.
+    //
+    // Each part asks for the same width in all lines, the head too, or a sign would stand
+    // below the head of another app where there is not room for all. Two apps are in sight
+    // at least, with text of the usual size (sam.css).
     fn beside(
         &self,
         name: &gtk::Box,
@@ -411,20 +415,35 @@ impl Table<'_> {
         columns.below(NARROW, every, "spacing", 0);
         let all = gtk::Box::builder().homogeneous(true).build();
         cells.iter().for_each(|cell| all.append(cell));
-        let bar = match head {
-            true => gtk::PolicyType::Automatic,
-            false => gtk::PolicyType::External,
-        };
+        columns.cells.add_widget(&all);
+        let across = &self.place.across;
         let scrolls = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(bar)
+            .hscrollbar_policy(gtk::PolicyType::External)
             .vscrollbar_policy(gtk::PolicyType::Never)
-            .overlay_scrolling(false)
             .propagate_natural_width(true)
-            .hadjustment(&self.place.across)
+            .hadjustment(across)
             .hexpand(true)
+            .css_classes(["sam-cells"])
             .child(&all)
             .build();
-        let rest = beside(0, &[every.upcast_ref(), scrolls.upcast_ref()]);
+        let both = column(0);
+        both.append(&scrolls);
+        if head {
+            // It keeps its room also while all apps are in sight, as the toolkit takes no
+            // new height while it lays the page out.
+            let bar = gtk::Scrollbar::new(gtk::Orientation::Horizontal, Some(across));
+            for size in ["upper", "page-size"] {
+                let shows = |bind: &glib::Binding, _: f64| {
+                    let across = bind.source().and_downcast::<gtk::Adjustment>()?;
+                    let more = across.upper() > across.page_size();
+                    Some(if more { 1.0 } else { 0.0 })
+                };
+                let bound = across.bind_property(size, &bar, "opacity");
+                bound.transform_to(shows).sync_create().build();
+            }
+            both.append(&bar);
+        }
+        let rest = beside(0, &[every.upcast_ref(), both.upcast_ref()]);
         rest.set_hexpand(true);
         let line = beside(0, &[name.upcast_ref(), rest.upcast_ref()]);
         columns.below(TINY, &line, "orientation", DOWN);
@@ -464,6 +483,8 @@ impl Table<'_> {
         name.append(&label("Permission", &["caption", "sam-dim"]));
         every.append(&label(&all, &["heading"]));
         let (head, _) = self.beside(&name, &every, &heads, columns, true);
+        head.set_hexpand(true);
+        let head = beside(0, &[head.upcast_ref()]);
         head.add_css_class("sam-heads");
 
         let place = self.place;
@@ -474,6 +495,15 @@ impl Table<'_> {
             .vadjustment(&place.down)
             .child(list)
             .build();
+        // Where the desktop wants bars that take room of their own, the head leaves as much.
+        if gtk::Settings::default().is_some_and(|all| !all.is_gtk_overlay_scrolling()) {
+            down.set_vscrollbar_policy(gtk::PolicyType::Always);
+            let (room, wide) = (adw::Bin::new(), gtk::SizeGroupMode::Horizontal);
+            head.append(&room);
+            let same = gtk::SizeGroup::new(wide);
+            same.add_widget(&room);
+            same.add_widget(&down.vscrollbar());
+        }
         page.scrolls.set_vadjustment(Some(&place.page));
         // The toolkit takes no new height while it lays the page out.
         let fits = place.page.connect_page_size_notify(clone!(

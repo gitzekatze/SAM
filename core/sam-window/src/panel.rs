@@ -115,6 +115,8 @@ pub struct Shown {
 pub struct Columns {
     pub names: gtk::SizeGroup,
     pub switches: gtk::SizeGroup,
+    // The signs of several apps (table.rs).
+    pub cells: gtk::SizeGroup,
     points: [adw::Breakpoint; 4],
 }
 
@@ -126,9 +128,11 @@ pub const DOWN: gtk::Orientation = gtk::Orientation::Vertical;
 
 impl Columns {
     pub fn new() -> Columns {
+        let same = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         Columns {
-            names: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-            switches: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            names: same(),
+            switches: same(),
+            cells: same(),
             points: [832.0, 660.0, 480.0, 300.0].map(narrow),
         }
     }
