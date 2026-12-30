@@ -87,21 +87,21 @@
 # what the code and the tests then count: once for all three raises, when the last part
 # of the new design is merged or dropped.
 #
-# Raised a fourth time, by 500, for the last part of that design: groups of apps that
+# Raised a fourth time, by 550, for the last part of that design: groups of apps that
 # remember their settings. The third raise counted the groups too, but the parts before
 # them came out larger and fill it. The owner decided that groups belong in the first
 # release, and approved up to 3,500 for the whole design in place of 3,000. In code
 # units, when this was written:
 # - the shipped code with the list, which is merged, and the bar and the table, which
 #   are written but not merged yet, counted: 22,221;
-# - marks for a person's own changes, with the way back and a filter for them: 190, of
-#   which 111 are written and counted, and the window's part is estimated;
-# - groups with the steps that undo and redo them, written as a sketch and counted: 409,
-#   with growth 475.
-# Together 22,886, rounded up to 22,900. This raise serves nothing else either, and the
+# - marks for a person's own changes, with the way back and a filter for them, written
+#   but not tested yet, counted: 179;
+# - groups with the steps that undo and redo them, counted by their author from a sketch
+#   that was not compiled: 409, with a quarter for growth 510.
+# Together 22,910, rounded up to 22,950. This raise serves nothing else either, and the
 # budgets are lowered once for all four raises.
 core_paths = ["core", ".github"]
-core_budget = 22900
+core_budget = 22950
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -146,7 +146,7 @@ core_budget = 22900
 #
 # Raised a fourth time, by 600, together with `core_budget`. The tests with those of the
 # list, the bar and the table, counted: 18,662. That is more than the third raise reckoned
-# with, as the table is tested at each width of the window, and as the window's test now
+# with, as the table is tested at several widths of the window, and as its test now
 # runs in three parts at the same time, because the longer of its two came near its time
 # limit. Corrections of its steps, estimated: 60, less 16 for steps that repeat others.
 # Those of the marks, estimated: 60. Those of the groups, estimated: 200. Together 18,966,
