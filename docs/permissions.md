@@ -41,10 +41,12 @@ the new file can read and change all that the app saved. The
 - **Your folders** are the ones that your desktop knows by these names, also
   where you moved them.
 - **Other folders** are named by their full path, for example
-  `folder:/mnt/photos`. One that is `off` gives the app nothing, but stays in the
-  app's list. `remove` takes it off that list, whether it is on or off. "Off" does
-  not shut a folder out of a larger one that is on: the app still reaches it through
-  that one, and SAM says so beside the folder.
+  `folder:/mnt/photos`, and never with a `~`. You can allow one that is not there,
+  such as one on a drive that is not plugged in. SAM says so. Create the folder or
+  connect its drive, and the app sees it at its next start. One that is `off` gives
+  the app nothing, but stays in the app's list. `remove` takes it off that list,
+  whether it is on or off. "Off" does not shut a folder out of a larger one that is
+  on: the app still reaches it through that one, and SAM says so beside the folder.
 
 A folder gets a higher rating in two cases:
 
