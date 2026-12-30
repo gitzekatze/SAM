@@ -1298,13 +1298,12 @@ pub fn remove(
     home: &Path,
     data: &Path,
     runtime: &Path,
-    id: &str,
+    id: &AppId,
     keep: bool,
     still: impl Fn() -> bool,
     tell: impl Fn(&str),
 ) -> Result<Vec<String>, Error> {
-    let id = AppId::new(id)?;
-    let held = locked(runtime, &id, Some("remove its sandbox"));
+    let held = locked(runtime, id, Some("remove its sandbox"));
     if !still() {
         return Err(Error::Failed(format!(
             "{} changed meanwhile, so SAM left it as it is. Remove it again to see the question for \
@@ -1324,17 +1323,17 @@ pub fn remove(
         _ => {}
     }
     if keep {
-        let (mut record, _, permissions) = Record::kept(home, &id, true)?;
+        let (mut record, _, permissions) = Record::kept(home, id, true)?;
         record.removed = true;
         record.own_names.clear();
         record.write(&app, &permissions)?;
     }
-    let mut stays = menu::shown(home, &id, tell);
-    stays.extend(menu::remove(data, &id));
-    let starts = starts(runtime, &id);
+    let mut stays = menu::shown(home, id, tell);
+    stays.extend(menu::remove(data, id));
+    let starts = starts(runtime, id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.
-    let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, &id));
+    let held = fs::symlink_metadata(&logs).and_then(|_| log::folder(home, id));
     let folders = [(&starts, open_folder(&starts, 0)), (&logs, held)].into_iter();
     let program = keep.then(|| (&program, open_folder(&program, 0)));
     let marked = match keep {
@@ -1355,7 +1354,7 @@ pub fn remove(
     if keep {
         let _ = fs::remove_dir_all(app.join("hidden"));
     } else {
-        intake::remove(home, id.as_str())?;
+        intake::remove(home, id)?;
     }
     Ok(stays)
 }

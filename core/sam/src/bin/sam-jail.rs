@@ -1418,7 +1418,7 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
         Ok(keep)
     };
     let keep = keep.map_or_else(ask, Ok)?;
-    let stays = run::remove(&home, &data, &runtime, id, keep, still, told)?;
+    let stays = run::remove(&home, &data, &runtime, &app, keep, still, told)?;
     stays.iter().for_each(|why| told(why));
     let and = if keep { " and kept what it saved" } else { "" };
     let said = format!("SAM removed the app {id}{and}");
@@ -1501,7 +1501,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     let (mut removed, mut kept, mut stays) = (vec![], vec![], vec![]);
     for (id, was) in ids.iter().zip(&was).filter(|(id, _)| own(id)) {
         let still = || seen(&home, id) == *was;
-        match run::remove(&home, &data, &runtime, id.as_str(), keep, still, told) {
+        match run::remove(&home, &data, &runtime, id, keep, still, told) {
             Ok(entry) => {
                 removed.push(id.as_str());
                 stays.extend(entry);

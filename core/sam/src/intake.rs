@@ -1828,8 +1828,7 @@ pub(crate) fn removed(path: &Path, folder: &File) -> io::Result<()> {
 // handles with no link in it followed (removed()), so nothing outside SAM's
 // folder goes, also where the app made folders in its home that nobody may
 // enter.
-pub fn remove(home: &Path, id: &str) -> Result<(), Error> {
-    let id = AppId::new(id)?;
+pub fn remove(home: &Path, id: &AppId) -> Result<(), Error> {
     let folder = id.folder(home);
     let held = open_folder(&folder, 0).map_err(|e| failed(&folder, e))?;
     removed(&folder, &held).map_err(|e| failed(&folder, e))
