@@ -63,6 +63,7 @@ window or for people, and may change or go at any time.
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
+| `size` | `path`, `saved`, `all` | `says` |
 | `doctor` | `can_run` | `points` |
 | `version` | `version`, `contract` | |
 | `help` | | `help` |
@@ -214,6 +215,10 @@ window or for people, and may change or go at any time.
   own, and where SAM was asked to close while the app ran. Where that came
   before the app ran, it is false, and `exit_code` is 143. Read `exit_code` too.
 - `asked` is how many running starts SAM asked to close.
+- `saved` is how many bytes the files take on the disk that the app saved in the folder
+  `path`, or null where SAM could not count them. Where `all` is false, there are more, or
+  others by now. An app that saved nothing, as it never started, has no such reply: `ok` is
+  false.
 - `removed` and `kept` are lists of IDs: the apps that this `uninstall` removed,
   also those removed before whose files were kept, and those that it did not
   remove, for example because they run. Both are also there with the answer

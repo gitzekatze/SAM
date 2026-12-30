@@ -1,6 +1,7 @@
 // The window's one way to SAM: it runs sam-jail and reads what that answers.
 // The window opens none of an app's files, and of SAM's only the icons it keeps
-// of its apps (icon() in list.rs).
+// of its apps (icon() in list.rs). At a click the desktop opens the folder with what an
+// app saved, in a program of its own (opens()).
 //
 // `sam-jail --ask` answers in lines of JSON (the top of sam-jail.rs). A line
 // `note` is a sentence for the person. A line `ask` is a question: the window
@@ -270,6 +271,13 @@ pub struct Log {
     pub text: String,
 }
 
+// The folder with what an app saved, and how much that is, in words.
+#[derive(serde::Deserialize)]
+pub struct Size {
+    pub path: String,
+    pub says: String,
+}
+
 #[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Row {
     // The title of its area, or none for what is no permission.
@@ -452,6 +460,13 @@ pub fn in_terminal(id: &str) -> Result<(), Failed> {
     gio::AppInfo::create_from_commandline(line, None, flags)
         .and_then(|app| app.launch(&[], gio::AppLaunchContext::NONE))
         .map_err(|e| failed(e.message()))
+}
+
+// The button that has the desktop open the folder `path`, with the person's own program for
+// folders. The toolkit does so itself, and shows the path beside the mouse.
+#[expect(clippy::disallowed_types)]
+pub fn opens(path: &str) -> gtk::LinkButton {
+    gtk::LinkButton::with_label(&gio::File::for_path(path).uri(), "Open")
 }
 
 // The same as sam(), but for what sam-jail says beside its reply: `heard` gets

@@ -1,21 +1,22 @@
 // The page of one app. Its head stays while the rest scrolls, with the ways to
 // start and to remove the app. Below it stand the way to close it, what must
 // happen before it starts, and what SAM said of its start; SAM's advice; how much
-// the app can reach, and all it may do, as one list (panel.rs); and the ways to its
-// log and to update it. The page knows no permission by its name: sam-jail names
+// the app can reach, and all it may do, as one list (panel.rs); the ways to its
+// log and to update it; and how much it saved, with the way to that. The page knows no
+// permission by its name: sam-jail names
 // them all, with their areas, their words, their ratings, what they can be set to
 // and what it advises. It decides nothing either:
 // sam-jail changes the app or refuses to, and asks the person where it needs
 // their yes. While the app runs, sam-jail would refuse all of that, so what changes
 // something is grey then. Of an app that the person removed, whose files SAM keeps, the
-// page has only the ways to add it again and to delete these.
+// page has only the ways to add it again, to delete these and to open their folder.
 //
 // While the app runs, a protection that it lacks stands at the top of the page,
 // whoever started it, by what sam-jail says of the starts that run. Where this
 // window started it, whatever else SAM says of that start stands there too,
 // until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, said, sam, until, Ended, Failed, Info};
+use crate::call::{in_terminal, opens, said, sam, until, Ended, Failed, Info, Size};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
 use crate::undo::title;
@@ -44,6 +45,15 @@ pub struct AppPage {
     banner: gtk::Widget,
     // What the page shows, to leave it alone where nothing changed.
     shown: RefCell<Option<Shown>>,
+    // What the app saved, once that is counted, and what ends the count.
+    disk: adw::Bin,
+    count: gio::Cancellable,
+}
+
+impl Drop for AppPage {
+    fn drop(&mut self) {
+        self.count.cancel();
+    }
 }
 
 // What each page with settings does around a change of them.
@@ -137,7 +147,10 @@ pub fn open(main: &Rc<Main>, id: &str) {
         launch: launch.clone(),
         banner: banner.clone().upcast(),
         shown: RefCell::default(),
+        disk: adw::Bin::new(),
+        count: gio::Cancellable::new(),
     });
+    app.counts();
     banner.connect_button_clicked(clone!(
         #[weak]
         app,
@@ -316,6 +329,9 @@ impl AppPage {
                 if !running && self.banner.focus_child().is_some() {
                     again.set(true);
                 }
+                if !running && self.banner.property("revealed") {
+                    self.counts();
+                }
                 // Hidden, it would still tell a screen reader its title.
                 let title = if running { "The app runs" } else { "" };
                 let had = self.main.keyboard();
@@ -363,6 +379,26 @@ impl AppPage {
                 });
             }
         }
+    }
+
+    // Has SAM count what the app saved, and shows that once it is known, with the way to it.
+    // Where there is nothing, it shows nothing. The count does not hold the page, which so
+    // ends it as it goes.
+    fn counts(&self) {
+        let (window, id) = (self.main.window.clone(), self.id.clone());
+        let (disk, stop) = (self.disk.clone(), self.count.clone());
+        glib::spawn_future_local(async move {
+            if let Ok(mut size) = sam::<Size>(&window, &["size", &id], &stop).await {
+                size.says += ". Files that you saved to a folder the app may not use are here, \
+                              too. Open only what you know: the app can put anything here, and \
+                              your other programs open it without a sandbox.";
+                let group = ask::leads("Files This App Saved", &size.says);
+                let open = opens(&size.path);
+                ask::call(&open, "Open the files this app saved");
+                group.set_header_suffix(Some(&open));
+                disk.set_child(Some(&group));
+            }
+        });
     }
 
     // Whether this page is open still, and not another app's.
@@ -673,6 +709,9 @@ impl AppPage {
             ways.append(&update);
         }
         page.add(&ways);
+        // The last, as it comes later: nothing moves away from under the mouse.
+        self.disk.unparent();
+        page.add(&self.disk);
         // Once only: a later page is built anew without a change of this line.
         let last = self.sheet.last.take();
         self.sheet.shows(&page.bin, &last, top);

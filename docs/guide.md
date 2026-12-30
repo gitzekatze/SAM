@@ -764,6 +764,47 @@ If SAM itself seems to be wrong, please
 hold names of your files and other private things, so read it before you share
 it.
 
+## See what an app saved
+
+Each app saves its own files, such as its settings and logins, in a private home. The
+end of the app's page says under *Files This App Saved* how much that is, also for an
+app that you removed and whose files you kept. *Open* shows the folder in your file
+manager. On the command line this names the amount and the folder:
+
+```sh
+sam-jail size appimage-example-1
+```
+
+A file that you saved from the app to Documents lies there, too, if the app may not use
+that folder. If it may, the file is in your own Documents, and the folder of that name
+in the private home looks empty.
+
+**The app can put anything there, and your other programs open it without a sandbox.**
+
+- **Open only files that you know.** A program, a script, a menu entry or an AppImage
+  there can start without a sandbox at one click. A picture or a document can attack the
+  program that shows it.
+- **Leave links alone,** and folders that hold one: the app could have made a link that
+  leads to a file of yours. Take out only files that you know.
+- **Do not work there with Git, an editor or a terminal.** Some code needs no click on a
+  file: a planted `.git/config` can name a program that Git runs. A file manager with a
+  plugin for Git, or an editor or a shell that you open there, may set that off.
+- **Close the app before you move or delete folders there.** While it runs, it can put a
+  link in the place of a folder at that moment.
+- **What you put there, the app can read.** The other way round, previews of the app's
+  pictures can stay in your own cache, `~/.cache/thumbnails`, also after you remove
+  the app.
+
+The amount is what the files take on the disk. "At least" stands before it where SAM
+could not count all, for example as a folder is closed or the app deleted a file
+meanwhile. Where SAM has no number after 30 seconds, it says that it could not count
+them; a drive that does not answer can make that longer. The amount can be wrong in two
+ways:
+
+- SAM leaves out, without a word, what is mounted in the folder, and a subvolume of the
+  file system btrfs. An app can make one to hide how much it takes.
+- btrfs can store copies only once, and compress files. They then take less than SAM says.
+
 ## Remove an app
 
 ```sh
@@ -796,10 +837,8 @@ sandbox** again, and one in your autostart folder does so at your next login. So
 `sam-jail` names them after the remove, one of the system by its file name
 alone. If you do not trust the app, delete its AppImage too.
 
-To save single files first, look into the home, the folder
-`~/.local/share/sam-jail/apps/appimage-example-1/home`. Take out of it only
-files that you know, and never a link or a folder that holds one, as the app
-could have made a link that leads to a file of yours.
+To save single files first, close the app and look into its private home.
+[See what an app saved](#see-what-an-app-saved) says how, and what to leave alone there.
 
 ### Use again what a removed app saved
 

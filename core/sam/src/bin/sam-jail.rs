@@ -24,6 +24,7 @@
 //   sam-jail [--json] remove group:NAME [--yes]
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
+//   sam-jail [--json] size ID
 //   sam-jail [--json] doctor
 //   sam-jail [--json] version
 //   sam-jail [--json] help
@@ -116,7 +117,8 @@
 // "group:NAME" gives apps of the group the settings that they had then, and always asks.
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
-// or with N of the Nth last, up to 5. doctor checks whether this computer can run
+// or with N of the Nth last, up to 5. size counts what the app saved in its private home,
+// and names that folder. doctor checks whether this computer can run
 // SAM's boxes, with a box started as an app's is, and says of each point it
 // checks what it found and what is lost without it (sam::doctor).
 //
@@ -241,6 +243,7 @@
 //   holds; and its `groups` in the same order, each with its `name`, what SAM `says`
 //   where it cannot use it, the IDs of its `apps`, and in `changes` how many of their
 //   settings are others than the group has.
+// - size: its number in words, `says`.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
@@ -286,6 +289,7 @@
 mod portal;
 
 use rustix::io::retry_on_intr;
+use rustix::process::{set_parent_process_death_signal, Signal};
 use rustix::termios::{tcflush, QueueSelector};
 use sam::display;
 use sam::inspect::unquoted;
@@ -301,8 +305,9 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::DirEntry;
 use std::io::{ErrorKind, IsTerminal, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 // What a command did: its exit code, and a sentence and the reply's data.
@@ -349,6 +354,7 @@ const HELP: &str = r#"SAM runs AppImages in a sandbox. Usage: sam-jail [--json] 
   open ID [PATH]...    start an app with these files
   stop ID              ask an app to close
   logs ID [N]          show what an app printed at its last start, or the Nth last
+  size ID              show how much an app saved, and where
   remove ID            delete an app, and ask whether to keep what it saved
       --yes                agree unasked, and delete all it saved too
       --keep-data          agree unasked, but keep what it saved for a later add
@@ -452,6 +458,7 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         ("stop", []) => return ended(stopped(&id)),
         ("logs", []) => return ended(logged(&id, 1)),
         ("logs", [n]) => return ended(logged(&id, n.to_str()?.parse().ok()?)),
+        ("size", []) => return ended(sized(&id)),
         ("info", []) => return ended(informed(&[&id])),
         ("info", _) => {
             let ids: Option<Vec<_>> = args[1..].iter().map(|id| id.to_str()).collect();
@@ -880,6 +887,48 @@ fn stopped(id: &str) -> Result<(String, Value), Error> {
 fn logged(id: &str, n: u32) -> Result<(String, Value), Error> {
     let text = sam::log::text(&needed("HOME")?, &AppId::new(id)?, n)?;
     Ok((text.trim_end().into(), json!({ "text": text })))
+}
+
+// Where the app `id` saved its files, its private home, and what these take on the disk, in
+// bytes and in words. It is an error where there is no such folder, as before the app's
+// first start, or something else in its place, such as a link: SAM's window has the desktop
+// open what lies at that path.
+//
+// The system's own tool counts, as the app chose what lies there: it follows no link, and
+// changes nothing. A file with several names counts once, and one with holes by what it
+// takes. The tool stays on the folder's drive, and leaves out without a word what is
+// mounted there, and a btrfs subvolume, which an app can make to hide what it takes. It
+// goes on past what is closed to SAM or gone meanwhile, and says so by its exit code. It
+// gets 30 seconds, and writes the number only at the end; one that waits for a dead drive
+// can take longer (the top of apps.rs). What it says of an app's names must not fill SAM's
+// memory.
+fn sized(id: &str) -> Result<(String, Value), Error> {
+    let home = needed("HOME")?;
+    let path = AppId::there(&home, id)?.folder(&home).join("home");
+    if !path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Err(Error::Failed("The app saved nothing".into()));
+    }
+    let path = path.to_string_lossy();
+    let mut du = Command::new("/usr/bin/timeout");
+    du.args(["30", "/usr/bin/du", "-sx", "-B1", &path])
+        .stderr(Stdio::null());
+    // Whoever ends SAM waits for no number any more, and `timeout` ends the tool with it.
+    // SAFETY: between fork and exec the child makes this one system call, which allocates
+    // nothing and takes no lock.
+    unsafe { du.pre_exec(|| Ok(set_parent_process_death_signal(Some(Signal::TERM))?)) };
+    let du = du.output().map_err(|e| Error::Failed(e.to_string()))?;
+    let (found, all) = (String::from_utf8_lossy(&du.stdout), du.status.success());
+    // The bytes come first, and then the path.
+    let saved = found.split_whitespace().next().and_then(|n| n.parse().ok());
+    let least = if all { "" } else { "At least " };
+    let says = match saved {
+        Some(bytes) => format!("{least}{}", gio::glib::format_size(bytes)),
+        None => "SAM could not count them".into(),
+    };
+    Ok((
+        format!("Files this app saved: {says}\n{path}"),
+        json!({ "path": path, "saved": saved, "all": all, "says": says }),
+    ))
 }
 
 // SAM's helper, beside this program.

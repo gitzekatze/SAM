@@ -95,6 +95,10 @@ words.
   end of the list there, under "Removed, files kept", until you add it again or
   delete them.
   [The guide](docs/guide.md#remove-an-app) says how it works.
+- The page of an app says how much the app saved, and "Open" there shows these files in
+  your file manager, also those that you kept of a removed app. On the command line it is
+  `sam-jail size ID`. The app can put anything there, so
+  [the guide](docs/guide.md#see-what-an-app-saved) says what to leave alone.
 - On the command line, `sam-jail set` changes several apps at once and asks one
   question, which names every risk with the apps that it is about. An app that it
   cannot change, for example because it runs, is left out by name with the reason,
