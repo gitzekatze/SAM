@@ -134,9 +134,9 @@ window or for people, and may change or go at any time.
   change back. Hand them to `set` as they are, each as one argument. SAM judges that
   like any other change, so it may ask again. The list is empty where every app had
   the same values before. `redo`: the words that make it again. An app that SAM must
-  review first, as it could not store all of the change, is not in it. The same change for several apps needs the person's yes
-  also where it takes from one what SAM proposed for it, so a script gets the answer
-  `needs-yes` then.
+  review first, as it could not store all of the change, is not in it. The same change
+  for several apps needs the person's yes also where it takes from one what SAM proposed
+  for it, so a script gets the answer `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
   promised. It lacks what the reply for one app says of that app: `app`, `name`,
   `icon`, `running`, `state`, `says`, `path`, `shown`, `terminal`, `failed`, `lost`
@@ -231,4 +231,7 @@ something of it changed in between, SAM confirms nothing and answers the same
 way again, with what is there now.
 
 `--ask` in place of `--json` is how SAM's window asks the person. It is not
-promised.
+promised. There the question about a new app has a `page`, on which the person may
+change the settings before their yes. After such a change its `undo` is the answer that
+takes the change back: a list of keys, each with its value behind it. SAM judges that
+answer like any other change and asks anew, so it gives nothing without a yes.

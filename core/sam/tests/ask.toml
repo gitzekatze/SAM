@@ -11,7 +11,7 @@
 # has the last line that it got, SAM's reply. A field that is missing in the
 # question, or one more, is an error. Of a question's page it shows first why SAM
 # refused a change, if it did, and where `undo` is in its environment the answer that
-# takes the last change back; it keeps the rows in the file `rows`, and shows the
+# takes the last change back, which it gives for the answer "back"; it keeps the rows in the file `rows`, and shows the
 # rest, but for the areas and the groups (set.toml, `areas` and `beside`), and beside
 # it each thing the app may do that no row tells which is on, and the key of each row that its
 # own choice rates otherwise. `stored` says whether the app has just these rows
@@ -99,6 +99,8 @@ for line in sam.stdout:
         sys.stdout.flush()
         subprocess.run(["/bin/sh", "-c", script, command[0]])
         answer = answers.pop(0)
+        if answer == "back":
+            answer = json.dumps(undo) + r"\n"
         sam.stdin.write(answer.encode().decode("unicode_escape").encode())
         sam.stdin.flush()
         if not answer.endswith((r"\n", "...")):
@@ -501,6 +503,42 @@ not changed: SAM can set no "like".
 - [Think twice] use every network, and services on this computer
 done: appimage-app-1
 stored as shown: True
+''']
+
+# The answer that takes a change back is judged like any other change there. Here it gives
+# the app the network again, so SAM asks anew, with that among what the app may do. A no
+# to this question adds nothing. The next such answer takes the network away again, and
+# the one after that brings it back; only a yes then stores it.
+taken_back = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+export undo=1; change='["network.access","full"]\n|["network.access","off"]\n'
+shows() { sed -n -e '/^undo/p' -e '/^- .Think/p' -e '/^refused/s/:.*//p' -e '/^done/p'; }
+ask "$change|back|no\n" true "$0" add "$PWD/App.AppImage" | shows; ls -A $apps
+echo; ask "$change|back|back|back|yes\n" true "$0" add "$PWD/App.AppImage" | shows
+stored; grep access $at/permissions.toml
+''', '''
+undo: network.access off
+- [Think twice] use every network, and services on this computer
+undo: network.access full
+undo: network.access off
+- [Think twice] use every network, and services on this computer
+refused, needs-yes
+
+undo: network.access off
+- [Think twice] use every network, and services on this computer
+undo: network.access full
+undo: network.access off
+- [Think twice] use every network, and services on this computer
+undo: network.access full
+undo: network.access off
+- [Think twice] use every network, and services on this computer
+done: appimage-app-1
+stored as shown: True
+access = "full"
 ''']
 
 # What is no answer on that page. A change and a yes that come at once: SAM asks
