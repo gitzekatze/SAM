@@ -9,7 +9,7 @@
 
 use crate::app::Sheet;
 use crate::ask;
-use crate::call::{Changed, Failed, Row};
+use crate::call::{App, Changed, Failed, Row};
 use crate::parts::beside;
 use crate::window::Main;
 use adw::prelude::*;
@@ -219,14 +219,9 @@ impl Main {
             return format!("{} apps", ids.len());
         };
         let shown = self.shown.borrow();
-        let apps = || shown.iter().flat_map(|list| &list.apps);
-        let Some(app) = apps().find(|app| app.app == *id) else {
-            return id.clone();
-        };
-        match apps().filter(|one| one.name == app.name).count() {
-            1 => format!("{:?}", app.name),
-            _ => format!("{:?} ({id})", app.name),
-        }
+        let mut apps = shown.iter().flat_map(|list| &list.apps);
+        let app = apps.find(|app| app.app == *id);
+        app.map_or(id.clone(), App::quoted)
     }
 
     // Takes the last step back, or makes it again where it goes `forth`: one at a time,

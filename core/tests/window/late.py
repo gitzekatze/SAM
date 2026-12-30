@@ -407,14 +407,16 @@ for name in "/home/u/own for all 3 apps: 1 of 3", f"Example of {three}, /home/u/
     key("Escape")
 
 # SAM would change none of them while all run, so nothing there works. Of two that call
-# themselves the same it says which is which. They stand one after the other then.
+# themselves the same it says which is which. They stand one after the other then. What an app
+# calls itself stands in quotes as a whole, also where that ends as SAM's own words do.
 busy = json.loads(json.dumps(many))
 for app in busy["data"]["apps"][19:22]:
     app["running"] = True
 busy["data"]["apps"][21]["name"] = f"Example of {one}"
+busy["data"]["apps"][20]["name"] = f"Example of {two} ({two})"
 write("stand-in/list.json", json.dumps(busy))
 key("F5")
-twice = f'"Example of {one}" ({one}), "Example of {one}" ({three}), "Example of {two}"'
+twice = f'"Example of {one}" ({one}), "Example of {one}" ({three}), "Example of {two} ({two})"'
 see(f"SAM leaves these out until you close them: {twice}")
 grey = " for all 3 apps", ", Documents: ", applies
 sets = lambda part: has(part, "SENSITIVE") and any(name in part.get_name() for name in grey)

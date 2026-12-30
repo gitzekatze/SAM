@@ -51,7 +51,7 @@ pub struct Table<'a> {
     pub main: &'a Rc<Main>,
     // The person's group that the apps are, if any.
     pub group: Option<Group>,
-    // The apps, none of them with the name of another, and the rows that are about them.
+    // The apps, and the rows that are about them.
     pub apps: &'a [App],
     pub settings: &'a Settings,
     pub place: &'a Rc<Place>,
@@ -149,21 +149,11 @@ fn chooses(button: &gtk::MenuButton, ways: &[Choice], now: &str, does: impl Fn(&
     });
 }
 
-// The name of `app` in quotes, as it may call itself "all 3" or "A, B". The ID that tells it
-// from another of that name (Several::show()) stands behind them.
-pub fn quoted(app: &App) -> String {
-    let id = format!(" ({})", app.app);
-    match app.name.strip_suffix(&id) {
-        Some(name) => format!("{name:?}{id}"),
-        None => format!("{:?}", app.name),
-    }
-}
-
 impl Table<'_> {
     // The names of the apps `ids`.
     fn names(&self, ids: &[String]) -> Vec<String> {
         let apps = self.apps.iter().filter(|app| ids.contains(&app.app));
-        apps.map(quoted).collect()
+        apps.map(App::quoted).collect()
     }
 
     // The same in a few words.
@@ -449,18 +439,19 @@ impl Table<'_> {
             // It has the room of two lines (sam.css), however long the name is. A label would
             // ask for one, and in that for more width than the cells below.
             let name = gtk::Inscription::builder()
-                .text(&app.name)
+                .text(app.called())
                 .text_overflow(gtk::InscriptionOverflow::EllipsizeEnd)
                 .xalign(0.5)
                 .yalign(0.0)
                 .css_classes(["caption"])
                 .build();
+            let opens = format!("Open the page of {}", app.called());
             let head = gtk::Button::builder()
                 .child(&column(4, &[&self.main.small(&app.icon), &name]))
                 .css_classes(["flat", "sam-head"])
-                .tooltip_text(format!("Open the page of {}\n{}", app.name, app.app))
+                .tooltip_text(format!("{opens}\n{}", app.app))
                 .build();
-            ask::call(&head, &format!("Open the page of {}", app.name));
+            ask::call(&head, &opens);
             let (main, id) = (self.main.clone(), app.app.clone());
             head.connect_clicked(move |_| {
                 main.turns();
@@ -590,7 +581,7 @@ impl Table<'_> {
         row.set_css_classes(&["sam-area"]);
         ask::call(row, &area.title);
         let how = self.apps.iter().zip(&worst);
-        let how = how.map(|(app, sign)| format!("{}: {}", app.name, sign.says()));
+        let how = how.map(|(app, sign)| format!("{}: {}", app.called(), sign.says()));
         let how = how.collect::<Vec<_>>().join("\n");
         let differ = inside.iter().filter(|(_, differ)| *differ).count();
         let (place, title) = (self.place.clone(), area.title.clone());
@@ -851,7 +842,7 @@ impl Table<'_> {
         };
         let drawn = shape.draw();
         drawn.set_halign(gtk::Align::Center);
-        let mut says = format!("{}, {}: {}", app.name, one.title, stands(one, cell).1);
+        let mut says = format!("{}, {}: {}", app.called(), one.title, stands(one, cell).1);
         if [Sign::Twice, Sign::Dangerous].contains(&shape) {
             says += &format!(", {}", shape.says().trim_start_matches("On, "));
         }

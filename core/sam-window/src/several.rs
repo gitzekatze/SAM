@@ -17,7 +17,7 @@ use crate::list::row;
 use crate::look::{room, state};
 use crate::panel::{gives, Page};
 use crate::parts::{beside, list, search, text, Parts};
-use crate::table::{quoted, Place, Table};
+use crate::table::{Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
 use crate::{ask, ID};
@@ -485,14 +485,8 @@ impl Several {
         };
         let last = self.sheet.place();
         let rows = self.rows.borrow();
-        let mut apps: Vec<App> = vec![];
-        for line in rows.iter().filter(|line| line.check.is_active()) {
-            let mut app = line.app.clone();
-            if rows.iter().filter(|one| one.app.name == app.name).count() > 1 {
-                app.name = format!("{} ({})", app.name, app.app);
-            }
-            apps.push(app);
-        }
+        let apps = rows.iter().filter(|line| line.check.is_active());
+        let apps: Vec<App> = apps.map(|line| line.app.clone()).collect();
         drop(rows);
         let page = Page::wide(888.max(400 + 88 * apps.len() as i32));
         let warns = ask::group("");
@@ -502,7 +496,7 @@ impl Several {
             row
         };
         let runs = apps.iter().filter(|app| app.running);
-        let runs: Vec<_> = runs.map(quoted).collect();
+        let runs: Vec<_> = runs.map(App::quoted).collect();
         if !runs.is_empty() {
             let runs = runs.join(", ");
             warn(
@@ -519,12 +513,16 @@ impl Several {
                 "" => "SAM cannot tell what this app may do",
                 says => says,
             };
-            let row = warn(says, &format!("{}, {}", app.name, app.app));
+            let row = warn(says, &format!("{}, {}", app.called(), app.app));
             let (main, id) = (self.main.clone(), app.app.clone());
-            ask::goes(&row, &format!("Open the page of {}", app.name), move || {
-                main.turns();
-                app::open(&main, &id);
-            });
+            ask::goes(
+                &row,
+                &format!("Open the page of {}", app.called()),
+                move || {
+                    main.turns();
+                    app::open(&main, &id);
+                },
+            );
         }
         let mut top = None;
         if !runs.is_empty() || apps.iter().any(|app| !app.says.is_empty() || !known(app)) {
