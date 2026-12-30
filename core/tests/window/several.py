@@ -101,7 +101,7 @@ for id, name, says, *keys in ("appimage-asks-1", "asks", "Done again", "shift"),
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     before = sam("info", id)["rows"]
     key("space")
-    time.sleep(1)  # More than SAM takes to change something.
+    time.sleep(2)  # More than SAM takes to change something.
     assert sam("info", id)["rows"] == before, id
 
 # A screen reader can open an app from its row too.
@@ -661,6 +661,13 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and loo
 line_at("Add a Folder…")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and look not in part.get_description())
 named()
+# With the menu open Escape closes that alone, and is no answer to the page beneath.
+key("F10")
+see("About SAM")
+key("Escape")
+gone("About SAM")
+time.sleep(1)  # More than a page takes to go.
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True))
 key("Escape")
 nothing()
 see("AppImages found")
@@ -729,6 +736,22 @@ key("Escape")
 gone("Select an AppImage")
 pick("appimage-asks-1")
 top("asks", "Its AppImage is gone")
+back("appimage-asks-1")
+# From the log one Escape leads to the app's page, and no further. From the bar it leads
+# back, too: the keyboard stays there while a step is left.
+pick("appimage-asks-1")
+top("asks", "Its AppImage is gone")
+press("Show the Log")
+see("What the app printed", lambda part: has(part, "FOCUSED"))
+key("Escape")
+gone("Log of")
+time.sleep(1)  # More than a page takes to go.
+top("asks", "Its AppImage is gone")
+for by, says in ("Redo", "Done again"), ("Undo", "Undone"):
+    bar(by)
+    see(f'{says}: Pictures for "asks"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Undo")
 back("appimage-asks-1")
 widen("360x294")
 pick("appimage-asks-1")
