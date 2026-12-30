@@ -21,4 +21,4 @@ seccomp = "filter"
 
 [[then]]
 change = { appimage = { files = { AppRun = "#!/bin/sh\necho ran > \"$HOME/sam-the-swapped-program-ran\"\nexit 3\n" } } }
-expect = { started = false, exit = "code 1", reply = { ok = false } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = ": its AppImage changed since SAM unpacked it, " } } }

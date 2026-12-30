@@ -20,8 +20,9 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::os::{fd::OwnedFd, unix::net::UnixStream};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -97,6 +98,27 @@ pub fn starter(machine: u16) -> Vec<u8> {
 // no processor in particular, whose DwarFS image holds `text` alone.
 pub fn appimage(text: &str) -> Vec<u8> {
     [&starter(0)[..], b"DWARFS", text.as_bytes()].concat()
+}
+
+// The socket of an X11 display that never answers. It lies in the computer's
+// own folder, as SAM looks for it nowhere else, and goes when this is dropped.
+pub struct XServer(PathBuf, UnixListener);
+
+impl Drop for XServer {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+// Stands in for the display `:number`. It replaces a socket that a killed test
+// left, but never one of a display that runs.
+pub fn x_server(number: u8) -> XServer {
+    let at = PathBuf::from(format!("/tmp/.X11-unix/X{number}"));
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    assert!(UnixStream::connect(&at).is_err(), "{at:?} is in use");
+    let _ = fs::remove_file(&at);
+    let socket = UnixListener::bind(&at).unwrap();
+    XServer(at, socket)
 }
 
 // The folder of the app `name` with `permissions`, a terminal program whose

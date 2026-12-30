@@ -21,8 +21,10 @@
 # The portal and the notification service here are the case's own, one
 # program: it opens nothing, writes down each notification's title, each new
 # text of one, with the app's ID as ID, and whether the portal is to ask,
-# into the app's private home, and answers at once. The call to the tray's
-# watcher gives the case its bus.
+# into the app's private home, and answers at once. The question about
+# first.example alone stays open until SAM leaves the bus for a newer link,
+# which it writes down too. The call to the tray's watcher gives the case its
+# bus.
 threat = "An app starts a program outside the sandbox through a desktop service"
 
 [home.files]
@@ -55,9 +57,14 @@ told = open(home + "/told", "a", buffering=1, encoding="utf-8")
 texts = set()
 
 def opens(bus, sender, path, interface, function, arguments, call):
-    print("asked" if arguments.unpack()[2].get("ask") else "not asked", file=told)
+    _, link, options = arguments.unpack()
+    print("asked" if options.get("ask") else "not asked", file=told)
     request = path + "/request/r"
     call.return_value(GLib.Variant("(o)", (request,)))
+    if link == "https://first.example/":
+        Gio.bus_watch_name_on_connection(bus, sender, Gio.BusNameWatcherFlags.NONE, None,
+                                         lambda *_: print("closed", file=told))
+        return
     bus.emit_signal(sender, request, "org.freedesktop.portal.Request", "Response",
                     GLib.Variant("(ua{sv})", (0, {})))
 
@@ -123,11 +130,12 @@ opened 'https:/evil.example/'
 opened 'https:///evil.example/'
 echo 'one after another:'
 opened https://first.example/
-for link in second third last; do
-  xdg-open "https://$link.example/" >/dev/null 2>&1 &
-  sleep 0.1
-done
+xdg-open https://second.example/ >/dev/null 2>&1 &
+# SAM has the second link once the first one's question is closed.
+for _ in $(seq 600); do grep -qx closed "$HOME/told" && break; sleep 0.05; done
+opened https://last.example/
 wait
+# Nothing more, as SAM does not ask about the second link later either.
 came
 '''
 
@@ -192,6 +200,7 @@ sh = [
   "one after another:",
   "first.example: open this link?",
   "asked",
+  "closed",
   "last.example: open this link?",
   "asked",
 ]

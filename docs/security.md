@@ -431,7 +431,7 @@ says at the start exactly what is lost, on the terminal or in a notification.
 - Where no notification service runs, a start from the menu tells what is
   lost only in the app's log and the desktop's.
 
-*Proven by:* `landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals`, `the_landlock_report_says_how_much_holds_and_whether_the_fence_does`, `the_fence_alone_refuses_a_signal_to_a_process_outside`, `layers-the-abstract-socket-fence-holds-with-the-network`, `layers-the-start-says-the-abstract-socket-fence-holds-where-it-holds`.
+*Proven by:* `landlock_lets_write_only_below_the_writable_places_and_fences_sockets_and_signals`, `the_landlock_report_says_how_much_holds_and_whether_the_fence_does`, `the_fence_alone_refuses_a_signal_to_a_process_outside`, `layers-the-start-says-the-abstract-socket-fence-holds-where-it-holds`.
 
 ### Syscall filter
 
@@ -1041,7 +1041,7 @@ out of the reader's list.
   distributions add the fixes under older version numbers; `sam-jail doctor`
   names the version and says what to look for.
 
-*Proven by:* `desktop-each-switch-reaches-its-services-only-on-their-own-objects`, `desktop-a-switch-that-is-off-hides-its-services`, `desktop-the-portal-functions-an-app-may-use-are-reachable`, `desktop-the-keyring-is-hidden-without-its-switch`, `desktop-an-app-reaches-no-refused-service-with-a-forged-reply`, `desktop-an-app-hears-only-the-signals-its-rules-allow`, `desktop-an-app-overhears-no-call-between-others`, `desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first`, `desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file`, `desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks`, `desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link`, `desktop-one-question-about-a-link-is-open-at-a-time`, `desktop-an-app-learns-no-name-that-belongs-to-another`, `desktop-a-learned-name-is-checked-again-at-each-start`, `desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app`, `desktop-an-app-without-windows-reaches-no-screen-readers`.
+*Proven by:* `desktop-each-switch-reaches-its-services-only-on-their-own-objects`, `desktop-a-switch-that-is-off-hides-its-services`, `desktop-the-portal-functions-an-app-may-use-are-reachable`, `desktop-every-other-portal-function-is-refused`, `desktop-the-keyring-is-hidden-without-its-switch`, `desktop-an-app-reaches-no-refused-service-with-a-forged-reply`, `desktop-an-app-hears-only-the-signals-its-rules-allow`, `desktop-an-app-overhears-no-call-between-others`, `desktop-links-reach-the-link-portal-unchanged-and-other-programs-links-ask-first`, `desktop-a-file-reaches-the-link-portal-as-a-handle-of-that-very-file`, `desktop-hostile-requests-to-open-a-link-or-file-reach-nothing-the-app-lacks`, `desktop-sam-names-the-app-and-the-host-before-it-asks-about-a-web-link`, `desktop-one-question-about-a-link-is-open-at-a-time`, `desktop-an-app-learns-no-name-that-belongs-to-another`, `desktop-a-learned-name-is-checked-again-at-each-start`, `desktop-a-screen-reader-reads-the-app-which-reaches-no-other-app`, `desktop-an-app-without-windows-reaches-no-screen-readers`.
 The threat model names a case for each refused function of the portal.
 
 ## SSH agent

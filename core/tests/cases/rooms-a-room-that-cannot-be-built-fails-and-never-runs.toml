@@ -21,9 +21,10 @@ rooms = [
 [[expect.rooms]]
 exit = "code 1"
 ran = false
-errors = { contains = "(SAM's Room service)" }
+errors = { contains = "no room gets the option \"--cap-add\" (SAM's Room service)" }
 
+# Bubblewrap's own words, before SAM's.
 [[expect.rooms]]
 exit = "code 1"
 ran = false
-errors = { contains = "(SAM's Room service)" }
+errors = { contains = "Can't find source path {home}/.ssh" }

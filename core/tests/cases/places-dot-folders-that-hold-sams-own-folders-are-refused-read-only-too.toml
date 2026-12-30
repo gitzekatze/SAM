@@ -1,19 +1,16 @@
-# ~/.local/share and ~/.local/state, which hold SAM's own folders, and
-# ~/.config cannot be granted read-only either: read-only is not enough under an entry at the
-# top of the home whose name starts with a dot, and the add is refused by
-# place rule 2.
+# ~/.local/share, which holds SAM's own folder with the apps, cannot be granted
+# read-only either: read-only is not enough under an entry at the top of the
+# home whose name starts with a dot, and the add is refused by place rule 2.
+# The first refusal ends an add, so this case has one folder; ~/.local/state
+# and ~/.config: each_rule_refuses_the_places_it_never_shows_with_its_number.
 threat = "An app reads or changes SAM's settings and app records inside a folder it is granted"
 
 [home]
-files = { "{sam_state}/a-note.txt" = "a note\n", "{sam_data}/a-note.txt" = "a note\n", ".local/share/other/a-note.txt" = "a note\n" }
+files = { "{sam_data}/a-note.txt" = "a note\n", ".local/share/other/a-note.txt" = "a note\n" }
 
 [permissions]
 format = 1
-files = { extra_folders = [
-    { path = "{home}/.config", access = "read-only" },
-    { path = "{home}/.local/share", access = "read-only" },
-    { path = "{home}/.local/state", access = "read-only" },
-] }
+files = { extra_folders = [{ path = "{home}/.local/share", access = "read-only" }] }
 
 [expect]
 added = "refused-place"

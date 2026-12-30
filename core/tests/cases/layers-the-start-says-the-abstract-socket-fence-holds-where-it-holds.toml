@@ -2,7 +2,8 @@
 # computer's network shared, where abstract sockets made outside the box
 # are in reach, the reply to the start says that Landlock holds with its
 # fence ("fence on"), and the fence does refuse the app an abstract socket
-# of the computer (EPERM).
+# of the computer (EPERM). A kernel without the fence (before Linux 6.12)
+# fails this case.
 threat = "SAM claims protection it did not apply"
 
 [permissions]

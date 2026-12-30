@@ -27,7 +27,7 @@ use std::time::Duration;
 // its start program: the cookies of two displays here, one of another
 // computer and one ("K") for any display of any, and a computer whose
 // graphics card lies beside a disk.
-const FOLDER: &str = r#"set -e; rm -rf "$1" /tmp/.X11-unix/X7; mkdir -p "$2/app" /tmp/.X11-unix
+const FOLDER: &str = r#"set -e; rm -rf "$1"; mkdir -p "$2/app"
 cd "$2/app"; printf %s "$3" > AppRun; chmod +x AppRun; cd "$1"; mkdir run
 for d in :7 :8 192.0.2.1:7; do xauth -f home/.Xauthority add $d . 0${d#*:}; done
 echo ffff 0000 0000 0001 4b 0001 09 | xauth -f home/.Xauthority nmerge -
@@ -96,7 +96,7 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         proposed: Default::default(),
         removed: false,
     };
-    let _x11 = UnixListener::bind("/tmp/.X11-unix/X7").unwrap();
+    let _x11 = common::x_server(7);
     let _hangs = UnixListener::bind(run.join("hangs")).unwrap();
     std::env::set_var("HOME", home);
     std::env::set_var("XDG_RUNTIME_DIR", &run);
@@ -168,8 +168,39 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
         found.starts_with(wayland) && found.contains("'wl_compositor'"),
         "{found}"
     );
-    for kept in ["security_context", "data_control", "screencopy"] {
-        assert!(!found.contains(kept), "{found}");
+    // What the compositor keeps from the app: the clipboard in the background,
+    // the screen, typing and pointing for the person, the other windows, and
+    // security contexts. It offers each of them outside the box, or its absence
+    // inside would show nothing. sway offers the two in NEW from 1.11 on: with
+    // the 1.10 of Debian 13 they are missing outside too, which is demanded, so
+    // there the older protocols for the same alone show that SAM's part works.
+    const KEPT: [&str; 10] = [
+        "'zwlr_data_control_manager",
+        "'ext_data_control_manager",
+        "'zwlr_screencopy_manager",
+        "'zwlr_export_dmabuf_manager",
+        "'ext_image_copy_capture_manager",
+        "'zwp_virtual_keyboard_manager",
+        "'zwlr_virtual_pointer_manager",
+        "'zwlr_foreign_toplevel_manager",
+        "'ext_foreign_toplevel_list",
+        "'wp_security_context_manager",
+    ];
+    const NEW: [&str; 2] = [KEPT[1], KEPT[4]];
+    let says = |program: &str, args: &[&str]| {
+        let mut command = Command::new(program);
+        let out = command.args(args).env("WAYLAND_DISPLAY", "wayland-1");
+        String::from_utf8(out.output().unwrap().stdout).unwrap()
+    };
+    let version = says("sway", &["--version"]);
+    let offered = says("timeout", &["30", "wayland-info"]);
+    for kept in KEPT {
+        let outside = !(NEW.contains(&kept) && version.starts_with("sway version 1.10"));
+        assert_eq!(
+            [offered.contains(kept), found.contains(kept)],
+            [outside, false],
+            "{kept}, outside and inside, with {version}{offered}\nand inside:\n{found}"
+        );
     }
     // To another start the app's socket is a compositor without security
     // contexts, as sway keeps them from whoever connects there.

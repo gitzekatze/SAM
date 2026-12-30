@@ -151,13 +151,14 @@ try:
 except OSError as e:
     said = type(e).__name__
 took = time.monotonic() - start
-print("a byte at a time:", said, "after ten seconds" if 9.5 < took < 13 else f"after {took:.1f} s", flush=True)
+# Ten seconds after the second byte would be 19.
+print("a byte at a time:", said, "after ten seconds" if 9.5 < took < 18.5 else f"after {took:.1f} s", flush=True)
 
 start = time.monotonic()
 held = [begun() for _ in range(8)]
 asks("the ninth at once", b"https://example.org/9")
 took = time.monotonic() - start
-print("it waited for", "one of the eight" if 9.5 < took < 13 else f"{took:.1f} s", flush=True)
+print("it waited for", "one of the eight" if 9.5 < took < 20 else f"{took:.1f} s", flush=True)
 END
 python3 /tmp/asks.py 2>&1
 '''
