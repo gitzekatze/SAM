@@ -118,13 +118,13 @@ for change, shows in ("--add", see), ("--remove", gone):
 
 # Of several things that another program opens with SAM at once, all join the
 # list, a folder also by a link to it, and the page of the first AppImage opens.
-# What is neither, SAM names.
+# What is neither, SAM names in a message, which stays as that page opens.
 write("home/note.txt", "A note\n")
 run("ln", "-s", "games", "home/link")
 all_of_it = "home/alone.AppImage", "home/games/", "home/games/in/puzzle.AppImage"
 run("sam-jail-gui", "home/note.txt", "home/link", all_of_it[0], all_of_it[2])
-see('"note.txt" is not an AppImage')
 see('The app calls itself "calm"')
+see('"note.txt" is not an AppImage')
 at("Risk of these settings: Some access")
 chosen("alone.AppImage")
 see("puzzle.AppImage off the list")

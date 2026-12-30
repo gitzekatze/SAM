@@ -622,7 +622,7 @@ impl Main {
         sheet: Option<&Rc<Sheet>>,
         args: Vec<String>,
     ) -> impl Future<Output = Result<T, Failed>> {
-        self.hush();
+        self.hush(false);
         self.changes.set(self.changes.get() + 1);
         if let Some(sheet) = sheet {
             sheet.changes.set(true);

@@ -153,13 +153,13 @@ impl Main {
     }
 
     // Has each button say which step it takes, and be grey where there is none. Then the
-    // keyboard goes from there to the other one. A message goes where the page has other
-    // steps, as its button would take back one of these.
+    // keyboard goes from there to the other one. A message about a change goes where the
+    // page has other steps, as its button would take back one of these.
     pub fn tells(&self) {
         let steps = self.steps();
         let of = steps.as_ref().map(Rc::as_ptr);
         if self.of.replace(of) != of {
-            self.hush();
+            self.hush(false);
         }
         let last = |forth| steps.as_ref().and_then(|steps| steps.last(forth));
         let mut all = [(0, last(false)), (1, last(true))];

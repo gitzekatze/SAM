@@ -44,8 +44,9 @@ pub struct Main {
     pub split: adw::NavigationSplitView,
     pub pages: adw::NavigationView,
     pub toasts: adw::ToastOverlay,
-    // Ends the last message.
-    pub said: RefCell<Option<Rc<dyn Fn()>>>,
+    // Ends the last message; and whether its button takes a change back.
+    said: RefCell<Option<Rc<dyn Fn()>>>,
+    offers: Cell<bool>,
     // What Undo and Redo do, but for a new app; whose steps the bar shows; and how many
     // changes are under way.
     pub steps: Rc<Steps>,
@@ -316,6 +317,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         pages,
         toasts,
         said: RefCell::default(),
+        offers: Cell::default(),
         steps: Rc::default(),
         of: Cell::default(),
         changes: Cell::default(),
@@ -639,7 +641,7 @@ impl Main {
     // after this one, with a button that takes the last change `back`, if that is what it
     // tells of. Gives what ends it.
     pub fn says(&self, says: &str, back: bool) -> Rc<dyn Fn()> {
-        self.hush();
+        self.hush(true);
         let toast = ask::toast(says);
         if back {
             toast.set_button_label(Some("_Undo"));
@@ -649,13 +651,14 @@ impl Main {
         self.toasts.add_toast(toast.clone());
         let ends: Rc<dyn Fn()> = Rc::new(move || toast.dismiss());
         self.said.replace(Some(ends.clone()));
+        self.offers.set(back);
         ends
     }
 
-    // Ends the last message, if it still shows.
-    pub fn hush(&self) {
-        if let Some(ends) = self.said.take() {
-            ends();
+    // Ends the last message, if it still shows: `any`, or only one that takes a change back.
+    pub fn hush(&self, any: bool) {
+        if any || self.offers.get() {
+            self.said.take().inspect(|ends| ends());
         }
     }
 
