@@ -434,7 +434,7 @@ size()
 to(f"{GLib.get_current_dir()}/home/own/in")
 for state in "Off", "Read-only", "Off":
     turn(f"{GLib.get_current_dir()}/home/own/in", state)
-see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own".')
+see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own" (Read-only).')
 run("grim", "folders.png")
 page("appimage-calm-1")
 key("Tab")

@@ -588,6 +588,9 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
                     one[part] = row[part].clone();
                 }
             }
+            if rated(&row["through"]) > rated(&one["through"]) {
+                one["through"] = row["through"].clone();
+            }
             let has = one["choices"].as_array_mut().into_iter().flatten();
             for (has, brings) in iter::zip(has, row["choices"].as_array().into_iter().flatten()) {
                 if rated(brings) > rated(has) {
@@ -797,8 +800,11 @@ pub fn changed(
 // may miss by the setting (hint()), and `lacks` what this computer lacks for one
 // that is on: Wayland only where the app cannot use X11 either, but X11 always,
 // as many apps know nothing else; and a folder that is not there. `reached` says of a
-// folder that is off through which one that is on the app reaches it all the same: one
-// whose place is or holds its place. All four are empty where there is nothing to say.
+// folder that is off through which one that is on the app reaches it all the same, and
+// at which level: one whose place is or holds its place. Where there are several, it
+// names one with the widest level, and `through` has that level as a `value`, and the
+// highest `rating` of them all, by the places where they lead. All of these are empty
+// where there is nothing to say.
 //
 // `hides` is whether HIDE is on. It gives the app nothing, so its row has no
 // rating and no proposal; a new app has no such row yet, and a removed one none
@@ -817,36 +823,46 @@ fn rows(
     let missed = hint(permissions);
     // Where each folder that is on leads: as the person confirmed it, else as SAM looks,
     // as for an app that needs a review.
-    let leads = |(at, (folder, _)): (usize, (PathBuf, Access))| {
+    let on = folders(permissions);
+    let leads = |(at, (folder, _)): (usize, &(PathBuf, Access))| {
         let now = || real_path(&unjudged(host.home(), &folder.to_string_lossy()));
-        let place = led.get(at).map_or_else(now, |place| Ok(place.into()));
-        Some((folder, place.ok()?))
+        let now = || now().unwrap_or_default().to_string_lossy().into();
+        led.get(at).cloned().unwrap_or_else(now)
     };
-    let on = folders(permissions).into_iter().enumerate();
-    let on: Vec<_> = on.filter_map(leads).collect();
+    let places: Vec<String> = on.iter().enumerate().map(leads).collect();
+    let risks = permissions.grants(host.home(), &[], &places).into_iter();
+    let on = iter::zip(&on, &places).zip(risks.map(|(risk, _)| risk));
+    let on: Vec<_> = on.collect();
     let var = |name: &str| env::var_os(name);
     let x11 = offers_x11(var);
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |group: &str, key: &str, title: &str, line: &str| {
         json!({"group": group, "key": key, "title": title, "line": line, "short": "",
                "value": "", "rating": "", "words": "", "label": "", "proposal": "",
-               "hint": "", "lacks": "", "reached": "", "choices": []})
+               "hint": "", "lacks": "", "reached": "",
+               "through": {"value": "", "rating": ""}, "choices": []})
     };
     let setting = |group: &str, row: Row, at: usize| {
         let (key, title, line, choices, label, _) = row;
+        let mut through = json!({"value": "", "rating": ""});
         let (line, short, reached, none) = match line {
             "" => {
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
                 let real = real_path(&unjudged(host.home(), name)).ok();
                 // By the paths of the places, and never by one that is no path.
-                let holds = |(_, place): &&(_, PathBuf)| {
+                let holds = |((_, place), _): &&((_, &String), _)| {
                     let lies = real.as_ref().is_some_and(|real| real.starts_with(place));
-                    at == 0 && place.is_absolute() && lies
+                    at == 0 && place.starts_with('/') && lies
                 };
-                let reached = on.iter().find(holds).map(|(folder, _)| {
-                    let folder = quoted(folder);
-                    format!("The app still reaches this folder through {folder}.")
+                let holds = on.iter().filter(holds);
+                let widest = holds.clone().max_by_key(|((of, _), _)| of.1 as usize);
+                let reached = widest.map(|(((folder, access), _), _)| {
+                    let (folder, level) = (quoted(folder), LEVELS[*access as usize + 1]);
+                    let rating = holds.map(|(_, risk)| risk).max();
+                    through = json!({"value": level.0, "rating": rating});
+                    let level = level.1;
+                    format!("The app still reaches this folder through {folder} ({level}).")
                 });
                 let (line, short) = about(host.home(), name, real.clone());
                 let none = real.filter(|real| matches!(real.try_exists(), Ok(false)));
@@ -913,7 +929,8 @@ fn rows(
         json!({"group": group, "key": key, "title": title, "line": line, "short": short,
                "value": choices[at].0, "rating": rating, "words": words, "label": label,
                "proposal": proposal, "hint": hint.map_or("", |hint| &hint.1),
-               "lacks": lacks, "reached": reached, "choices": each.collect::<Vec<_>>()})
+               "lacks": lacks, "reached": reached, "through": through,
+               "choices": each.collect::<Vec<_>>()})
     };
     let mut rows = vec![];
     for (group, _, settings) in GROUPS {

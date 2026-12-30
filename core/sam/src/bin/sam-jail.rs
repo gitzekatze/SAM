@@ -209,7 +209,8 @@
 //   more is on than it proposed, or what it proposed where less is; `hint`, what
 //   the app may miss by the setting, which at most one row says; `lacks`, what
 //   this computer lacks for it; and `reached`, through which folder that is on the
-//   app still reaches one that is off. A broken app has no rows, no risk and
+//   app still reaches one that is off, and at which level, which `through` holds as
+//   a `value` with the `rating` of that. A broken app has no rows, no risk and
 //   nothing that raises it. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
 //   missing or null; an empty text means none. The `scope` of a row is "preset" for a
