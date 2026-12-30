@@ -114,7 +114,7 @@ pub fn buttons() -> [(gtk::Button, gtk::Label); 2] {
 }
 
 impl Main {
-    // What the two buttons and their keys do, and Escape while the keyboard is in the bar.
+    // What the two buttons and their keys do, and Escape while the keyboard is in no page.
     pub fn undoes(self: &Rc<Self>) {
         let keys = gtk::ShortcutController::new();
         for (forth, [_, _, does, key, _]) in [false, true].into_iter().zip(BUTTONS) {
@@ -135,13 +135,17 @@ impl Main {
             let key = gtk::ShortcutTrigger::parse_string(key);
             keys.add_shortcut(gtk::Shortcut::new(key, Some(does)));
         }
-        // In a narrow window Escape leads back from a page. The toolkit does that only for a
-        // keyboard that is in the page, and the bar lies outside.
+        // In a narrow window Escape leads back from a page. The toolkit does that only while
+        // the keyboard is in the page. Here it is in the bar, on a message's button, or
+        // nowhere, as on a page that is grey. A dialog keeps the page beneath it.
         let main = self.clone();
         let back = gtk::CallbackAction::new(move |_, _| {
-            let page = main.front().filter(|page| page.is_mapped());
+            let page = main.front().filter(|page| {
+                let bare = main.window.visible_dialog().is_none();
+                main.split.is_collapsed() && page.is_mapped() && bare
+            });
             let pops = |page: adw::NavigationPage| page.activate_action("navigation.pop", None);
-            (main.split.is_collapsed() && page.is_some_and(|page| pops(page).is_ok())).into()
+            page.is_some_and(|page| pops(page).is_ok()).into()
         });
         let key = gtk::ShortcutTrigger::parse_string("Escape");
         keys.add_shortcut(gtk::Shortcut::new(key, Some(back)));
