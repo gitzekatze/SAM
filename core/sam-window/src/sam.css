@@ -61,6 +61,7 @@ button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }
   padding: 0;
   border-radius: 8px;
 }
+.sam-head label { min-height: 2.7em; }
 .sam-odd .sam-sign, .sam-frame {
   outline: 2px solid var(--accent-color);
   outline-offset: 4px;

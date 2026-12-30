@@ -575,13 +575,12 @@ impl Several {
             ));
         }
         // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting, or if a narrow window shows nothing else.
-        let here = !last.0.is_empty()
-            || self.sheet.content.focus_child().is_some()
-            || match self.split.is_collapsed() {
-                true => self.split.shows_content(),
-                false => nowhere,
-            };
+        // row of its setting. A narrow window shows one side alone, and in the other one the
+        // keyboard would be out of sight, and out of reach.
+        let here = match self.split.is_collapsed() {
+            true => self.split.shows_content(),
+            false => !last.0.is_empty() || self.sheet.content.focus_child().is_some() || nowhere,
+        };
         (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
