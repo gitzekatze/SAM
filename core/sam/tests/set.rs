@@ -12,5 +12,11 @@ mod common;
 fn sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes() {
     let replies = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/window/replies");
     let rows = include_str!("set.toml").replace("{replies}", replies);
-    common::rows("set", &rows);
+    // By this computer's own setting, which is on in CI's Ubuntu jobs (core/ci/cases.sh).
+    let set = std::fs::read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
+    let closed = match set.as_deref() {
+        Ok(b"1\n") => ", which this system closes to it outside SAM",
+        _ => "",
+    };
+    common::rows("set", &rows.replace("{closed}", closed));
 }

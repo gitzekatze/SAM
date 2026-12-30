@@ -291,7 +291,7 @@ Your computer
     All of /usr: off
         "files.all_of_usr" (off, true), if on: [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
     Sandboxes of its own: off
-        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
+        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach{closed}
 Menu Entries
     Hide other menu entries for this AppImage: true
         "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
@@ -692,7 +692,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
-- [Some access] build sandboxes, with more of the kernel in reach
+- [Some access] build sandboxes, with more of the kernel in reach{closed}
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] film you with your cameras while it runs, without asking you
@@ -1670,20 +1670,47 @@ echo; does $two $own=true >/dev/null; does $two $own=off; turn no
 python3 ask.py "$0" $two no true $own=true >said; turn no
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "engine.nested_sandboxes=off"]}, "ok": true}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "redo": ["appimage-app-1", "engine.nested_sandboxes=off", "appimage-two-1", "engine.nested_sandboxes=off"], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
+''']
+
+# Where the kernel closes user namespaces to a program that no rule of AppArmor names, as
+# on Ubuntu, the app gets something by SAM that it would not have without it, and SAM says
+# so in the same line. It goes by the kernel's setting: where that is not there, is off or
+# cannot be read, SAM says no more than anywhere else.
+closed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+asks() {
+    echo "$1:"; unshare -Urm /bin/sh -c 'mount --bind kernel /proc/sys/kernel; python3 ask.py "$@"' sh \
+        "$0" $app no true $two engine.nested_sandboxes=true | grep build
+}
+add; add Two; mkdir kernel; set=kernel/apparmor_restrict_unprivileged_userns
+asks none; echo 0 >$set; asks off; echo 1 >$set; asks on; rm $set; mkdir $set; asks unreadable
+''', '''
+none:
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+off:
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+on:
+- [Some access] build sandboxes, with more of the kernel in reach, which this system closes to it outside SAM: appimage-app-1, appimage-two-1
+unreadable:
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
 ''']
 
 # Each row says when SAM asks before it gives that, and what `set` does then is the same:
