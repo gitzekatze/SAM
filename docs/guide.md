@@ -287,7 +287,8 @@ by side in one table, with a line for each permission and a column for each app:
 - **A frame** marks the one app that lacks what all the others have.
 - **Click a line** to see which apps have what, with an explanation of the setting.
   *Choose Only These* leaves the apps of one kind. A folder that you added has *Remove*
-  there, which takes it off the list of all chosen apps.
+  there, which takes it off the list of all chosen apps. To add one, open the page of the
+  app.
 - *Overview* folds the areas, and shows for each app the sign of what gives it the most
   there. *Only differences* leaves the lines where the apps are not the same.
 
@@ -298,7 +299,8 @@ To find and choose apps:
 - The buttons *Running*, *Needs review* and *May not start* each leave the apps in
   the list of which that is true. An app may not start where it failed at once the
   last time, is damaged, or has a changed AppImage.
-- SAM leaves out apps that run, and names them at the top.
+- SAM leaves out apps that run, and names them at the top. There it also says why an app
+  has no column, for example as it is damaged: click that line to open the app's page.
 - SAM asks once before several apps get something risky, or *Sandboxes of its own*,
   and names each of them. It also asks before it takes from an app what it proposed
   for it. *Change Only the Others* then leaves that app as it is. The command line has
