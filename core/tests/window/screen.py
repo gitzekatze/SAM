@@ -233,11 +233,12 @@ def parts(*top):
 
 
 # Presses the key `letter` with Ctrl, and with the keys `more`. With Shift the toolkit wants
-# the capital, which the key of a real keyboard gives then, and the one of wtype does not.
+# the capital, which the key of a real keyboard gives then. wtype has it only as a text, and
+# takes the name of a key for the small one.
 def ctrl(letter, *more):
     still()
     down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
-    run("wtype", *down, "-k", letter.upper() if "shift" in more else letter, *up)
+    run("wtype", *down, *([letter.upper()] if "shift" in more else ["-k", letter]), *up)
 
 
 # Waits for a part whose name holds `text` and that `fits`. `step` is what the log
