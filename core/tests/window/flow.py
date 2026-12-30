@@ -133,6 +133,15 @@ key("F5")
 see("No locations yet")
 at(single)
 
+
+# The page of "asks" takes a yes once the person came past its last risky line, here with
+# the keyboard: the window has room for the first of the two alone.
+def passes():
+    creates(False)
+    line_at("X11 / XWayland")
+    creates(True)
+
+
 # A second start opens no window of its own, but hands over its file, and ends.
 # The file's page opens. Its head says how risky the app is as a whole, with the
 # app's name in a sentence of SAM's. Its first words say what to do. To go back,
@@ -152,7 +161,7 @@ for leaves, where in ("Escape", "Select an AppImage"), ("F10 Up Up Up Return", "
     see("Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox.")
     named()
     at("Think twice: ")
-    creates(True)
+    passes()
     assert sam("list")["apps"] == []
     run("grim", "new-app.png")
     key(leaves)
@@ -177,7 +186,7 @@ see("The app has no internet")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at(risky)
 see(risky, lambda part: {"X11 / XWayland", "Open the file manager"} <= {*part.get_name()[len(risky) :].split(". ")[0].split(", ")})
-creates(True)
+passes()
 turn("X11 / XWayland", "Off")
 turn("Open links without asking", "On")
 label("Risk of these settings: Dangerous")
@@ -211,6 +220,8 @@ nothing()
 # After "Create Sandbox" SAM stores what the page showed, and the app's own page
 # opens. The sentence at the top left out nothing that is on.
 run("sam-jail-gui", "asks.AppImage")
+at("Think twice: ")
+passes()
 press("Create Sandbox")
 see("Launch asks")
 may = [row["title"] for row in sam("info", "appimage-asks-1")["rows"] if row["rating"] and row["value"] != "off"]
@@ -873,7 +884,8 @@ assert values(sam("info", both[1])) == values(sam("presets")["presets"][0])
 # On the page of a new app the list stays at that preset. SAM judges all anew with it,
 # and stores nothing.
 run("sam-jail-gui", "asks.AppImage")
-creates(True)
+at("Think twice: ")
+passes()
 press("Apply the preset")
 see("Network access", lambda part: stands(part, "Off"))
 key("Escape")
@@ -1108,7 +1120,8 @@ gone("appimage-asks-1")
 size()
 see("Select an AppImage")
 run("sam-jail-gui", "asks.AppImage")
-creates(True)
+at("Think twice: ")
+passes()
 run("swaymsg", "kill")
 assert gui.wait(20) == 0
 see("", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))
