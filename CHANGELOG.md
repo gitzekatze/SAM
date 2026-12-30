@@ -36,13 +36,13 @@ words.
   setting where you chose something else. A pen marks what you changed yourself, and
   the filter "Changed" under "Several Apps" finds these apps. "Set Back…", or
   `sam-jail set ID like=proposal`, goes back to what SAM proposed, after a question.
-  `sam-jail --json info` has all of that, too. `sam-jail info` lists the settings by what an app can do with them at worst,
-  under "Goes out", "Sees and hears you", "Your files and passwords" and "Your
-  computer". [Permissions](docs/permissions.md) says of each what the app can do with
-  it, what is missing without it, and what is good to know.
-  Do not go back to an older copy of this new SAM after that. It calls each
-  app that this one added or updated, or whose files it keeps, broken and advises
-  to remove it, which deletes what the app saved.
+  `sam-jail --json info` has all of that, too. `sam-jail info` lists the settings by
+  what an app can do with them at worst, under "Goes out", "Sees and hears you", "Your
+  files and passwords" and "Your computer". [Permissions](docs/permissions.md) says of
+  each what the app can do with it, what is missing without it, and what is good to know.
+  Do not go back to an older copy of this new SAM after that. It calls each app that
+  this one added or updated, whose settings you changed, or whose files it keeps,
+  broken and advises to remove it, which deletes what the app saved.
 - The Permission Manager is back as "Several Apps", the second page of the window
   beside "One App". The apps that you choose stand side by side in one table, with a line
   for each permission. A sign changes one app, and the switch beside the name changes all
