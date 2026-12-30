@@ -13,6 +13,9 @@
 # each with its mode and checksum, and `same` compares that with the file
 # `before`, and that no kept file is left. `offers` asks GLib, by whose rules
 # desktops go, which it offers.
+#
+# `files` turns the switch for the files that the person opens with the app, and
+# `shows` tells what the entry then says of them, and what the desktop's list does.
 tools = '''
 exec 2>&1
 app=appimage-app-1 menu=.local/share/applications
@@ -41,6 +44,11 @@ same() { { sums; find $menu $login -name '*.sam-*'; } | diff before - && echo "a
 offers() {
     python3 -c 'from gi.repository import Gio
 print("offers", *sorted(a.get_id() for a in Gio.AppInfo.get_all() if a.get_id()[:4] != "sam-"))'
+}
+files() { "$0" set $app files.opened_files=$1 2>&1 | grep -e ' entry' -e '^SAM' -e running; }
+shows() {
+    desktop-file-validate --no-hints $entry; grep -e ^Name= -e ^Exec= -e MimeType= $entry
+    grep -qs "$app" $menu/mimeinfo.cache && echo "the desktop offers it" || echo "nothing offers it"
 }
 '''
 
@@ -498,11 +506,6 @@ format = 1
 Name=App
 MimeType=image/png;text/html;
 ''', '''
-files() { "$0" set $app files.opened_files=$1 2>&1 | grep -e ' entry' -e '^SAM' -e running; }
-shows() {
-    desktop-file-validate --no-hints $entry; grep -e ^Name= -e ^Exec= -e MimeType= $entry
-    grep -qs "$app" $menu/mimeinfo.cache && echo "the desktop offers it" || echo "nothing offers it"
-}
 kept() { cmp $entry mine && echo "as the person made it"; }
 add; shows; sed -i 's/^Name=.*/Name=Mine/' $entry; files read-only; shows
 sed -i 's/^MimeType=/&image\/gif;/' $entry; cp $entry mine; files read-write; kept
@@ -541,6 +544,54 @@ as the person made it
 {root}/turned/mine
 SAM changed the settings of appimage-app-1
 .local/share/applications/*.desktop
+''']
+
+# The same switch in a permissions file that an add hands in for the app that SAM has: the
+# entry follows it there too, or it would offer an app that takes no files. Where SAM may
+# write nothing in the menu folder, the entry stays, and SAM says so; it follows as the
+# person turns the switch again. A line with file types that they wrote beside SAM's own
+# stays under its name, so by that the desktop offers the app also while the switch is off.
+handed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+MimeType=image/png;
+''', '''
+add; echo 'files.opened_files = "read-only"' >>permissions.toml; add; shows
+echo 'format = 1' >permissions.toml; add; shows
+chmod a-w $menu; files read-only; chmod u+w $menu; shows
+files off; files read-only; shows; files off
+echo 'MimeType=image/gif;' >>$entry; files read-only; files off; shows
+''', '''
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+MimeType=image/png;
+the desktop offers it
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+nothing offers it
+sam-jail: "Open With" in your file manager stays as it was, as the menu entry "{root}/handed/.local/share/applications/sam-appimage-app-1.desktop" stays: "{root}/handed/.local/share/applications/sam-appimage-app-1.desktop": Permission denied (os error 13)
+SAM changed the settings of appimage-app-1
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+nothing offers it
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+MimeType=image/png;
+the desktop offers it
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+MimeType=image/gif;
+the desktop offers it
 ''']
 
 # The entries of others that start the AppImage without SAM, each named by the
