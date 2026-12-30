@@ -3,7 +3,7 @@
 # through the accessibility interface, as a screen reader finds them, and pressed
 # there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
-import collections, glob, json, os, socket, struct, subprocess, sys, time
+import collections, glob, json, os, re, socket, struct, subprocess, sys, time
 import gi
 
 gi.require_version("Atspi", "2.0")
@@ -463,13 +463,14 @@ RATED = [rating.lower().replace(" ", "-") for rating in RATINGS]
 
 # What the sentence above the list says of the reply `info`: what is risky, by its rating,
 # or else what is riskiest; below that all else that is on, but for the usual, and where
-# nothing is.
+# nothing is. A folder in the home begins with "~".
 def sentence(info):
     rows, worst = info["rows"], max(map(risk, info["rows"]))
+    title = lambda row: re.sub(f"^{re.escape(GLib.get_home_dir())}(?=/)", "~", row["title"])
     named = [at for at in (3, 2, 1) if (at > 1 or at == worst) and any(risk(row) == at for row in rows)]
-    says = [f"{RATINGS[at]}: {', '.join(row['title'] for row in rows if risk(row) == at)}" for at in named]
+    says = [f"{RATINGS[at]}: {', '.join(title(row) for row in rows if risk(row) == at)}" for at in named]
     none = "Nothing is on" if worst < 0 else "Nothing that is on raises the risk"
-    also = [row["title"] for row in rows if is_on(row) and row["label"] and risk(row) not in named]
+    also = [title(row) for row in rows if is_on(row) and row["label"] and risk(row) not in named]
     on = {row["area"] for row in rows if is_on(row)}
     shut = [area["title"] for area in info["areas"] if area["title"] not in on and not area["reached"]]
     below = [f"{leads}: {', '.join(what)}." for leads, what in (("Also", also), ("All off", shut)) if what]
@@ -490,8 +491,8 @@ def heading(area, rows):
 
 # Whether the part is the line of the setting `row`, and stands as SAM has it: its switch,
 # and beside that of a folder what the app may do there, only while it is on. What is risky
-# has SAM's full sentence in sight. A screen reader hears that in any case, and what the
-# line shows. A folder of the person's own is called by the last part of its path there, as
+# has its few words in sight in any window. A screen reader hears them of each line, and
+# SAM's full sentence. A folder of the person's own is called by the last part of its path there, as
 # the path itself follows.
 def line(part, row):
     inside, says = parts(part), part.get_description()
@@ -505,7 +506,7 @@ def line(part, row):
         (row["title"].rstrip("/").split("/")[-1] if own else row["title"]) in names
         and all(row[key] in says for key in ("line", "short", "reached", "proposal", "words"))
         and ("Would let the app " in says) == (bool(row["choices"]) and not is_on(row) and row["rating"] in RATED)
-        and (f"{rated(row['rating'])}: {row['words']}" in names) == (risk(row) > 1)
+        and (risk(row) < 2 or row["short"] in names)
         and row["reached"] in ["", *names]
         and turns == [is_on(row)] * bool(row["choices"])
         and ways(part) == [choice["title"] for choice in both if choice["value"] == row["value"]]

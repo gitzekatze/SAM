@@ -224,17 +224,21 @@ chosen("appimage-asks-1")
 top("asks")
 paints("f0b000", 6)
 switches = lambda: [box(part) for part in parts() if part.get_role_name() == "switch"]
-see("sam-jail-gui", lambda _: len({one.x for one in switches()}) == 1, "the switches stand in one column")
+column = lambda _: len({one.x for one in switches()}) == 1
+see("sam-jail-gui", column, "the switches stand in one column")
+flat = lambda part: part.get_role_name() == "label" and part.get_name().endswith(" on") and box(part).height < 24
+see(" on", flat, "how many are on stands in one line")
 run("grim", "list.png")
 
-# A click on a line explains its setting, also with the keyboard, and another one closes
-# that. What is open stays so where the page is built anew. No other line opens with it.
+# A click on a line explains its setting, also with the keyboard, with SAM's whole sentence
+# and what SAM does before it gives that, and another one closes it. What is open stays so where the page is built anew. No other line opens with it.
 rows = sam("info", "appimage-asks-1")["rows"]
 network, gpu = (next(row["more"] for row in rows if row["title"] == name) for name in ("Network access", "GPU acceleration"))
 none(network["with"], gpu["with"])
 line_at("Network access")
 key("Return")
-for says in network["with"], network["without"]:
+asks = "Think twice: use every network, and services on this computer. SAM asks you before it gives it."
+for says in network["with"], network["without"], asks:
     see(says)
 see("Network access", lambda part: has(part, "EXPANDED") and network["without"] in part.get_description())
 none(gpu["with"])
@@ -422,6 +426,7 @@ for folder in "home/own", "home/own/in":
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
     at(folder)
     see(folder, lambda part, end=folder: part.get_name().endswith(end) and ways(part) == ["Read-only"])
+see("sam-jail-gui", column, "the switches stand in one column")
 size("360x294")
 see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width)
 run("grim", "folders-smallest.png")

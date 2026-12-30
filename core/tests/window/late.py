@@ -371,7 +371,7 @@ pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
-see("LANG", lambda part: "Think twice: start with it" in lines(part) and "start with it" in part.get_description())
+see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
@@ -630,7 +630,7 @@ size("1400x600")
 key("F5")
 see("Folder 21")
 heads = [part for part in parts() if part.get_role_name() == "label" and part.get_name() == "Sandboxed"]
-whole = max(box(part).width for part in heads if box(part).x > 500)  # Right of the list.
+whole = max(box(part).width for part in heads if box(part).x > 340)  # Right of the list.
 size("360x294")
 beside(False)
 size("360x660")
