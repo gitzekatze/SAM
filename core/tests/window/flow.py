@@ -396,7 +396,7 @@ for keys, state in ("space Up", "No access"), ("space Down", "Read-only"), ("spa
     time.sleep(1)  # More than SAM takes to store it and to build the page anew.
     at("home/own/in", state)
 label("Extra read-only folders", f'read "{GLib.get_current_dir()}/home/own"')
-see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own".')
+see(f'The app still reaches this folder through "{GLib.get_current_dir()}/home/own" (Read-only).')
 run("grim", "folders.png")
 page("appimage-calm-1")
 key("Tab")
