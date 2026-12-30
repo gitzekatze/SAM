@@ -641,7 +641,9 @@ impl Table<'_> {
             let names = self.names(&ids).join(", ");
             all.push(format!("{how}: {names}"));
             let (how, names) = (label(&format!("{how}:"), &["heading"]), label(&names, &[]));
-            how.set_yalign(0.0);
+            // On one line, also beside the higher button.
+            how.set_valign(gtk::Align::BaselineCenter);
+            names.set_valign(gtk::Align::BaselineCenter);
             names.set_hexpand(true);
             let both = beside(8, &[how.upcast_ref(), names.upcast_ref()]);
             columns.below(NARROW, &both, "orientation", DOWN);
@@ -693,7 +695,15 @@ impl Table<'_> {
                 says.push((String::new(), why));
             }
             says.push((String::new(), cell.reached.clone()));
-            says.extend(judges(cell));
+            // What it gives the others is said once, also for an app that lacks just that.
+            let gives = |other: &&&Row| {
+                on(other) && (&other.rating, &other.words) == (&cell.rating, &cell.words)
+            };
+            let mut like = (*cell).clone();
+            if let Some(other) = line.cells.iter().flatten().find(gives) {
+                like.value.clone_from(&other.value);
+            }
+            says.extend(judges(&like));
             for one in says.into_iter().filter(|(_, says)| !says.is_empty()) {
                 match own.iter_mut().find(|(other, _)| *other == one) {
                     Some((_, ids)) => ids.push(app.app.clone()),
