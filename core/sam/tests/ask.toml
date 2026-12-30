@@ -88,7 +88,7 @@ for line in sam.stdout:
         for grant in may:
             print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
         if page:
-            rows, _, _ = page.pop("rows"), page.pop("groups"), page.pop("areas")
+            rows, _ = page.pop("rows"), page.pop("areas")
             with open("rows", "w") as file:
                 json.dump(rows, file)
             on = [row for row in rows if row["value"] != "off"]
