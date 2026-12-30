@@ -998,6 +998,7 @@ run("grim", "set-back.png")
 press("Set Back")
 message('SAM changed "calm": back to SAM\'s proposal')
 page("appimage-calm-1")
+at("Risk of these settings")
 assert not marked("appimage-calm-1")
 view("Several Apps")
 others = [id for id in both if marked(id)]
