@@ -896,6 +896,7 @@ run("rm", "stand-in/slow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
 see("New preset")
+gone("Said after")  # The app's page. The toolkit still tells of a page that another one replaced.
 
 # So does the page beneath the Permission Manager, which was open before that yes.
 gone('SAM updated "Example"')
@@ -993,6 +994,7 @@ at("Check Again")
 key("Escape")
 time.sleep(1)  # More than a page takes to go.
 see("Log of appimage-example-1")
+none("Select an AppImage")
 key("Escape")
 see("Select an AppImage")
 
