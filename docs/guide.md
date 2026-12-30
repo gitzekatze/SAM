@@ -273,34 +273,34 @@ list, where a narrow window shows an ×. That never deletes the folder itself.
 ### Several apps at once
 
 *Several Apps*, at the top of the window, shows all sandboxed apps at once. In a narrow
-window it stands at the bottom.
-Coloured labels show at a glance how each app is and what it may do now:
+window it stands at the bottom. Check the apps that you want to look at. They stand side
+by side in one table, with a line for each permission and a column for each app:
 
-- **Green** stands for an app that runs in its sandbox.
-- **Grey** is ordinary. A label with only an outline stands for something that
-  the app may read but not change.
-- **Amber** is for what SAM rates *Think twice*, and for an app that needs you
-  before it starts.
-- **Red** is for what SAM rates *Dangerous*, and for an app that is damaged or
-  runs without a part of its protection.
+- **A sign** in the table says how the permission stands for that app, as on the app's own
+  page. What each sign means stands below the table. Click it to change that app alone:
+  a folder then shows its choices, and a start option leads to the page of the app. The
+  name of an app at the top of its column leads there, too.
+- **The switch** beside the name changes all chosen apps. Halfway it stands where only
+  some of them have the permission, for example "2 of 6". Switched on, a folder goes only
+  to the apps that lack it, for reading only, and the others keep what they have. The
+  choice beside that switch, *Read-only* or *Read & write*, is one for all of them.
+- **A frame** marks the one app that lacks what all the others have.
+- **Click a line** to see which apps have what, with an explanation of the setting.
+  *Choose Only These* leaves the apps of one kind. A folder that you added has *Remove*
+  there, which takes it off the list of all chosen apps. To add one, open the page of the
+  app.
+- *Overview* folds the areas, and shows for each app the sign of what gives it the most
+  there. *Only differences* leaves the lines where the apps are not the same.
 
-What every app with a window may do has no label, and neither do a few settings
-of little risk. The page of the app shows everything.
+To find and choose apps:
 
-Search the apps, and check the ones that you want to look at:
-
+- The search finds an app by its name, its ID, its file, and by what it may do: type
+  "webcam" for all apps that may use yours.
 - The buttons *Running*, *Needs review* and *May not start* each leave the apps in
   the list of which that is true. An app may not start where it failed at once the
   last time, is damaged, or has a changed AppImage.
-- Click a label above the list to see only the apps that have it, once more for only
-  those that do not, and a third time for all. Apps of which SAM cannot tell what they
-  may do are hidden meanwhile.
-- **One app** has the same settings there as on its own page, but in groups, with a
-  list to choose from where that page has a switch and two choices. *Open App Page* leads to that page.
-- **Several apps** stand side by side: each permission has a row for each value that
-  it has among them, for example "No network for 2 of the 3 selected apps". A change
-  there is one of all apps in that row. The arrow at its end shows each of them, to
-  change one alone. SAM leaves out apps that run, and names them at the top.
+- SAM leaves out apps that run, and names them at the top. There it also says why an app
+  has no column, for example as it is damaged: click that line to open the app's page.
 - SAM asks once before several apps get something risky, or *Sandboxes of its own*,
   and names each of them. It also asks before it takes from an app what it proposed
   for it. *Change Only the Others* then leaves that app as it is. The command line has
@@ -309,7 +309,8 @@ Search the apps, and check the ones that you want to look at:
   The window says how many of the chosen apps are hidden.
 - Click a check mark, or press the space bar on a row, to choose an app beside the
   others. A click on the row chooses that app alone. Hold Shift to choose all from
-  the last one up to this one. *Select all* chooses every app that the list shows.
+  the last one up to this one. *Select all* chooses every app that the list shows, and
+  *Clear* none.
 - In a narrow window, *Change Them* leads from the list to the settings.
 
 ### Undo and redo

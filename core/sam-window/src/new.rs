@@ -222,8 +222,8 @@ impl NewPage {
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = new)]
             self,
-            move |key: &str, part: &[String], value: &str| {
-                new.last.replace((key.into(), part.to_vec()));
+            move |part: &str, key: &str, _: &[String], value: &str| {
+                new.last.replace((key.into(), part.into()));
                 new.says(serde_json::json!([key, value]).to_string());
             }
         ));

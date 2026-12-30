@@ -16,8 +16,7 @@ words.
   window, `sam-jail-gui`, which shows your apps on the left and the settings
   of the one you choose on the right. `sam-jail help` lists the commands, and
   [docs/json.md](docs/json.md) describes the replies for scripts.
-- Coloured labels in the window say how each app is, for example "Sandboxed". Under
-  "Several Apps" they also say what it may do, for example "Full network".
+- Coloured labels in the window say how each app is, for example "Sandboxed".
   Amber and red ones deserve a second look.
 - The window finds your apps by their name, their ID or their file, and shows
   all, the sandboxed ones alone, or those without a sandbox. While something is
@@ -43,10 +42,11 @@ words.
   app that this one added or updated, or whose files it keeps, broken and advises
   to remove it, which deletes what the app saved.
 - The Permission Manager is back as "Several Apps", the second page of the window
-  beside "One App": all your sandboxed apps and the labels for what each may do.
-  Choose one app to change its settings, or several to compare them and to change them
-  together, by one question. Filters leave the apps that have a label or do not, run,
-  need a review, or may not start.
+  beside "One App". The apps that you choose stand side by side in one table, with a line
+  for each permission. A sign changes one app, and the switch beside the name changes all
+  of them, by one question. It stands halfway where only some have the permission. The
+  search finds apps also by what they may do, and filters leave those that run, need a
+  review, or may not start.
   [The guide](docs/guide.md#several-apps-at-once) says how.
 - *Undo* and *Redo* at the top of the window, or Ctrl+Z and Ctrl+Shift+Z, take the
   changes of your apps' settings back and make them again, one by one. SAM asks again

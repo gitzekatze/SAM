@@ -9,11 +9,9 @@
 // such a part elsewhere.
 #![expect(clippy::disallowed_types)]
 
-use crate::call::{Grant, Question, Row, Settings};
-use crate::look;
+use crate::call::{Grant, Question, Row};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
-use std::cell::RefCell;
 use std::path::Path;
 use std::time::Duration;
 
@@ -75,11 +73,6 @@ pub fn entry(title: &str) -> adw::EntryRow {
         .build()
 }
 
-// A row that opens to show more rows; `title` is the window's own.
-pub fn expander(title: &str) -> adw::ExpanderRow {
-    adw::ExpanderRow::builder().title(title).build()
-}
-
 pub fn group(title: &str) -> adw::PreferencesGroup {
     leads(title, "")
 }
@@ -92,12 +85,12 @@ pub fn leads(title: &str, says: &str) -> adw::PreferencesGroup {
         .build()
 }
 
-// Adds `child` to `page` in a group of its own, as a page puts space between its
-// groups only.
-pub fn alone(page: &adw::PreferencesPage, child: &impl IsA<gtk::Widget>) {
-    let alone = group("");
-    alone.add(child);
-    page.add(&alone);
+// The group for SAM's advice on settings, of which a screen reader hears what it is.
+pub fn advice() -> adw::PreferencesGroup {
+    let says = "What SAM noticed. An arrow leads to the setting, and changes nothing.";
+    let advice = group("Advice");
+    advice.update_property(&[gtk::accessible::Property::Description(says)]);
+    advice
 }
 
 #[expect(clippy::disallowed_methods)]
@@ -175,9 +168,8 @@ pub fn risk(rating: &str) -> usize {
 
 // Has the `row` of something that an app may do say all of it: a screen reader
 // hears `full` after what the row shows, unless that holds it already, and the
-// mouse finds it there. Where the `rating` is not empty, it stands as a label
-// before what changes the setting.
-pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::Widget {
+// mouse finds it there.
+pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str) -> gtk::Widget {
     let row = row.upcast_ref::<adw::ActionRow>();
     let mut says = row.subtitle().unwrap_or_default().to_string();
     if !says.contains(full) {
@@ -185,88 +177,7 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::W
     }
     row.set_tooltip_text(Some(full));
     row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
-    if !rating.is_empty() {
-        ahead(row, &look::overall("", rating));
-    }
     row.clone().upcast()
-}
-
-// Puts `part` before what changes the setting of `row`: the toolkit puts it last,
-// after the switch or the list.
-pub fn ahead(row: &impl IsA<gtk::Widget>, part: &impl IsA<gtk::Widget>) {
-    if let Some(row) = row.dynamic_cast_ref::<adw::ActionRow>() {
-        row.add_suffix(part);
-    }
-    if let Some(end) = part.parent() {
-        part.insert_after(&end, gtk::Widget::NONE);
-    }
-}
-
-// Gives `row` an arrow at its end, which `says` what it does. While that is on, the rows
-// that `builds` makes stand below, in the same list: a row that only held a list of its
-// own would hold up the Tab key.
-pub fn unfolds(row: &gtk::Widget, says: &str, builds: impl Fn() -> Vec<gtk::Widget> + 'static) {
-    let arrow = gtk::ToggleButton::builder()
-        .icon_name("pan-down-symbolic")
-        .tooltip_text(says)
-        .css_classes(["flat"])
-        .valign(gtk::Align::Center)
-        .build();
-    let Some(row) = row.downcast_ref::<adw::ActionRow>() else {
-        return;
-    };
-    row.add_suffix(&arrow);
-    let (row, below) = (row.downgrade(), RefCell::new(vec![]));
-    arrow.connect_active_notify(move |arrow| {
-        let Some(row) = row.upgrade() else { return };
-        let Some(list) = row.parent().and_downcast::<gtk::ListBox>() else {
-            return;
-        };
-        below.take().iter().for_each(|one| list.remove(one));
-        if arrow.is_active() {
-            let rows = builds();
-            for one in rows.iter().rev() {
-                one.add_css_class("sam-alone");
-                list.insert(one, row.index() + 1);
-                crate::window::grey(one);
-            }
-            below.replace(rows);
-        }
-    });
-}
-
-// Adds to the page `shown` how much the app can reach by `settings`: how risky all
-// of it is together; what is on, the riskiest first, but nothing harmless, in a row
-// that opens; and what this computer lacks for the app.
-pub fn overview(shown: &adw::PreferencesPage, settings: &Settings) {
-    let about = settings.groups.first();
-    let all = about.map_or_else(|| group(""), |about| leads(&about.title, &about.line));
-    shown.add(&all);
-    let first = row("Risk of these settings", &settings.raises);
-    all.add(&whole(&first, &rated(&settings.risk), &settings.risk));
-    let what = |row: &&Row| {
-        let mut what = row.title.clone();
-        // What has two choices says enough by its name.
-        let list = row.choices.iter().filter(|_| row.choices.len() > 2);
-        for one in list.filter(|one| one.value == row.value) {
-            what += &format!(" ({})", one.title.to_lowercase());
-        }
-        what
-    };
-    let on = settings.rows.iter().filter(|row| row.risk() > Some(0));
-    let mut on: Vec<_> = on.collect();
-    on.sort_by_key(|row| 3 - risk(&row.rating));
-    if !on.is_empty() {
-        let opens = expander("What raises the risk");
-        for one in on {
-            let row = row(&what(&one), "");
-            opens.add_row(&whole(&row, &one.says(), &one.rating));
-        }
-        all.add(&opens);
-    }
-    for row in settings.rows.iter().filter(|row| !row.lacks.is_empty()) {
-        all.add(&warning(&row.lacks, ""));
-    }
 }
 
 // The row of something that a person has to see before anything else.
@@ -277,11 +188,17 @@ pub fn warning(title: &str, subtitle: &str) -> adw::ActionRow {
 // The hint of the setting `one`: what the app may miss, and what the setting would give.
 // Its arrow `leads` there, and changes nothing, as an app can cause such a hint itself.
 pub fn arrow(one: &Row, leads: impl Fn() + 'static) -> gtk::Widget {
-    let hint = hint(&one.hint, &one.says());
-    hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    hint.set_activatable(true);
-    hint.connect_activated(move |_| leads());
-    whole(&hint, &format!("Go to \"{}\"", one.title), "")
+    let to = format!("Go to \"{}\"", one.title);
+    goes(&hint(&one.hint, &one.says()), &to, leads)
+}
+
+// Has a click on `row` lead on, by what `leads` there. An arrow at its end says so, and `to`
+// says where.
+pub fn goes(row: &adw::ActionRow, to: &str, leads: impl Fn() + 'static) -> gtk::Widget {
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.set_activatable(true);
+    row.connect_activated(move |_| leads());
+    whole(row, to)
 }
 
 // A line for something that an app may do, by its rating and SAM's words. What is risky

@@ -58,8 +58,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `raises`, `areas` with `title` and `reached`, `groups` with `title` and `line`; in `rows` `area`, `group`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `raises`, `areas` with `title` and `reached`, `groups` with `title` and `line`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `group`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `label`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -109,11 +109,9 @@ window or for people, and may change or go at any time.
   quotes: without them, all of `short` is the folder's path, whatever its name says.
   `more` explains the row in three texts, which stand in [Permissions](permissions.md)
   too: what the app can do `with` it, what is missing `without` it, and what is good to
-  `know`. All of these may be empty.
-- `scope` in a row is `preset` for a setting that the window changes for several
-  apps at once and that a preset holds, `apps` for one that it changes so too, but
-  no preset holds, and `app` for one that it shows only on an app's own page. The
-  list `apps` in a row is empty, except where `info` names several apps (below).
+  `know`. All of these may be empty. `usual` is whether almost every app with a window has
+  the setting, or it says little, so that who sums up what is on need not name it.
+- `apps` in a row is an empty list, except where `info` names several apps (below).
 - `undo` in the reply of `set` is what takes the change back, in the form that the
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as
@@ -149,16 +147,12 @@ window or for people, and may change or go at any time.
   and `others`. It has one field more. `left_out`: a sentence for each app that
   SAM cannot show, for example because its settings need a review. Where no app is
   left, `ok` is false. An app that the person removed, with its files kept, is
-  shown like any other: `list` tells which these are. In `rows` a setting has a row
-  for each value that it has among the apps, and the row's `apps` are the IDs of the
-  apps with this value. Two rows may have the same `key` and `value`, as apps for which SAM
-  shows a folder read-only, although they may change it, have a row of their own,
-  whose `words` say why, and so have those that still reach a folder which is off, as
-  `reached` says. `rating` and `words` are those of the app for which the setting
-  is riskiest, or of the first one named where several are equally risky. The
-  `rating` of a choice is the highest that it would bring to an app of that row
-  alone, so whoever changes a setting for all apps takes the highest of all rows
-  with its `key`.
+  shown like any other: `list` tells which these are. In `rows` stand the rows of each
+  app as in the reply for it alone, but those that are the same for several are one, and
+  a row's `apps` are the IDs of its apps. So rows may have the same `key` and `value`,
+  as one setting can be riskier for one app than for another. A folder that only some of
+  the apps have in their lists has a row for the others too. Its `value` is empty, and
+  all else is as if the folder were off there.
 - `presets` lists the person's presets by name. `set` and `remove` with
   `preset:NAME` give `preset`, its name, and nothing else; that is promised. To
   save over a preset, or to delete one, SAM asks, and a script gets the answer

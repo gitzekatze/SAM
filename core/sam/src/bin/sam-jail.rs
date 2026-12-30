@@ -191,22 +191,18 @@
 //   order, each with the title of its `area`, or an empty one where it is no
 //   permission. An area has its `title`, and `reached` names what is on in another
 //   one, but by which the app gets at what this one is about, or is empty. The
-//   `risk` is the rating of all that is on, and `raises` a sentence on what raises
-//   it. A row has a short `title` and a `line` of what it is for, which names a user
+//   `risk` is the rating of all that is on. A row has a short `title` and a `line` of what it is for, which names a user
 //   folder's place, and where any folder leads, if that is elsewhere. For beside its
 //   switch it has a few words (`short`), of a folder its path, and `more` explains it
 //   in three texts: what the app can do with it, what is missing `without` it, and
-//   what is good to `know`. All of these may be empty. The `groups`, each with a
-//   `title` and a `line` of what it is about, and the `group` of a row are the parts
-//   of today's page in the window. A row's `words` (sam::risk) say what it gives the
-//   app beside the rest, for one that is off what its first choice would give,
-//   and at the end why SAM shows its folder read-only although the app may change
-//   it; for one rated "refused" they say why a place rule refuses it. Each of its
-//   choices has the `rating` that it would bring, "off" an empty one, but where the
-//   app could then change what it may only read now. Its `label` is a word or two
-//   for a glance at what is on, empty where SAM has none; rows may share one, as
-//   the folders beside the usual ones do. A row without choices only tells
-//   something where it has no key. With one it takes a text, "launch.arguments" and
+//   what is good to `know`. All of these may be empty. A row's `words` (sam::risk) say
+//   what it gives the app beside the rest, for one that is off what its first choice
+//   would give, and at the end why SAM shows its folder read-only although the app may
+//   change it; for one rated "refused" they say why a place rule refuses it. Each of
+//   its choices has the `rating` that it would bring, "off" an empty one, but where the
+//   app could then change what it may only read now. `usual` is whether a glance at what
+//   is on may leave the row out. A row without choices only tells something where it
+//   has no key. With one it takes a text, "launch.arguments" and
 //   "variable:NAME" with the one that is set as `value`, or adds what follows the
 //   key, "folder:" a folder and "variable:" a variable. Four sentences of a row
 //   are empty where there is nothing to say: `proposal`, what SAM recommends where
@@ -214,20 +210,18 @@
 //   the app may miss by the setting, which at most one row says; `lacks`, what
 //   this computer lacks for it; and `reached`, through which folder that is on the
 //   app still reaches one that is off, and at which level, which `through` holds as
-//   a `value` with the `rating` of that. A broken app has no rows, no risk and
-//   nothing that raises it. The `path` and the `key` are exact, to hand back and
+//   a `value` with the `rating` of that. A broken app has no rows and
+//   no risk. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
-//   missing or null; an empty text means none. The `scope` of a row is "preset" for a
-//   setting that a person sets for several apps at once and that a preset holds,
-//   "apps" for one that they set so too, but no preset holds, and "app" for one that
-//   is only on an app's own page. Of several apps there are only `risk`, `raises`,
-//   `areas`, `groups`, `rows` and `left_out`, a sentence for each app that SAM cannot
-//   show. A setting has a row for each value that it has among them,
-//   with the `apps` that have it; that list is empty in any other reply.
+//   missing or null; an empty text means none. Of several apps there are only `risk`,
+//   `areas`, `rows` and `left_out`, a sentence for each app that SAM cannot show. A row
+//   that is the same for several of them is one, with the `apps` for which it holds;
+//   that list is empty in any other reply. The `value` is empty for a folder that only
+//   others of them have in their lists.
 // - presets: its `presets` in the order of their names, each with its `name`, which
 //   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,
-//   `raises`, `areas`, `groups` and `rows` as info has them, but only the rows that a
-//   preset holds.
+//   `areas` and `rows` as info has them, but only the rows that a preset
+//   holds.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
@@ -245,7 +239,7 @@
 //
 // The question about a new app without a file handed in has a page
 // (apps::page): `calls`, `shown` and `says` may be shown as they are, and `rows`,
-// `areas`, `groups`, `risk` and `raises` have the form of info's. Each line of the
+// `areas` and `risk` have the form of info's. Each line of the
 // question's `may` is in the `words` of a row that is on, with the same place
 // where it names a folder. There the answer may also be a change, a line of JSON
 // such as ["network.access","off"], with the `key` of a row and the value of one
@@ -619,10 +613,10 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
         let [area, key, title, value, rating, words] =
             ["area", "key", "title", "value", "rating", "words"].map(|key| text(row, key));
         // What is no permission has none.
-        let name = if area.is_empty() {
-            text(row, "group")
-        } else {
-            area
+        let name = match (area, key) {
+            ("", "") => "Always",
+            ("", _) => "Menu Entries",
+            _ => area,
         };
         // What adds a folder or a variable, and launch arguments that are not there.
         if value.is_empty() && !key.is_empty() {

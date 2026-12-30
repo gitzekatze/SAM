@@ -3,8 +3,7 @@
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
 # hold, list only once the file `hangs` is gone, and info once `slow` is. For
-# several apps info gives several.json. It and set add to `calls` what they got then,
-# and where `second` is there, info gives its reply and makes that `slow` for the next.
+# several apps info gives several.json. It and set add to `calls` what they got then.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
 # `late` is gone. A ".png" is no AppImage. It refuses to take one away.
@@ -79,7 +78,7 @@ locations*)
     ;;
 info\ *\ ?*)
     echo "$*" >>calls
-    mv second slow 2>/dev/null || gone slow
+    gone slow
     exec tr -d '\n' <several.json
     ;;
 info*)

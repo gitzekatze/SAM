@@ -55,15 +55,12 @@ pub struct Page {
 }
 
 // What an app's page shows of what the app may do, the same for both kinds of
-// page: how risky all that is on is together, if anything is, and what raises
-// that; the areas of the list (panel.rs); the groups, of which the first is about them
-// all; and a row for each setting, and for each thing that the app may always do.
-#[derive(serde::Deserialize, PartialEq)]
+// page: how risky all that is on is together, if anything is; the areas of the list
+// (panel.rs); and a row for each setting, and for each thing that the app may always do.
+#[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Settings {
     pub risk: String,
-    pub raises: String,
     pub areas: Vec<Area>,
-    pub groups: Vec<Group>,
     pub rows: Vec<Row>,
 }
 
@@ -73,12 +70,6 @@ pub struct Settings {
 pub struct Area {
     pub title: String,
     pub reached: String,
-}
-
-#[derive(serde::Deserialize, PartialEq)]
-pub struct Group {
-    pub title: String,
-    pub line: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -241,18 +232,18 @@ pub struct Log {
 pub struct Row {
     // The title of its area, or none for what is no permission.
     pub area: String,
-    pub group: String,
     pub key: String,
     pub title: String,
     // What it is for, in plain words, and in a few, which for a folder are its path.
     pub line: String,
     pub short: String,
     pub more: More,
+    // It is empty where only others of several apps have the folder in their lists.
     pub value: String,
     pub rating: String,
     pub words: String,
-    // A word or two for a glance at what is on, or none.
-    pub label: String,
+    // Whether almost every app has it, so that a glance at what is on leaves it out.
+    pub usual: bool,
     // Each empty, or a sentence: that SAM proposed something else, what the app
     // may miss by this setting, what this computer lacks for it, and through which
     // folder that is on the app still reaches this one, which is off.
@@ -262,23 +253,12 @@ pub struct Row {
     pub reached: String,
     // What the app may do in it then, both empty without `reached`.
     pub through: Through,
-    // Which apps it is about, on the page of several, else none; and whether a
-    // person sets it for several at once: not where this is "app".
+    // Which apps it is about, on the page of several, else none.
     pub apps: Vec<String>,
-    pub scope: String,
     pub choices: Vec<Choice>,
 }
 
 impl Settings {
-    // Its rows as a page in SAM's groups has them: SAM gives them in the order of its
-    // areas.
-    pub fn grouped(&self) -> Vec<&Row> {
-        let group = |row: &&Row| (self.groups.iter()).position(|group| group.title == row.group);
-        let mut rows: Vec<_> = self.rows.iter().collect();
-        rows.sort_by_key(group);
-        rows
-    }
-
     // Its areas, and those that only its rows name, so that none of these goes unseen.
     pub fn areas(&self) -> Vec<Area> {
         let mut all = self.areas.clone();
@@ -295,7 +275,14 @@ impl Settings {
 impl Row {
     // Whether it is off. The word is a text like any other where there is no choice.
     pub fn off(&self) -> bool {
-        self.value == "off" && !self.choices.is_empty()
+        ["", "off"].contains(&&self.value[..]) && !self.choices.is_empty()
+    }
+
+    // The choice that holds, unless there is none, or the window does not know it.
+    pub fn now(&self) -> Option<&Choice> {
+        self.choices
+            .iter()
+            .find(|choice| choice.value == self.value)
     }
 
     // How risky it is (ask::risk), if it is on and rated.

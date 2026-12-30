@@ -17,6 +17,7 @@ mod panel;
 mod presets;
 mod several;
 mod signs;
+mod table;
 mod undo;
 mod window;
 

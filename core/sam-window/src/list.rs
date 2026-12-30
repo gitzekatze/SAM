@@ -38,9 +38,9 @@ pub fn icon(file: &str, size: i32) -> gtk::Image {
     image
 }
 
-// A row with the icon `image`, `name` on one line, `about` and the labels `tags`
-// below it, and at the end the labels `is`, which a screen reader hears of first: it
-// reads by itself only what describes the row. The texts ask for little room and
+// A row with the icon `image`, `name` on one line, `about` below it, and at the end the
+// labels `is`, which a screen reader hears of first: it reads by itself only what
+// describes the row. The texts ask for little room and
 // get all that is left: `name` is cut short at `cut`, and the first line of `about`
 // where it would take more than three, but what SAM says below that never is. Where
 // that is not enough, what stands at the end goes below them. Also gives the parts
@@ -51,7 +51,6 @@ pub fn row(
     cut: pango::EllipsizeMode,
     about: &str,
     is: &[Label],
-    tags: &[Label],
 ) -> (ListBoxRow, gtk::Box, adw::WrapBox) {
     let line = |says: &str, styles: &[&str]| {
         Label::builder()
@@ -77,16 +76,8 @@ pub fn row(
         }
         text.append(&more);
     }
-    if !tags.is_empty() {
-        // They ask for one line: the toolkit makes a row at least as high as its texts
-        // are at the width that they ask for, however wide it is.
-        text.append(&room(tags));
-    }
-    let words = |labels: &[Label]| {
-        let words: Vec<_> = labels.iter().map(|label| label.label()).collect();
-        words.join(", ")
-    };
-    let says = format!("{}\n{about}\n{}", words(is), words(tags));
+    let words: Vec<_> = is.iter().map(|label| label.label()).collect();
+    let says = format!("{}\n{about}", words.join(", "));
     let end = room(is);
     end.set_valign(Align::Center);
     end.prepend(&text);
@@ -190,16 +181,16 @@ impl Main {
         row.is_ancestor(rows).then(|| row.widget_name())
     }
 
-    // The icon in small. A page has many of the same, so the window reads the file only
-    // once, until the list shows anew.
+    // The icon in small. The page of several apps is built anew after each change, so the
+    // window reads the file only once, until the list shows anew.
     pub fn small(&self, file: &str) -> gtk::Image {
         let mut icons = self.icons.borrow_mut();
-        let seen = icons.entry(file.into()).or_insert_with(|| icon(file, 16));
+        let seen = icons.entry(file.into()).or_insert_with(|| icon(file, 24));
         match seen.paintable() {
-            None => icon("", 16),
+            None => icon("", 24),
             Some(seen) => gtk::Image::builder()
                 .paintable(&seen)
-                .pixel_size(16)
+                .pixel_size(24)
                 .build(),
         }
     }
@@ -293,7 +284,7 @@ impl Main {
                 _ => pango::EllipsizeMode::End,
             };
             let is = [state(app.is())];
-            let (row, ..) = row(&app.icon, &app.name, cut, says.trim(), &is, &[]);
+            let (row, ..) = row(&app.icon, &app.name, cut, says.trim(), &is);
             row.set_tooltip_text(Some(&app.shown));
             row.set_widget_name(&app.app);
             let id = app.app.clone();
@@ -327,7 +318,7 @@ impl Main {
             let (folder, name) = file.shown.rsplit_once('/').unwrap_or_default();
             // Its version stands at the end.
             let cut = pango::EllipsizeMode::Middle;
-            let (row, _, end) = row("", name, cut, folder, &[state("")], &[]);
+            let (row, _, end) = row("", name, cut, folder, &[state("")]);
             row.set_tooltip_text(Some(&file.shown));
             row.set_widget_name(&file.path);
             let (path, of) = (PathBuf::from(&file.path), file.of.clone());
