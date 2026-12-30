@@ -296,7 +296,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .build();
     // Larger text needs more room for both sides, but smaller text no less; and in
     // the smallest window it needs more for the three filters, too, and leaves no
-    // place that a setting's value could keep (sam.css). The bar has no room there for
+    // place that the name of a preset could keep (sam.css). The bar has no room there for
     // the two pages, nor for the words on its buttons. Of the breakpoints that
     // fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};

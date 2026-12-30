@@ -50,18 +50,9 @@ pub fn hint(title: &str, subtitle: &str) -> adw::ActionRow {
     signed("dialog-information-symbolic", &["accent"], title, subtitle)
 }
 
-pub fn switch(title: &str, subtitle: &str, on: bool) -> adw::SwitchRow {
-    let row = plain(adw::SwitchRow::new(), title, subtitle);
-    row.set_active(on);
-    row
-}
-
-// A list of `choices`, of which the one of the number `now` holds.
-pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw::ComboRow {
-    let row = plain(adw::ComboRow::new(), title, subtitle);
-    row.set_model(Some(&gtk::StringList::new(choices)));
-    row.set_selected(now as u32);
-    row
+// A list to choose from, once it has a model.
+pub fn choice(title: &str, subtitle: &str) -> adw::ComboRow {
+    plain(adw::ComboRow::new(), title, subtitle)
 }
 
 // A field for a text, with a pencil, and with the toolkit's button once the person types;
@@ -228,7 +219,8 @@ fn line(rating: &str, words: &str) -> gtk::Widget {
 // something in that is dangerous, so that nobody grants it by habit.
 pub fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
     let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
-    let sure = dangerous.then(|| switch("I understand what is Dangerous here", "", false));
+    let switch = |says: &str| plain(adw::SwitchRow::new(), says, "");
+    let sure = dangerous.then(|| switch("I understand what is Dangerous here"));
     sure.inspect(|sure| all.add(sure))
 }
 

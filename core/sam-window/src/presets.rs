@@ -133,8 +133,6 @@ impl Main {
         let row = ask::choice(
             "Apply one of your presets",
             "It replaces the settings that a preset can hold.",
-            &[],
-            0,
         );
         let apply = ask::button("_Apply", "Apply the preset");
         // By itself, as the toolkit tells a screen reader only of what is grey so.
