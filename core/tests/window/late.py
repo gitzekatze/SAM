@@ -358,9 +358,12 @@ write("stand-in/new.json", replies)
 # So has the page of an app whose settings are each on, Dangerous, and have all that SAM
 # can say of one. A piece of advice brings the setting that it speaks of into sight. A
 # start option is on, whatever its text
-# says, also "off".
+# says, also "off". SAM's own name for an app can be one word as long as SAM allows: the
+# head of the page has all of it, and gets no wider by it.
+word = f"appimage-{'w' * 64}-1"
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
+most["data"]["app"] = word
 for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
@@ -372,6 +375,7 @@ write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
+label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
 see("LANG", lambda part: "Think twice: start with it" in lines(part) and "start with it" in part.get_description())
 see("No server for Documents")
