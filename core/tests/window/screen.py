@@ -679,8 +679,23 @@ def table(*ids):
             wanted += [(f"{row['title']} for all {len(ids)} apps", lambda part, many=many: halfway(part, many))]
         for text in (one[text] for one in own if one for text in ("hint", "lacks")):
             wanted += [(text, lambda part: True)] * (text != "")
-    see_all(wanted)
+    see_all([*wanted, ("sam-jail-gui", below_heads)])
     named()
+
+
+# Whether each sign of the table stands below the head of its app, the middle of one below that
+# of the other, so that nobody takes it for another app's; and each head is whole.
+def below_heads(_):
+    opens, middle = "Open the page of ", lambda one: one.x + one.width / 2
+    heads = {part.get_name().removeprefix(opens): box(part) for part in parts() if part.get_name().startswith(opens)}
+    tops = [box(part).y for part in parts() if (part.get_role_name(), part.get_name()) == ("list", TABLE)]
+    wrong[:] = [f"The head of {app} is cut" for app, one in heads.items() if one.y + one.height > min(tops, default=0)]
+    signs = [part for part in parts() if line_of(part) and part.get_role_name() not in ("label", "list item")]
+    for app, head in heads.items():
+        own = [(part.get_name(), box(part)) for part in signs if part.get_name().startswith(f"{app}, ")]
+        aside = [f"{name}, {middle(one) - middle(head)} aside" for name, one in own if abs(middle(one) - middle(head)) > 1]
+        wrong.extend(aside if own else [f"{app} has no sign"])
+    return heads and not wrong
 
 
 # How a setting stands for an app that does not have it.

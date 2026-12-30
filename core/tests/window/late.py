@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, halfway, has,
-    in_sight, key, label, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts, pick,
-    press, run, see, see_all, since, size, stands, step, to, top, view, walk, widen, write, wrong,
+    Mouse, answer, at, away, back, below_heads, beside, box, button, choose, chosen, count, creates, ctrl, go, gone,
+    halfway, has, in_sight, key, label, line_at, line_of, lines, listed, low, message, named, none, on, page, paints,
+    parts, pick, press, run, see, see_all, since, size, stands, step, to, top, view, walk, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -545,6 +545,36 @@ see("AppImages found")
 gone("Select an AppImage")
 key("F10 Up Return")
 assert gui.wait(20) == 0
+
+# With text of the usual size, too, each sign of the table stands below the head of its app at
+# any width, also once the columns are scrolled, and where the desktop wants scroll bars that
+# take room of their own.
+replies = open("stand-in/list.json").read()
+write("stand-in/list.json", json.dumps(many))
+for wants in "", "gtk-overlay-scrolling=false":
+    write("home/.config/gtk-4.0/settings.ini", f"[Settings]\n{wants}\n")
+    gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+    view("Several Apps")
+    on(ids[0], "Tab")
+    key("Return Down Down Down Down Down Down Down")
+    run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+    see("8 apps selected")
+    for wide in 1180, 700, 360:
+        size(f"{wide}x660")
+        if wide == 700:
+            press("Change Them")
+        see("sam-jail-gui", below_heads, f"each sign is below its app at {wide}")
+        to(cell(ids[7], False))
+        column(ids[7], False, wide)
+        see("sam-jail-gui", below_heads, "also with the last app in sight")
+        run("grim", f"columns-{wide}.png")
+        walk(lambda part: part.get_name() == cell(ids[0], False), lambda part: "Left", "go to the first column")
+        column(ids[0], False, wide)
+        see("sam-jail-gui", below_heads, "and with the first one again")
+    key("F10 Up Return")
+    assert gui.wait(20) == 0
+    size()
+write("stand-in/list.json", replies)
 run("rm", "home/.config/gtk-4.0/settings.ini")
 
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
