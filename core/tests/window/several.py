@@ -419,7 +419,7 @@ see("SAM Did Not Change Your Groups")
 see('"Office/" is no name for a preset or a group')
 answer("Close", "Return")
 at("Name of the group")
-key("End BackSpace Return")
+key("End BackSpace space Return")  # A space at the end does no harm.
 message('SAM saved the group "Office"')
 at("Office")
 see("Office", lambda part: grouped(part, "asks", "calm") and has(part, "SELECTED"))
@@ -475,7 +475,7 @@ see('Undone: Pictures for "asks"')
 gone("since you saved")
 
 # What an app gets back by that may be risky, and the question says so.
-to("asks, Network access: On")
+to("asks, Network access: On, Think twice")
 key("space")
 see("1 change since you saved")
 press("Go Back…")
@@ -492,8 +492,8 @@ see('Undone: Network access for "asks"')
 gone("since you saved")
 
 # A click on a group, or Enter, chooses its apps. The cross deletes it once SAM asked, and
-# that is a step, too. The field begins with the name of the last one. A space at its end
-# does no harm.
+# that is a step, too. The field begins with the name of the last one, and Enter alone
+# saves it.
 press("Clear the selection")
 see("Select an app on the left to see what it may access.")
 on("Office", "Tab")
@@ -510,8 +510,7 @@ gone(cross)
 at("Search apps")
 press(saves)
 at("Name of the group")
-see("Apply", lambda part: button(part, "Apply", True))
-key("End space Return")
+key("Return")
 message('SAM saved the group "Office"')
 at("Office")
 press("Undo")

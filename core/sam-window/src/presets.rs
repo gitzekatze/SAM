@@ -186,9 +186,6 @@ impl Main {
 // does the name where SAM does not save it.
 fn field(main: &Rc<Main>, like: Option<String>) -> impl IsA<gtk::Widget> + IsA<gtk::Editable> {
     let row = ask::entry("Name for the new preset");
-    // The toolkit's button shows once the person types, and Enter does the same then. It
-    // goes as SAM is asked: after a no, Enter alone tries it again.
-    row.connect_apply(|row| row.emit_by_name("entry-activated", &[]));
     let main = main.clone();
     row.connect_entry_activated(move |row| {
         let (main, row, like) = (main.clone(), row.clone(), like.clone());

@@ -139,7 +139,7 @@ impl Several {
                 names.set_visible(false);
                 all.append(&names);
                 let saves = self.clone();
-                field.connect_apply(move |field| {
+                field.connect_entry_activated(move |field| {
                     let name = field.text().trim().to_owned();
                     let groups = saves.card.groups.borrow();
                     let there = groups.iter().any(|group| group.name == name);
