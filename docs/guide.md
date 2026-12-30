@@ -803,8 +803,9 @@ could have made a link that leads to a file of yours.
 ### Use again what a removed app saved
 
 In the window, click the app at the end of the list, under *Removed, files kept*, and
-then *Add Again…*, or *Review…* if its settings need one. If its AppImage lies somewhere
-else by now, or if you have a newer one, use *Update from a File…*.
+then *Add Again…*. If its settings need a review, *Review…* stands there first. If its
+AppImage lies somewhere else by now, or if you have a newer one, use *Update from a
+File…*.
 
 On the command line, add the app's AppImage again, at the path where it lay before, or
 name the app, with the ID from `sam-jail list`:
