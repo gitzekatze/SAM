@@ -9,6 +9,7 @@ use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
+use crate::panel::Marks;
 use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::{ask, pages, ID};
@@ -63,6 +64,8 @@ pub struct Main {
     pub warns: Cell<&'static str>,
     // The app page that is open, to read it anew.
     pub open: RefCell<Option<Rc<AppPage>>>,
+    // The areas that the person folded, the same for each app.
+    pub folds: Marks,
     pub shelf: Shelf,
     // A read is under way; somebody asked for one.
     reads: Cell<bool>,
@@ -92,7 +95,7 @@ pub fn bar(title: &str, says: &str) -> adw::HeaderBar {
 
 // What holds `all`: where that has not the height it would like, it scrolls, and
 // squeezes no part.
-pub fn scrolls(all: &gtk::Box) -> gtk::ScrolledWindow {
+pub fn scrolls(all: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     let all = gtk::Viewport::builder()
         .child(all)
         .vscroll_policy(gtk::ScrollablePolicy::Natural)
@@ -272,6 +275,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         checks: Cell::default(),
         warns: Cell::default(),
         open: RefCell::default(),
+        folds: Marks::default(),
         shelf: Shelf::new(),
         reads: Cell::default(),
         asked: Cell::default(),

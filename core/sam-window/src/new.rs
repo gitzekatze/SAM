@@ -6,16 +6,18 @@
 // no, by which nothing of the file stays. The page decides nothing: the rows,
 // their words and their ratings all come with the question.
 //
-// All that the app may do stands at the top, the riskiest first (ask::overview).
-// The settings below, the same as on the page of an app, say more of each. Each
-// question has one answer, and the button is one question's alone: it waits
-// half a second, and until the person came past each risky line that is new to
-// them. What is Dangerous needs a switch turned on first, anew each time.
+// All that the app may do stands at the top, the riskiest first. The list below, the
+// same as on the page of an app (panel.rs), says more of each, but none of its areas
+// folds, and each risky line stands open. Each question has one answer, and the button
+// is one question's alone: it waits half a second, and until the person came past each
+// risky line that is new to them. What is Dangerous needs a switch turned on first, anew
+// each time.
 
-use crate::app::Set;
+use crate::app::{Last, Set};
 use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
+use crate::panel::{self, Marks};
 use crate::window::{focus, grey, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -38,9 +40,11 @@ pub struct NewPage {
     // none while no question is.
     answer: RefCell<String>,
     given: RefCell<Option<gio::Cancellable>>,
-    // The setting changed last, and the risky ones that the person has seen.
-    last: RefCell<String>,
+    // The setting changed last, the risky ones that the person has seen, and those whose
+    // explanation they opened.
+    last: RefCell<Last>,
     seen: RefCell<Vec<Row>>,
+    opens: Marks,
 }
 
 // Opens the page of `file` in place of all that is open, above the start page,
@@ -60,6 +64,7 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         given: RefCell::default(),
         last: RefCell::default(),
         seen: RefCell::default(),
+        opens: Marks::default(),
     });
     main.whole.pop();
     main.open.take();
@@ -86,9 +91,11 @@ impl NewPage {
         self.head.does.set_sensitive(false);
         let row = ask::row(says, "");
         row.add_prefix(&gtk::Spinner::builder().spinning(true).build());
-        let shown = adw::PreferencesPage::new();
-        ask::alone(&shown, &row);
-        self.content.set_child(Some(&shown));
+        let shown = panel::Page::new();
+        let group = ask::group("");
+        group.add(&row);
+        shown.add(&group);
+        self.content.set_child(Some(&shown.bin));
         self.content.set_sensitive(true);
         self.content.child_focus(gtk::DirectionType::TabForward);
         focus(&row);
@@ -120,14 +127,9 @@ impl NewPage {
         self: &Rc<Self>,
         button: &str,
         may: &[Grant],
-        mut page: Page,
+        page: Page,
         notes: Vec<String>,
     ) -> String {
-        // The yes is given here, and show() lets the person come past the changed
-        // setting alone. So what is risky says at its setting all that it gives.
-        for row in page.settings.rows.iter_mut().filter(|row| row.risky()) {
-            row.line += &format!("\n{}", row.says());
-        }
         let given = gio::Cancellable::new();
         self.given.replace(Some(given.clone()));
         if !page.refused.is_empty() {
@@ -146,7 +148,7 @@ impl NewPage {
     fn show(self: &Rc<Self>, button: &str, may: &[Grant], page: &Page, notes: &[String]) {
         let last = self.last.take();
         // Who changed something by the mouse is here, wherever the keyboard is.
-        let aside = last.is_empty() && self.main.aside();
+        let aside = last.0.is_empty() && self.main.aside();
         self.head
             .asks(page, may.last().map_or("", |grant| &grant.rating));
         let create = head::main(button, "security-high-symbolic", "");
@@ -170,45 +172,61 @@ impl NewPage {
         }
         does.append(&create);
         does.set_sensitive(true);
-        let shown = adw::PreferencesPage::new();
+        let all = panel::Page::new();
         let says = format!(
             "SAM proposed the settings below. Adjust them, then click Create Sandbox. {}",
             page.says
         );
-        ask::alone(&shown, &ask::hint("Not sandboxed yet", &says));
-        let (_, mut lines, sure) = ask::overview(&shown, &page.settings, Some(may));
-        let top = lines.first().cloned();
-        // The risky things have a line each, and come first.
+        let group = ask::group("");
+        group.add(&ask::hint("Not sandboxed yet", &says));
+        all.add(&group);
         let on = page.settings.rows.iter().filter(|row| row.risky());
         let on: Vec<_> = on.cloned().collect();
-        lines.truncate(on.len());
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = new)]
             self,
-            move |key: &str, _: &[String], value: &str| {
-                new.last.replace(key.into());
+            move |key: &str, part: &[String], value: &str| {
+                new.last.replace((key.into(), part.to_vec()));
                 new.says(serde_json::json!([key, value]).to_string());
             }
         ));
-        let all = &page.settings;
-        let from = (last.clone(), vec![]);
-        let changed = (self.main).settings(&shown, all, notes, &from, &set, &|_| {});
-        let applied = self.main.block(&shown, &[], &last, &set, &|_| {});
-        let changed = changed.or(applied);
+        let group = ask::group("");
+        let sure = ask::sure(&group, may);
+        group.set_visible(sure.is_some());
+        let list = panel::List {
+            main: &self.main,
+            settings: &page.settings,
+            notes,
+            ids: Some(&[]),
+            asks: Some(group.upcast_ref()),
+            opens: &self.opens,
+            last: &last,
+            set: &set,
+            each: &|_| {},
+        };
+        let panel::Shown {
+            top,
+            changed,
+            risky,
+        } = list.shows(&all);
+        let shown = all.bin;
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
-        // What is risky by the change itself stands at the row that was changed,
-        // too, so it is enough to come past that one.
+        // What is risky by the change itself stands in the line that was changed, so it
+        // is enough to come past that one.
         let seen = self.seen.borrow();
         let new: Vec<_> = on.iter().filter(|row| !seen.contains(row)).collect();
-        let changed = changed.filter(|_| new.iter().all(|row| row.key == last));
-        let ends = match &changed {
+        let changed = changed.filter(|_| new.iter().all(|row| row.key == last.0));
+        // The whole line, of which that is the part that the person used.
+        let line = changed.as_ref();
+        let line = line.and_then(|part| part.ancestor(gtk::ListBoxRow::static_type()));
+        let ends = match line {
             _ if new.is_empty() => vec![],
-            Some(row) => vec![row.clone()],
-            None => lines,
+            Some(line) => vec![line],
+            None => risky,
         };
-        if let Some(row) = changed.or(top).filter(|_| !aside) {
-            focus(&row);
+        if !aside {
+            focus(&changed.unwrap_or(top));
         }
         // Its button says what it does, or what has to come before that.
         let tells = |create: &gtk::Button, works: bool| {

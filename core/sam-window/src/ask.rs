@@ -236,23 +236,14 @@ pub fn unfolds(row: &gtk::Widget, says: &str, builds: impl Fn() -> Vec<gtk::Widg
 }
 
 // Adds to the page `shown` how much the app can reach by `settings`: how risky all
-// of it is together; what is on, the riskiest first; and what this computer lacks
-// for the app. Where the person says yes to it, so that it `asks` about all that, a
-// line for each risky thing is in sight, and one for all of each other rating, so
-// that nobody faces a wall of text, with the switch of sure(). Else a row that opens
-// names each thing with its rating, but nothing harmless. Gives the first row, the
-// lines and the switch.
-pub fn overview(
-    shown: &adw::PreferencesPage,
-    settings: &Settings,
-    asks: Option<&[Grant]>,
-) -> (gtk::Widget, Vec<gtk::Widget>, Option<adw::SwitchRow>) {
+// of it is together; what is on, the riskiest first, but nothing harmless, in a row
+// that opens; and what this computer lacks for the app.
+pub fn overview(shown: &adw::PreferencesPage, settings: &Settings) {
     let about = settings.groups.first();
     let all = about.map_or_else(|| group(""), |about| leads(&about.title, &about.line));
     shown.add(&all);
     let first = row("Risk of these settings", &settings.raises);
-    let first = whole(&first, &rated(&settings.risk), &settings.risk);
-    all.add(&first);
+    all.add(&whole(&first, &rated(&settings.risk), &settings.risk));
     let what = |row: &&Row| {
         let mut what = row.title.clone();
         // What has two choices says enough by its name.
@@ -262,24 +253,10 @@ pub fn overview(
         }
         what
     };
-    let least = usize::from(asks.is_none());
-    let on = settings.rows.iter().filter(|row| row.risk() >= Some(least));
+    let on = settings.rows.iter().filter(|row| row.risk() > Some(0));
     let mut on: Vec<_> = on.collect();
     on.sort_by_key(|row| 3 - risk(&row.rating));
-    let line = |same: &[&Row]| {
-        let what: Vec<_> = same.iter().map(what).collect();
-        let (rating, what) = (&same[0].rating, what.join(", "));
-        match risk(rating) {
-            0 | 1 => line(rating, "", &what),
-            _ => line(rating, &what, &same[0].words),
-        }
-    };
-    let same = |a: &&Row, b: &&Row| a.rating == b.rating && risk(&a.rating) < 2;
-    let mut lines = vec![];
-    if asks.is_some() {
-        lines.extend(on.chunk_by(same).map(line));
-        lines.iter().for_each(|line| all.add(line));
-    } else if !on.is_empty() {
+    if !on.is_empty() {
         let opens = expander("What raises the risk");
         for one in on {
             let row = row(&what(&one), "");
@@ -287,20 +264,30 @@ pub fn overview(
         }
         all.add(&opens);
     }
-    let sure = asks.and_then(|may| sure(&all, may));
     for row in settings.rows.iter().filter(|row| !row.lacks.is_empty()) {
-        let sign = "dialog-warning-symbolic";
-        all.add(&signed(sign, &["warning"], &row.lacks, ""));
+        all.add(&warning(&row.lacks, ""));
     }
-    (first, lines, sure)
 }
 
-// A line for something that an app may do: its rating, `what` it is, if that is not
-// all `below`, and what stands below that. What is risky has a colour, and a sign
-// if it is dangerous.
-fn line(rating: &str, what: &str, below: &str) -> gtk::Widget {
-    let title = format!("{}: {what}", rated(rating));
-    let line = row(title.trim_end_matches(": "), below);
+// The row of something that a person has to see before anything else.
+pub fn warning(title: &str, subtitle: &str) -> adw::ActionRow {
+    signed("dialog-warning-symbolic", &["warning"], title, subtitle)
+}
+
+// The hint of the setting `one`: what the app may miss, and what the setting would give.
+// Its arrow `leads` there, and changes nothing, as an app can cause such a hint itself.
+pub fn arrow(one: &Row, leads: impl Fn() + 'static) -> gtk::Widget {
+    let hint = hint(&one.hint, &one.says());
+    hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    hint.set_activatable(true);
+    hint.connect_activated(move |_| leads());
+    whole(&hint, &format!("Go to \"{}\"", one.title), "")
+}
+
+// A line for something that an app may do, by its rating and SAM's words. What is risky
+// has a colour, and a sign if it is dangerous.
+fn line(rating: &str, words: &str) -> gtk::Widget {
+    let line = row(&format!("{}: {words}", rated(rating)), "");
     match risk(rating) {
         3 => {
             line.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
@@ -314,7 +301,7 @@ fn line(rating: &str, what: &str, below: &str) -> gtk::Widget {
 
 // Adds to `all` the switch that a person turns on before a yes to `may`, if
 // something in that is dangerous, so that nobody grants it by habit.
-fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
+pub fn sure(all: &adw::PreferencesGroup, may: &[Grant]) -> Option<adw::SwitchRow> {
     let dangerous = may.iter().any(|grant| risk(&grant.rating) == 3);
     let sure = dangerous.then(|| switch("I understand what is Dangerous here", "", false));
     sure.inspect(|sure| all.add(sure))
@@ -441,7 +428,7 @@ pub async fn agreed(
     grants.reset_relation(gtk::AccessibleRelation::DescribedBy);
     // sam-jail names the riskiest last, as a terminal shows the last lines.
     for grant in question.may.iter().rev() {
-        let line = line(&grant.rating, &grant.words, "");
+        let line = line(&grant.rating, &grant.words);
         grants.add(&line);
         if risk(&grant.rating) > 1 {
             risky.push(line);

@@ -54,14 +54,23 @@ pub struct Page {
 
 // What an app's page shows of what the app may do, the same for both kinds of
 // page: how risky all that is on is together, if anything is, and what raises
-// that; the groups, of which the first is about them all; and a row for each
-// setting, and for each thing that the app may always do.
+// that; the areas of the list (panel.rs); the groups, of which the first is about them
+// all; and a row for each setting, and for each thing that the app may always do.
 #[derive(serde::Deserialize, PartialEq)]
 pub struct Settings {
     pub risk: String,
     pub raises: String,
+    pub areas: Vec<Area>,
     pub groups: Vec<Group>,
     pub rows: Vec<Row>,
+}
+
+// An area, and the titles of the settings that are on and reach into it from another
+// one, or none.
+#[derive(serde::Deserialize, PartialEq)]
+pub struct Area {
+    pub title: String,
+    pub reached: String,
 }
 
 #[derive(serde::Deserialize, PartialEq)]
@@ -227,11 +236,15 @@ pub struct Log {
 
 #[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Row {
+    // The title of its area, or none for what is no permission.
+    pub area: String,
     pub group: String,
     pub key: String,
     pub title: String,
-    // What it is for, in plain words.
+    // What it is for, in plain words, and in a few, which for a folder are its path.
     pub line: String,
+    pub short: String,
+    pub more: More,
     pub value: String,
     pub rating: String,
     pub words: String,
@@ -289,6 +302,15 @@ impl Row {
             _ => format!("{rating}: {}", self.words),
         }
     }
+}
+
+// What a click on a setting's name explains: what the app can do with it, what is
+// missing without it, and what is good to know. Each may be empty.
+#[derive(serde::Deserialize, PartialEq, Clone)]
+pub struct More {
+    pub with: String,
+    pub without: String,
+    pub know: String,
 }
 
 #[derive(serde::Deserialize, PartialEq, Clone)]

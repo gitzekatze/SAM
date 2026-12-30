@@ -1,17 +1,17 @@
 // The head of a page about one app, which stays while the page scrolls: its
-// icon, its name, its file, the labels for how it is and what it may do, and at
-// the right the buttons for what can be done with it. The app chooses its name
-// and its icon itself, so SAM's own name for it stands in the bar above them.
+// icon, its name, its file, the label for how it is, and at the right the buttons
+// for what can be done with it. The app chooses its name and its icon itself, so
+// SAM's own name for it stands in the bar above them.
 //
 // The page of an app that SAM does not have yet has the same head, with a
 // sentence of SAM's for the name, no picture of the app's, and its file's name in
 // the bar. How risky it is stands above that sentence, so that no name, however
-// long, pushes it away.
+// long, pushes it away, and that it has no sandbox yet stands below.
 
 use crate::ask::call;
-use crate::call::{App, Page, Row};
+use crate::call::{App, Page};
 use crate::list::icon;
-use crate::look::{overall, room, state, tags, words};
+use crate::look::{overall, room, state};
 use adw::gtk;
 use adw::prelude::*;
 use gtk::accessible::Property;
@@ -23,7 +23,7 @@ pub struct Head {
     name: gtk::Label,
     path: gtk::Label,
     is: adw::Bin,
-    may: adw::Bin,
+    too: adw::Bin,
     pub does: gtk::Box,
 }
 
@@ -37,12 +37,10 @@ fn line(cut: gtk::pango::EllipsizeMode, styles: &[&str]) -> gtk::Label {
 }
 
 // A page `title` with a head, which is out of sight until show(), and `below`.
-// The buttons stand side by side in a wide page alone. A low page leaves the
-// labels for what the app may do out: with many of them the head would fill it,
-// and sooner in a narrow page, where each may take a line of its own. There the
-// icon goes as well, for the room beside it. All goes by the size of the page,
-// never of the head, whose size it changes. Of the breakpoints that fit, the
-// toolkit takes the last.
+// The buttons stand side by side in a wide page alone. A low page leaves the label
+// below the name of a new app out, and sooner in a narrow page. There the icon goes as
+// well, for the room beside it. All goes by the size of the page, never of the head,
+// whose size it changes. Of the breakpoints that fit, the toolkit takes the last.
 //
 // Before SAM has the app (`asks`), the one button is wide, and goes below the
 // texts in a narrow page. There a low page leaves the path out, too: it stands
@@ -64,7 +62,7 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
         name: line(End, &["title-1"]),
         path: line(Middle, &["caption", "dim-label"]),
         is: adw::Bin::builder().margin_top(4).build(),
-        may: adw::Bin::builder().margin_top(2).build(),
+        too: adw::Bin::builder().margin_top(2).build(),
         does: gtk::Box::builder()
             .spacing(8)
             .valign(gtk::Align::Start)
@@ -78,7 +76,7 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
         .build();
     text.append(&head.name);
     text.append(&head.path);
-    text.append(&head.may);
+    text.append(&head.too);
     text.insert_child_after(&head.is, (!asks).then_some(&head.path));
     if asks {
         head.name.set_css_classes(&["title-4"]);
@@ -112,8 +110,8 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
         (low(480.0), false, true),
         (narrow(720.0), true, false),
         (When::new_and(narrow(720.0), low(640.0)), true, true),
-        // Of a page so narrow the icon would take what the name needs, and each label
-        // a line of its own, however high the page is.
+        // Of a page so narrow the icon would take what the name needs, however high the
+        // page is.
         (narrow(if asks { 0.0 } else { 420.0 }), true, true),
     ] {
         let point = adw::Breakpoint::new(when);
@@ -128,7 +126,7 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
             }
         }
         if hides {
-            point.add_setter(&head.may, "visible", Some(&false.to_value()));
+            point.add_setter(&head.too, "visible", Some(&false.to_value()));
         }
         if stacks && hides {
             point.add_setter(&head.image, "visible", Some(&false.to_value()));
@@ -143,10 +141,10 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
 }
 
 impl Head {
-    // Shows `app`, which may do what `rows` say.
-    pub fn show(&self, app: &App, rows: &[Row]) {
+    // Shows `app`. What it may do says the list below (panel.rs).
+    pub fn show(&self, app: &App) {
         let texts = [&app.name[..], &app.app, &app.shown];
-        self.shows(&app.icon, texts, state(app.is()), &tags(&words(rows)));
+        self.shows(&app.icon, texts, state(app.is()), None);
     }
 
     // Shows the app of `page`, whose riskiest setting has the rating `rating`. A
@@ -156,11 +154,11 @@ impl Head {
         let risk = overall("Risk of these settings: ", rating);
         let calm = gtk::AccessibleAnnouncementPriority::Medium;
         self.all.announce(&risk.label(), calm);
-        self.shows("", texts, risk, &[state("")]);
+        self.shows("", texts, risk, Some(state("")));
     }
 
-    fn shows(&self, image: &str, [name, id, path]: [&str; 3], is: Label, may: &[Label]) {
-        let labels = std::iter::once(&is).chain(may);
+    fn shows(&self, image: &str, [name, id, path]: [&str; 3], is: Label, too: Option<Label>) {
+        let labels = std::iter::once(&is).chain(&too);
         let labels: Vec<_> = labels.map(|label| label.label()).collect();
         self.image.set_child(Some(&icon(image, 64)));
         self.name.set_label(name);
@@ -168,7 +166,7 @@ impl Head {
         self.path.set_label(path);
         self.path.set_tooltip_text(Some(path));
         self.is.set_child(Some(&room(&[is])));
-        self.may.set_child(Some(&room(may)));
+        self.too.set_child(too.map(|label| room(&[label])).as_ref());
         let says = format!("{id}\n{path}\n{}", labels.join(", "));
         let says = [Property::Label(name), Property::Description(says.trim())];
         self.all.update_property(&says);

@@ -1,13 +1,13 @@
 // The page of one app. Its head stays while the rest scrolls, with the ways to
 // start and to remove the app. Below it stand the way to close it, what must
-// happen before it starts, and what SAM said of its start; how much the app can
-// reach, SAM's advice, and all it may do, a row for each; and the way to update
-// it. The page knows no permission by its name: sam-jail names them all, with
-// their groups, their words, their labels, their ratings, what they can be set to
+// happen before it starts, and what SAM said of its start; SAM's advice; how much
+// the app can reach, and all it may do, as one list (panel.rs); and the ways to its
+// log and to update it. The page knows no permission by its name: sam-jail names
+// them all, with their areas, their words, their ratings, what they can be set to
 // and what it advises. It decides nothing either:
 // sam-jail changes the app or refuses to, and asks the person where it needs
-// their yes. While the app runs, sam-jail would refuse all of that, so it is
-// grey then.
+// their yes. While the app runs, sam-jail would refuse all of that, so what changes
+// something is grey then.
 //
 // While the app runs, a protection that it lacks stands at the top of the page,
 // whoever started it, by what sam-jail says of the starts that run. Where this
@@ -16,6 +16,7 @@
 
 use crate::call::{in_terminal, said, sam, until, App, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
+use crate::panel::{self, Marks};
 use crate::window::{below, focus, grey, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
@@ -54,10 +55,12 @@ pub struct Sheet {
     // keyboard's focus once the page is built anew.
     pub changes: Cell<bool>,
     pub last: RefCell<Last>,
+    // The settings whose explanation the person opened.
+    pub opens: Marks,
 }
 
-// A permission by its key, and the apps whose row it was on the page of several, else
-// none.
+// A permission by its key, and which of its rows or parts it was: on the page of several
+// the apps of that row, and on that of one the part of its line (panel.rs), if any.
 pub type Last = (String, Vec<String>);
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
@@ -166,6 +169,7 @@ impl Sheet {
             again: Cell::default(),
             changes: Cell::default(),
             last: RefCell::default(),
+            opens: Marks::default(),
         })
     }
 
@@ -243,16 +247,22 @@ impl Sheet {
 
     // Takes the setting whose row is to get the keyboard's focus after a change, or else
     // gives the one that has it now, so that a read which nobody asked for leaves the
-    // keyboard there. It is empty where there is none. Only the row of a setting, or of
-    // the presets to apply, has a name of two lines (Main::whose(), Main::block()).
+    // keyboard there. It is empty where there is none. Only the row of a setting, or a
+    // part of its line, or the row of the presets to apply has a name of two lines
+    // (Main::whose(), panel.rs, Main::block()).
     pub fn place(&self) -> Last {
         let last = self.last.take();
         if !last.0.is_empty() {
             return last;
         }
-        let at = self.main.at(&self.content).unwrap_or_default();
-        let (apps, key) = at.split_once('\n').unwrap_or_default();
-        (key.into(), apps.split(' ').map(Into::into).collect())
+        let mut at = self.main.keyboard();
+        while let Some(one) = at.filter(|at| at.is_ancestor(&self.content)) {
+            if let Some((of, key)) = one.widget_name().split_once('\n') {
+                return (key.into(), of.split(' ').map(Into::into).collect());
+            }
+            at = one.parent();
+        }
+        Last::default()
     }
 }
 
@@ -430,16 +440,16 @@ impl AppPage {
         if let Some(reason) = &end.reason {
             return reason.clone();
         }
-        let (mut off, mut group) = (String::new(), "");
+        let (mut off, mut area) = (String::new(), "");
         let shown = self.shown.borrow();
-        let rows = shown.iter().flat_map(|shown| shown.info.settings.grouped());
+        let rows = shown.iter().flat_map(|shown| &shown.info.settings.rows);
         for row in rows.filter(|row| row.off() && !["", "refused"].contains(&&row.rating[..])) {
-            match row.group == group {
+            match row.area == area {
                 true => off.push_str(", "),
-                false => off.push_str(&format!("\n{}: ", row.group)),
+                false => off.push_str(&format!("\n{}: ", row.area)),
             }
             off.push_str(&row.title);
-            group = &row.group;
+            area = &row.area;
         }
         format!(
             "The app {}. SAM found no reason in what it printed.\n\nThese are off for it, and \
@@ -482,9 +492,9 @@ impl AppPage {
         button
     }
 
-    // Changes one permission, whose row then gets the keyboard's focus.
-    fn set(self: &Rc<Self>, key: &str, value: &str) {
-        self.sheet.last.replace((key.to_owned(), vec![]));
+    // Changes one permission, of whose line the `part` then gets the keyboard's focus.
+    fn set(self: &Rc<Self>, key: &str, part: &[String], value: &str) {
+        self.sheet.last.replace((key.to_owned(), part.to_vec()));
         self.change(&["set", &self.id, &format!("{key}={value}")]);
     }
 
@@ -543,10 +553,10 @@ impl AppPage {
     // the app runs. No button of the head ever gets it.
     fn show(self: &Rc<Self>, now: Shown) {
         let (info, app) = (&now.info, &now.info.app);
-        self.head.show(app, &info.settings.rows);
+        self.head.show(app);
         ask::call(&self.launch, &format!("Launch {}", app.name));
         self.launch.set_sensitive(app.state == "ready");
-        let shown = adw::PreferencesPage::new();
+        let page = panel::Page::new();
         let says = match &app.state[..] {
             "broken" => format!("Damaged: {}", app.says),
             _ => app.says.clone(),
@@ -568,59 +578,62 @@ impl AppPage {
         }
         let group = ask::group("");
         if !seen.is_empty() {
-            shown.add(&group);
+            page.add(&group);
         }
         seen.iter().for_each(|row| group.add(row));
         let mut top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
-        let all = &info.settings;
-        // SAM knows nothing of what a broken app may do.
-        if !all.rows.is_empty() {
-            top = top.or(Some(ask::overview(&shown, all, None).0));
-        }
-        // Once only: a later page is built anew without a change of this row.
-        let last = self.sheet.last.take();
+        let mut changed = None;
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
-            move |key: &str, _: &[String], value: &str| app.set(key, value)
+            move |key: &str, part: &[String], value: &str| app.set(key, part, value)
         ));
-        let waits = |row: &gtk::Widget| self.waits(row);
-        let mut changed = (self.main).settings(&shown, all, &now.notes, &last, &set, &waits);
-        if !all.rows.is_empty() {
-            let id = [self.id.clone()];
-            changed = changed.or((self.main).block(&shown, &id, &last.0, &set, &waits));
+        let list = panel::List {
+            main: &self.main,
+            settings: &info.settings,
+            notes: &now.notes,
+            ids: Some(std::slice::from_ref(&self.id)),
+            asks: None,
+            opens: &self.sheet.opens,
+            // Once only: a later page is built anew without a change of this line.
+            last: &self.sheet.last.take(),
+            set: &set,
+            each: &|part| self.waits(part),
+        };
+        // SAM knows nothing of what a broken app may do.
+        if !info.settings.rows.is_empty() {
+            let shown = list.shows(&page);
+            (top, changed) = (top.or(Some(shown.top)), shown.changed);
         }
-        let log = self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id));
-        ask::alone(&shown, &log);
+        let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
+        let ways = ways.build();
+        ways.append(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
         if app.state != "broken" {
             let update = |app: &Rc<Self>| app.main.choose(&app.id);
             let update = self.button("_Update from a File…", "", update);
             self.waits(&update);
-            ask::alone(&shown, &update);
+            ways.append(&update);
         }
-        self.sheet.shows(&shown, changed, top);
+        page.add(&ways);
+        self.sheet.shows(&page.bin, changed, top);
         self.shown.replace(Some(now));
     }
 }
 
-// What a person does to set a permission, by its key, of the apps that its row names,
-// to a value.
+// What a person does to set a permission, by its key, to a value: of the apps that its
+// row names, or else by the part of its line (Last).
 pub type Set = Rc<dyn Fn(&str, &[String], &str)>;
 
 impl Main {
-    // Adds what an app may do to its page `shown`, to the page of an app that SAM does
-    // not have yet (new.rs), or to that of several (several.rs): the rows of `settings`
-    // in SAM's groups, each of which does `set`; `each` gets those that can be changed.
-    // Above them stands SAM's advice: its `notes`, and the hint of each row with what
-    // the setting would give, whose arrow leads there and changes nothing, as an app
-    // can cause such a hint itself. What both say stands there once. `last` is what was
+    // Adds what the apps may do to the page `shown` of several (several.rs): the rows of
+    // `settings` in SAM's groups, each of which does `set`; `each` gets those that can be
+    // changed. Above them stands SAM's advice: the hint of each row. `last` is what was
     // changed last, if anything: gives its row, of several apps that of the first one,
     // as each may have another value by now, or else the first row of that setting.
     pub fn settings(
         self: &Rc<Self>,
         shown: &adw::PreferencesPage,
         settings: &Settings,
-        notes: &[String],
         (last, apps): &Last,
         set: &Set,
         each: &dyn Fn(&gtk::Widget),
@@ -630,15 +643,8 @@ impl Main {
         let says =
             format!("What SAM noticed{of}. An arrow leads to the setting, and changes nothing.");
         let advice = ask::leads("Advice", &says);
-        let hints = settings.rows.iter().map(|one| &one.hint);
-        if hints.clone().chain(notes).any(|says| !says.is_empty()) {
+        if settings.rows.iter().any(|one| !one.hint.is_empty()) {
             shown.add(&advice);
-        }
-        for note in notes
-            .iter()
-            .filter(|note| !hints.clone().any(|hint| hint == *note))
-        {
-            advice.add(&ask::hint(note, ""));
         }
         let (mut title, mut group, mut changed) = ("", ask::group(""), None);
         for one in settings.grouped() {
@@ -655,13 +661,8 @@ impl Main {
                 each(&row);
             }
             if !one.hint.is_empty() {
-                let hint = ask::hint(&one.hint, &one.says());
-                hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-                hint.set_activatable(true);
                 let to = row.clone();
-                hint.connect_activated(move |_| focus(&to));
-                let leads = format!("Go to \"{}\"", one.title);
-                let hint = ask::whole(&hint, &leads, "");
+                let hint = ask::arrow(one, move || focus(&to));
                 each(&hint);
                 advice.add(&hint);
             }
@@ -734,7 +735,7 @@ impl Main {
     // folder that the person added has a button at the end of its row, which takes it
     // off the list, whether it is on or off. Where the app still reaches one that is
     // off, the row says so.
-    fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
+    pub fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
         let full = format!("{}\n{}", one.says(), one.apps.join(", "));
         let full = full.trim().to_owned();
         let line = match &one.rating[..] {
