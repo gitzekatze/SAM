@@ -250,11 +250,10 @@ impl Main {
     ) {
         let ids = words.iter().take_while(|word| *word != "--where");
         let ids: Vec<_> = ids.filter(|word| is_id(word)).cloned().collect();
-        let of = match is_id(&words[0]) {
-            true => self.who(&ids),
-            false => title.clone(),
+        let fails = match is_id(&words[0]) {
+            true => format!("SAM Did Not Finish the Change of {}", self.who(&ids)),
+            false => "SAM Did Not Change Your Groups".into(),
         };
-        let fails = format!("SAM Did Not Finish the Change of {of}");
         let done = self.sets(sheet.as_ref(), words, title, by, says);
         let main = self.clone();
         glib::spawn_future_local(async move {

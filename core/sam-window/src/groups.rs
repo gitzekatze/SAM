@@ -68,6 +68,7 @@ impl Several {
             boxed("Groups"),
         );
         all.append(&text("Groups", &["heading"]));
+        list.set_widget_name("sam-groups");
         all.append(&list);
         let none = "Select several apps to save them as a group.";
         let none = text(none, &["caption", "dim-label", "sam-says"]);
@@ -168,7 +169,7 @@ impl Several {
             .icon_name("window-close-symbolic")
             .tooltip_text("Delete this group. Its apps stay as they are")
             .valign(gtk::Align::Center)
-            .css_classes(["flat", "circular"])
+            .css_classes(["flat", "sam-remove"])
             .build();
         ask::call(&cross, &format!("Delete the group {}", group.name));
         row.add_suffix(&cross);
