@@ -547,23 +547,11 @@ fn leaves_out(id: &str, why: &Error) -> String {
     format!("SAM leaves out {id}: {why}")
 }
 
-// The ratings, each with what SAM does before it gives an app something of that rating
-// (set()), but for NESTED and before a preset gives it (tell()).
-const RISKS: [(Risk, &str); 4] = [
-    (
-        Risk::Harmless,
-        "SAM gives it to an app of yours without a question.",
-    ),
-    (
-        Risk::SomeAccess,
-        "SAM gives it to an app of yours without a question, but for a folder that leads to \
-         another place.",
-    ),
-    (Risk::ThinkTwice, "SAM asks you before it gives it."),
-    (
-        Risk::Dangerous,
-        "SAM asks you, and a simple yes is not enough.",
-    ),
+const RISKS: [Risk; 4] = [
+    Risk::Harmless,
+    Risk::SomeAccess,
+    Risk::ThinkTwice,
+    Risk::Dangerous,
 ];
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
@@ -574,9 +562,10 @@ const RISKS: [(Risk, &str); 4] = [
 // it no app starts. "off" is a value like any other where a row has no choices, and one
 // with choices but without a value is off too. Each row gets its `area`, or an empty one,
 // what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, or on
-// the page of a `preset` before that does, which is empty where it has no rating, whether
-// it is `usual`, so that who sums up what is on need not name it, and an empty list of
-// `apps` where it has none yet: only a page of several apps names them (several()).
+// the page of a `preset` before that does, which is empty where it has no rating or is
+// refused, whether it is `usual`, so that who sums up what is on need not name it, and an
+// empty list of `apps` where it has none yet: only a page of several apps names them
+// (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
@@ -589,15 +578,25 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
-        let at = RISKS.iter().position(|one| row["rating"] == json!(one.0));
-        row["asks"] = match at {
-            // As for what is rated "Think twice", or worse.
-            Some(at) if preset => RISKS[at.max(2)].1,
-            Some(_) if row["key"] == NESTED => {
+        // As set() does. It gives a user folder without a question wherever that leads.
+        let key = row["key"].as_str().unwrap_or_default();
+        row["asks"] = match RISKS.iter().find(|risk| row["rating"] == json!(risk)) {
+            None => "",
+            Some(Risk::Dangerous) if preset => {
+                "SAM asks you before a preset gives it, and a simple yes is not enough."
+            }
+            Some(_) if preset => "SAM asks you before a preset gives it.",
+            Some(Risk::Dangerous) => "SAM asks you, and a simple yes is not enough.",
+            Some(Risk::ThinkTwice) => "SAM asks you before it gives it.",
+            Some(_) if key == NESTED => {
                 "SAM gives it to an app of yours without a question, but asks before several get \
                  it."
             }
-            at => at.map_or("", |at| RISKS[at].1),
+            Some(_) if key.starts_with("folder:") => {
+                "SAM gives it to an app of yours without a question, unless it leads to another \
+                 place."
+            }
+            Some(_) => "SAM gives it to an app of yours without a question.",
         }
         .into();
         if row["apps"].is_null() {
@@ -618,7 +617,7 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
     });
     data["areas"] = json!(areas);
     data["risk"] = "".into();
-    for (risk, _) in RISKS {
+    for risk in RISKS {
         let mut on = rows.iter().filter(is_on);
         if on.any(|row| row["rating"] == json!(risk)) {
             data["risk"] = json!(risk);
@@ -1492,7 +1491,7 @@ pub struct Changed {
 // new is rated "Think twice" or worse, where a folder leads elsewhere (`asks` of
 // Change), or where two or more apps get NESTED, which brings more of the kernel into
 // the reach of each, and which hardly anybody needs for all. The rows of each page say
-// so in words (RISKS). Else `agreed` only shows what is new, with the yes known
+// so in words (tell()). Else `agreed` only shows what is new, with the yes known
 // (`Some(true)`), and is not called where nothing is. A change of HIDE needs no yes. Of
 // an app that the person removed, with its files kept, HIDE can only be turned off.
 //
