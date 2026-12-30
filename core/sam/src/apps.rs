@@ -1322,7 +1322,8 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // home's own path, also where it leads there over a link. `fails` says whether the app
 // may stop working, which only set() can tell. `read_only` says why a folder newly
 // granted read-write is shown read-only all the same, and `none` which folder that is
-// newly granted, or whose access rises, is not there.
+// newly granted, or whose access rises, is not there. `files` is whether the person may
+// hand the app files now, where that is new.
 struct Change {
     text: String,
     places: Vec<String>,
@@ -1331,6 +1332,7 @@ struct Change {
     fails: bool,
     read_only: Vec<String>,
     none: Vec<String>,
+    files: Option<bool>,
 }
 
 impl Change {
@@ -1441,6 +1443,7 @@ impl Change {
         let shown = all.as_ref().unwrap_or(&judged).shown.iter();
         let shown = shown.filter(|s| judged.shown.iter().any(|j| j.named == s.named));
         let none = judged.shown.iter().filter(|s| s.fd.is_none());
+        let files = then.files.opened_files.is_some();
         Ok(Change {
             text,
             asks: before != places || elsewhere,
@@ -1449,6 +1452,7 @@ impl Change {
             may,
             read_only: shown.filter_map(|s| s.read_only_because.clone()).collect(),
             none: none.map(|s| not_there(&s.real)).collect(),
+            files: (files != was.files.opened_files.is_some()).then_some(files),
         })
     }
 }
@@ -1471,10 +1475,11 @@ pub type Changes<'a> = (
 // ones (`redo`), but not of an app whose settings SAM cannot read by now; and what SAM
 // has to `tell` beside that: what stays, as somebody changed it since, what a preset
 // took where SAM asked nothing, the reasons for which a folder granted read-write is
-// shown read-only, which folder that an app got is not there, and what it says of the
-// menu entries of others that it hid, did not hide, or cannot bring back, by a change of
-// HIDE. `running` and `kept` are how many of the apps left out run, and how many the
-// person kept as they were.
+// shown read-only, which folder that an app got is not there, why the app's own menu
+// entry does not follow the switch for opened files, and what it says of the menu entries
+// of others that it hid, did not hide, or cannot bring back, by a change of HIDE.
+// `running` and `kept` are how many of the apps left out run, and how many the person
+// kept as they were.
 #[derive(Default)]
 pub struct Changed {
     pub apps: Vec<String>,
@@ -1508,8 +1513,9 @@ pub struct Changed {
 // where the settings were changed outside SAM (Record::kept). The text is SAM's
 // own: comments, and the order of a file handed in, are not in it. A SAM that is
 // killed between the two files, or cannot write the record after the text, which
-// is an error, leaves the new text in an app that needs a review. What HIDE needs
-// beside that comes last, as SAM looks for entries without a lock (menu::others).
+// is an error, leaves the new text in an app that needs a review. The app's own menu
+// entry follows under the same lock (menu::turn). What HIDE needs beside that comes
+// last, as SAM looks for entries without a lock (menu::others).
 //
 // A preset is a change like any other. SAM reads each only once for all its apps
 // (wanted()), and judges for each app what that gives and takes. But the person
@@ -1730,6 +1736,11 @@ pub fn set(
             let text = replace(&app.join("permissions.toml"), &change.text);
             text.inspect_err(|_| tell.clear())?;
             record.write(&app, &change.text)?;
+            if change.files.is_some() {
+                let stays = menu::turn(&host.data, id, change.files);
+                let says = "\"Open With\" in your file manager stays as it was, as ";
+                tell.extend(stays.map(|why| says.to_owned() + &why));
+            }
             if *hide == Some("off") {
                 // The person asked for just that, so SAM names only what stays.
                 tell.extend(menu::shown(home, id, |_| ()));
@@ -1779,6 +1790,9 @@ pub fn set(
     }
     // What follows may take seconds for each app, and an app may start by now.
     drop(locks);
+    if ready.iter().any(|app| app.1.files.is_some()) {
+        menu::refresh(&host.data);
+    }
     for (record, change, hide, ..) in ready {
         let (id, mut tell) = (record.id, change.read_only);
         match hide {

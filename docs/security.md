@@ -1534,6 +1534,14 @@ An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
 also other scripts and the programs of Windows and Java.
 
+The desktop offers the app for these types only while the setting "Files you open with
+the app" is on. When you turn that on or off, SAM changes the entry with it: the word
+`%F` behind the command, and the name of the line with the types, which is
+`X-SAM-MimeType` while the setting is off, a name that no desktop reads. All else that
+you changed in the entry stays, and SAM makes none anew that you deleted. Where you
+changed the command, or put a link in place of the entry, SAM leaves the entry as it is
+and says so.
+
 Another program may have made an entry that starts the same AppImage
 **without** a box. SAM looks for such entries in the menu and in your autostart
 folder. At each add, and when you turn the setting `menu.hide_others` on, SAM
