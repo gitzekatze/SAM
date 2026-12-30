@@ -254,6 +254,8 @@ pub struct Row {
     pub value: String,
     pub rating: String,
     pub words: String,
+    // Whether SAM asks before it gives that, as a sentence, or empty without a rating.
+    pub asks: String,
     // Whether almost every app has it, so that a glance at what is on leaves it out.
     pub usual: bool,
     // Whether the person changed it, and it is not as SAM proposed.

@@ -270,15 +270,6 @@ pub fn titles<'a>(rows: impl IntoIterator<Item = &'a Row>) -> String {
 
 const RATED: [&str; 4] = ["Harmless", "Some access", "Think twice", "Dangerous"];
 
-// What SAM does before it gives an app something that risky.
-const ASKS: [&str; 4] = [
-    "SAM gives it to an app of yours without a question.",
-    "SAM gives it to an app of yours without a question, but for a folder that leads to another \
-     place.",
-    "SAM asks you before it gives it.",
-    "SAM asks you, and a simple yes is not enough.",
-];
-
 // What a click on the line of `one` explains, which is more than that says: what the app
 // can do with it, what is missing without it, and what is good to know. Each text comes
 // after what it is about.
@@ -299,8 +290,7 @@ pub fn judges(one: &Row) -> Vec<(String, String)> {
     let mut all = vec![];
     if !["", "refused"].contains(&&one.rating[..]) {
         let lets = if one.off() { "Would let" } else { "Lets" };
-        let asks = ASKS[ask::risk(&one.rating)];
-        let says = format!("{lets} the app {}. {asks}", one.words);
+        let says = format!("{lets} the app {}. {}", one.words, one.asks);
         all.push((ask::rated(&one.rating), says));
     }
     all.push((String::new(), one.proposal.clone()));

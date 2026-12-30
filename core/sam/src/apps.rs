@@ -547,11 +547,23 @@ fn leaves_out(id: &str, why: &Error) -> String {
     format!("SAM leaves out {id}: {why}")
 }
 
-const RISKS: [Risk; 4] = [
-    Risk::Harmless,
-    Risk::SomeAccess,
-    Risk::ThinkTwice,
-    Risk::Dangerous,
+// The ratings, each with what SAM does before it gives an app something of that rating
+// (set()), but for NESTED.
+const RISKS: [(Risk, &str); 4] = [
+    (
+        Risk::Harmless,
+        "SAM gives it to an app of yours without a question.",
+    ),
+    (
+        Risk::SomeAccess,
+        "SAM gives it to an app of yours without a question, but for a folder that leads to \
+         another place.",
+    ),
+    (Risk::ThinkTwice, "SAM asks you before it gives it."),
+    (
+        Risk::Dangerous,
+        "SAM asks you, and a simple yes is not enough.",
+    ),
 ];
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
@@ -561,9 +573,10 @@ const RISKS: [Risk; 4] = [
 // empty where nothing is. A folder that a place rule refuses has no rating of its own: with
 // it no app starts. "off" is a value like any other where a row has no choices, and one
 // with choices but without a value is off too. Each row gets its `area`, or an empty one,
-// what words.rs says of it (`short` and `more`), whether it is `usual`, so that who sums
-// up what is on need not name it, and an empty list of `apps` where it has none yet: only
-// a page of several apps names them (several()).
+// what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, which
+// is empty where it has no rating, whether it is `usual`, so that who sums up what is on
+// need not name it, and an empty list of `apps` where it has none yet: only a page of
+// several apps names them (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
@@ -576,6 +589,15 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
+        let rated = RISKS.iter().find(|(risk, _)| row["rating"] == json!(risk));
+        row["asks"] = match rated {
+            Some(_) if row["key"] == NESTED => {
+                "SAM gives it to an app of yours without a question, but asks before several get \
+                 it."
+            }
+            rated => rated.map_or("", |(_, asks)| *asks),
+        }
+        .into();
         if row["apps"].is_null() {
             row["apps"] = json!([]);
         }
@@ -594,7 +616,7 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     });
     data["areas"] = json!(areas);
     data["risk"] = "".into();
-    for risk in RISKS {
+    for (risk, _) in RISKS {
         let mut on = rows.iter().filter(is_on);
         if on.any(|row| row["rating"] == json!(risk)) {
             data["risk"] = json!(risk);
@@ -1467,10 +1489,10 @@ pub struct Changed {
 // person's yes to the one question for all of them. SAM needs one where something
 // new is rated "Think twice" or worse, where a folder leads elsewhere (`asks` of
 // Change), or where two or more apps get NESTED, which brings more of the kernel into
-// the reach of each, and which hardly anybody needs for all. Else `agreed` only shows
-// what is new, with the yes known (`Some(true)`), and is not called where nothing is. A
-// change of HIDE needs no yes. Of an app that the person removed, with its files kept,
-// HIDE can only be turned off.
+// the reach of each, and which hardly anybody needs for all. The rows of each page say
+// so in words (RISKS). Else `agreed` only shows what is new, with the yes known
+// (`Some(true)`), and is not called where nothing is. A change of HIDE needs no yes. Of
+// an app that the person removed, with its files kept, HIDE can only be turned off.
 //
 // SAM judges each app alone, by its own settings. Where several could do the same
 // new thing, one line of the question names them all, and that is made of the
