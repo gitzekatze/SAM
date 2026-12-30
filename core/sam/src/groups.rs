@@ -74,8 +74,9 @@ fn store(home: &Path, name: &str, was: Group, is: Group) -> Result<Value, Error>
     let text = |apps| toml::to_string(&Stored { format: 1, apps }).map_err(failed);
     let (old, new) = (text(was)?, text(is)?);
     if new.len() > 64 << 10 {
-        let why = "These are too many apps for one group. Save them as two";
-        return Err(failed(why));
+        return Err(failed(
+            "These are too many apps for one group. Save them as two",
+        ));
     }
     if gone {
         fs::remove_file(&file).map_err(|e| crate::failed(&file, e))?;
@@ -107,10 +108,13 @@ pub fn back(home: &Path, name: &str, to: &str, still: &str) -> Result<Value, Err
     let parse = |text| parse(home, name, text);
     let (to, was) = (parse(to)?, read(home, name)?);
     if was != parse(still)? {
-        let answer = "changed-since";
-        let name = quoted(name);
-        let why = format!("Your group {name} was changed since, so it stays as it is");
-        return Err(Error::Declined { answer, why });
+        return Err(Error::Declined {
+            answer: "changed-since",
+            why: format!(
+                "Your group {} was changed since, so it stays as it is",
+                quoted(name)
+            ),
+        });
     }
     store(home, name, was, to)
 }
@@ -141,9 +145,9 @@ pub(crate) fn without(home: &Path, id: &str) -> Vec<String> {
         let mut is = was.clone();
         is.remove(id)?;
         let why = store(home, name, was, is).err()?;
-        let name = quoted(name);
         Some(format!(
-            "SAM could not take {id} out of your group {name}: {why}"
+            "SAM could not take {id} out of your group {}: {why}",
+            quoted(name)
         ))
     };
     names(home, END).iter().filter_map(takes).collect()

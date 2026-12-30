@@ -63,7 +63,9 @@ impl Several {
     // the row of the last group.
     pub fn grouped(self: &Rc<Self>) {
         let (card, now, many) = (&self.card, self.group(), self.ids(false).len());
-        let (had, at) = (card.all.focus_child(), self.main.at(&card.all));
+        // The field for a name is a row to the toolkit, too, but none of a group.
+        let at = (self.main.at(&card.all)).filter(|at| *at != "AdwEntryRow");
+        let had = card.all.focus_child();
         let last = at.clone().unwrap_or(card.last.borrow().as_str().into());
         let (all, list) = (
             gtk::Box::new(gtk::Orientation::Vertical, 8),
