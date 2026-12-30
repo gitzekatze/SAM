@@ -91,7 +91,9 @@ words.
   logins, settings and files. The app's AppImage gets them back when you add it
   again, after a question. On a terminal the answer is now the word "delete" or
   "keep" and no longer "y", and a script keeps the files with `--keep-data`. In
-  the window, *Remove…* still deletes everything.
+  the window the two answers are buttons. An app whose files you kept stands at the
+  end of the list there, under "Removed, files kept", until you add it again or
+  delete them.
   [The guide](docs/guide.md#remove-an-app) says how it works.
 - On the command line, `sam-jail set` changes several apps at once and asks one
   question, which names every risk with the apps that it is about. An app that it
