@@ -292,7 +292,7 @@ pub struct Row {
     // Which apps it is about, on the page of several, else none.
     pub apps: Vec<String>,
     pub choices: Vec<Choice>,
-    // The start options that are set, in the one line for them all, which the window makes.
+    // What its fields hold, in the one line for all start options, which the window makes.
     #[serde(skip)]
     pub starts: starts::Texts,
 }
