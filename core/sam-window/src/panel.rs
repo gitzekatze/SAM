@@ -9,9 +9,9 @@
 // adds up is how many are on, and which area has none: "all off" is a promise, so an
 // area that a setting of another one reaches never says it.
 //
-// Name, switch and words stand in columns, the same through all areas. In a page less
-// wide than about 45 letters the few words go, and what a person must see stands below
-// the name; in one still narrower the pictures go, too.
+// Name, switch and words stand in columns, the same through all areas. In a narrow page
+// what a person must see stands below the name, and all other words go; in one that has
+// little room for its text the pictures go, too (Columns).
 
 use crate::app::{folder, Last, Set};
 use crate::ask;
@@ -87,14 +87,19 @@ pub struct Shown {
     pub risky: Vec<gtk::Widget>,
 }
 
-// What keeps the lines in columns, and what a narrower page does to them.
+// What keeps the lines in columns, and what a narrower page does to them, in four steps:
+// "Remove" becomes an ×; what stands behind the switch goes below the name; that takes a
+// line for each part; and the text needs all of the width.
 struct Columns {
     names: gtk::SizeGroup,
     switches: gtk::SizeGroup,
-    less: adw::Breakpoint,
-    narrow: adw::Breakpoint,
-    tiny: adw::Breakpoint,
+    points: [adw::Breakpoint; 4],
 }
+
+const LESS: usize = 0;
+const NARROW: usize = 1;
+const SLIM: usize = 2;
+const TINY: usize = 3;
 
 impl Columns {
     fn new() -> Columns {
@@ -109,18 +114,22 @@ impl Columns {
         Columns {
             names: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             switches: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-            less: below(832.0),
-            narrow: below(660.0),
-            tiny: below(368.0),
+            points: [832.0, 660.0, 480.0, 300.0].map(below),
         }
     }
 
-    // Has `part` have the `value` for its `property` in a narrow page, and in a tiny one,
-    // as of the breakpoints that fit the toolkit takes the last alone.
-    fn narrow(&self, part: &impl IsA<glib::Object>, property: &str, value: impl ToValue) {
-        let value = value.to_value();
-        self.narrow.add_setter(part, property, Some(&value));
-        self.tiny.add_setter(part, property, Some(&value));
+    // Has `part` have the `value` for its `property` from the step `from` on. Each step
+    // needs that, as of those that fit the toolkit takes the last alone.
+    fn below(
+        &self,
+        from: usize,
+        part: &impl IsA<glib::Object>,
+        property: &str,
+        value: impl ToValue,
+    ) {
+        for point in &self.points[from..] {
+            point.add_setter(part, property, Some(&value.to_value()));
+        }
     }
 }
 
@@ -134,12 +143,14 @@ fn column(space: i32) -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Vertical, space)
 }
 
+// It asks for the room of a single line, and wraps where it gets less.
 fn label(says: &str, styles: &[&str]) -> gtk::Label {
     gtk::Label::builder()
         .label(says)
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
         .css_classes(styles.to_vec())
         .build()
 }
@@ -186,9 +197,18 @@ fn sign(one: &Row) -> Sign {
     }
 }
 
-// The titles of `rows`, in one line.
+// The titles of `rows`, in one line. A folder in the home begins with "~" there, as its
+// line has it (Row::short).
 fn titles<'a>(rows: impl IntoIterator<Item = &'a Row>) -> String {
-    let titles: Vec<_> = rows.into_iter().map(|row| &row.title[..]).collect();
+    let title = |one: &Row| {
+        let mut ends = one.title.match_indices('/');
+        let short = ends.find_map(|(at, _)| {
+            let path = format!("~{}", &one.title[at..]);
+            one.short.starts_with(&path).then_some(path)
+        });
+        short.unwrap_or_else(|| one.title.clone())
+    };
+    let titles: Vec<_> = rows.into_iter().map(title).collect();
     titles.join(", ")
 }
 
@@ -209,7 +229,8 @@ impl List<'_> {
         // SAM's advice: its notes, but for those that a setting's hint says, too. The
         // hints come with the lines.
         let says = "What SAM noticed. An arrow leads to the setting, and changes nothing.";
-        let advice = ask::leads("Advice", says);
+        let advice = ask::group("Advice");
+        advice.update_property(&[Property::Description(says)]);
         let hints = all.iter().map(|one| &one.hint);
         for note in self.notes {
             if !hints.clone().any(|hint| hint == note) {
@@ -288,7 +309,7 @@ impl List<'_> {
         page.add(&list);
         page.add(&legend(all));
         self.rest(page, &mut lines);
-        for point in [columns.less, columns.narrow, columns.tiny] {
+        for point in columns.points {
             page.bin.add_breakpoint(point);
         }
         let (key, part) = self.last;
@@ -354,11 +375,13 @@ impl List<'_> {
         let reach = self.settings.rows.iter().filter(reach);
         let worst = rows.iter().copied().chain(reach).map(sign).max();
         let sign = worst.unwrap_or(Sign::Off).draw();
-        sign.set_hexpand(true);
-        sign.set_halign(gtk::Align::End);
         let head = gtk::Box::builder().spacing(8).hexpand(true).build();
-        head.append(&label(&area.title, &["heading"]));
-        head.append(&label(&says, &["caption", "sam-dim"]));
+        // The number goes below the title only where it has no room beside it.
+        let both = adw::WrapBox::builder().child_spacing(8).hexpand(true);
+        let both = both.valign(gtk::Align::Center).build();
+        both.append(&label(&area.title, &["heading"]));
+        both.append(&label(&says, &["caption", "sam-dim"]));
+        head.append(&both);
         let risk = rows.iter().filter_map(|one| risk(one)).max();
         let risk = risk.filter(|risk| *risk > 1).map_or("", |risk| RATED[risk]);
         let comma = if risk.is_empty() { "" } else { ", " };
@@ -461,14 +484,12 @@ impl List<'_> {
         title.set_lines(1);
         title.set_max_width_chars(27);
         title.set_tooltip_text(Some(&format!("{}\n{}", one.title, one.line)));
-        columns.narrow(&title, "lines", 3);
+        columns.below(NARROW, &title, "lines", 3);
         if !on(one) {
             title.add_css_class("sam-dim");
         }
         let (sign, picture) = (sign(one).draw(), picture(&one.key));
-        columns
-            .tiny
-            .add_setter(&picture, "visible", Some(&false.to_value()));
+        columns.below(TINY, &picture, "visible", false);
         let name = gtk::Box::builder().spacing(8).hexpand(true).build();
         name.append(&sign);
         name.append(&picture);
@@ -512,6 +533,7 @@ impl List<'_> {
                 both.set_active_name(Some(&one.value));
                 let says = format!("{}: what the app may do there", one.title);
                 ask::call(&both, &says);
+                columns.below(TINY, &both, "orientation", gtk::Orientation::Vertical);
                 let set = does("ways");
                 both.connect_active_name_notify(move |both| {
                     if let Some(way) = both.active_name() {
@@ -520,6 +542,8 @@ impl List<'_> {
                 });
                 changes(both.upcast_ref(), "ways");
                 ways.set_child(Some(&both));
+            } else {
+                columns.below(NARROW, &ways, "visible", false);
             }
             rest.append(&ways);
         }
@@ -534,19 +558,26 @@ impl List<'_> {
         };
         let few = if unknown.is_empty() { few } else { &unknown };
         let folds = one.choices.len() > 2;
-        if risk.is_none() || folds {
-            let dim = if on(one) { "" } else { "sam-dim" };
-            words.append(&label(few, &["caption", dim]));
+        // They ask for no room, so that a name has the width of its column whatever they
+        // say, and take all that is left.
+        let adds = |says: &str, style: &str| {
+            let label = label(says, &["caption", style]);
+            label.set_max_width_chars(1);
+            words.append(&label);
+        };
+        // Before a yes what is risky has SAM's whole sentence in sight.
+        let asks = self.asks.is_some() && risk.is_some();
+        if !asks || folds {
+            adds(few, risk.map_or(if on(one) { "" } else { "sam-dim" }, tone));
         }
-        if let Some(risk) = risk {
-            words.append(&label(&one.says(), &["caption", tone(risk)]));
+        if asks {
+            adds(&one.says(), risk.map_or("", tone));
         }
         if refused(one) {
-            let says = format!("SAM refuses this folder: {}", one.words);
-            words.append(&label(&says, &["caption", "error"]));
+            adds(&format!("SAM refuses this folder: {}", one.words), "error");
         }
         if !one.reached.is_empty() {
-            words.append(&label(&one.reached, &["caption"]));
+            adds(&one.reached, "");
         }
         let end = gtk::Box::builder().spacing(8).hexpand(true).build();
         end.append(&words);
@@ -563,10 +594,8 @@ impl List<'_> {
             let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             both.append(&long);
             both.append(&short);
-            for point in [&columns.less, &columns.narrow, &columns.tiny] {
-                point.add_setter(&long, "visible", Some(&false.to_value()));
-                point.add_setter(&short, "visible", Some(&true.to_value()));
-            }
+            columns.below(LESS, &long, "visible", false);
+            columns.below(LESS, &short, "visible", true);
             let remove = gtk::Button::builder()
                 .child(&both)
                 .tooltip_text(&says)
@@ -588,12 +617,13 @@ impl List<'_> {
         line.append(&front);
         line.append(&rest);
         let down = gtk::Orientation::Vertical;
-        columns.narrow(&line, "orientation", down);
-        columns.narrow(&rest, "orientation", down);
-        columns.narrow(&rest, "name", "sam-below");
+        columns.below(NARROW, &line, "orientation", down);
+        columns.below(NARROW, &rest, "name", "sam-below");
+        columns.below(SLIM, &rest, "orientation", down);
+        columns.below(TINY, &rest, "name", "sam-tiny");
         let must = risk.is_some() || on(one) && folds || path.is_some();
         if !must && !refused(one) && one.reached.is_empty() && unknown.is_empty() {
-            columns.narrow(&rest, "visible", false);
+            columns.below(NARROW, &rest, "visible", false);
         }
 
         let text = self.explains(one, columns);
@@ -601,9 +631,10 @@ impl List<'_> {
         text.set_visible(is_open);
         let whole = column(0);
         whole.append(&line);
-        if self.asks.is_some() && risk.is_some() {
+        if asks {
             // What is risky stands open before a yes, until a click asks for more.
             let brief = label(&one.line, &["caption", "sam-text"]);
+            columns.below(TINY, &brief, "name", "sam-tiny");
             text.bind_property("visible", &brief, "visible")
                 .invert_boolean()
                 .sync_create()
@@ -659,17 +690,20 @@ impl List<'_> {
             let both = gtk::Box::builder().spacing(10).build();
             both.append(&name);
             both.append(&says);
-            columns.narrow(&both, "orientation", gtk::Orientation::Vertical);
-            columns.narrow(&both, "spacing", 0);
+            columns.below(NARROW, &both, "orientation", gtk::Orientation::Vertical);
+            columns.below(NARROW, &both, "spacing", 0);
             all.append(&both);
         }
+        columns.below(TINY, &all, "name", "sam-tiny");
         if !one.rating.is_empty() && one.rating != "refused" {
-            let risk = ask::risk(&one.rating);
-            // The line has the whole sentence of what is risky already.
-            all.append(&match one.risky() {
-                true => led(&format!("{}: ", ask::rated(&one.rating)), ASKS[risk]),
-                false => led("", &format!("{}. {}", one.says(), ASKS[risk])),
-            });
+            // In bold where it holds now: "Think twice: use every network".
+            let (says, risk) = (one.says(), format!("{}:", ask::rated(&one.rating)));
+            let (leads, says) = match says.strip_prefix(&risk) {
+                Some(says) => (&risk[..], says),
+                None => ("", &says[..]),
+            };
+            let asks = ASKS[ask::risk(&one.rating)];
+            all.append(&led(leads, &format!("{says}. {asks}")));
         }
         if !one.proposal.is_empty() {
             all.append(&label(&one.proposal, &[]));

@@ -216,8 +216,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .sidebar(&page("SAM", &place, &header))
         .content(&adw::NavigationPage::new(&pages, "App"))
         .min_sidebar_width(340.0)
-        .max_sidebar_width(460.0)
-        .sidebar_width_fraction(0.38)
+        .max_sidebar_width(340.0)
         .build();
     let whole = adw::NavigationView::new();
     whole.add(&adw::NavigationPage::new(&split, "SAM"));
