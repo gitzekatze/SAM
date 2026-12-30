@@ -6,7 +6,7 @@
 // One call of sam-jail tells the labels of all apps, and their rows are built only
 // where something in that changed: to choose an app only sets check marks. A second
 // call tells all of the right side, about the chosen apps alone, whether that is one
-// or fifty. It is the page of an app (Main::settings), but with a row for each value
+// or fifty. It has the settings in groups (Main::settings), with a row for each value
 // that a setting has among them. The page compares no apps and rates nothing: that
 // these are two rows, and how risky each is, comes from sam-jail.
 
