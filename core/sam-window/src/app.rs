@@ -57,6 +57,8 @@ pub struct Sheet {
     pub last: RefCell<Last>,
     // The settings whose explanation the person opened.
     pub opens: Marks,
+    // What has the keyboard's focus first, though SAM's advice stands above it.
+    top: glib::WeakRef<gtk::Widget>,
 }
 
 // A permission by its key, and which of its rows or parts it was: on the page of several
@@ -100,6 +102,9 @@ pub fn open(main: &Rc<Main>, id: &str) {
         let sheet = &now.sheet;
         main.pages.pop_to_page(&sheet.page);
         sheet.content.child_focus(gtk::DirectionType::TabForward);
+        if let Some(top) = sheet.top.upgrade() {
+            focus(&top);
+        }
         return;
     }
     let content = adw::Bin::builder().sensitive(false).build();
@@ -170,6 +175,7 @@ impl Sheet {
             changes: Cell::default(),
             last: RefCell::default(),
             opens: Marks::default(),
+            top: glib::WeakRef::default(),
         })
     }
 
@@ -225,6 +231,7 @@ impl Sheet {
         let opens = changed.is_none();
         let aside = opens && self.content.get_sensitive() && self.main.aside();
         self.content.set_child(Some(shown));
+        self.top.set(top.as_ref());
         // Beneath the log, or the Permission Manager, it would take the keyboard from
         // there: it is built again as the person comes back. Until then it is grey,
         // and the head's buttons with it, or the keyboard would come to one of them
