@@ -410,7 +410,8 @@ END
 reached() { "$0" --json info "$@" | python3 areas.py reached; }
 mkdir -p .config bin over; ln -s over Music; echo 'XDG_DOCUMENTS_DIR="$HOME/Papers"' >.config/user-dirs.dirs
 add; add Two; ask yes true "folder:$PWD/bin=read-write" >/dev/null; "$0" --json info $app | python3 areas.py
-for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked; do
+for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked \
+    desktop.dbus desktop.media_keys; do
     ask yes true $key=true >/dev/null; reached $app; reached $two $app; ask no true $key=off >/dev/null
 done
 reached $app; ask yes true desktop.x11=true desktop.ssh_agent=true files.all_of_usr=true >/dev/null; reached $app
@@ -461,6 +462,10 @@ Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwor
 Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
 Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
 Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
+Goes out: Desktop services
+Goes out: Desktop services
+Goes out: Media controls
+Goes out: Media controls
 
 Goes out: X11 / XWayland, All of /usr | Sees and hears you: SSH agent, All of /usr | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
 ''']
@@ -897,6 +902,50 @@ format=1
 desktop.gpu=True format=1
 format=1
 desktop.gpu=True format=1
+''']
+
+# The old text of a start option comes back with the question alone, and one that somebody
+# changed since stays. SAM names that one, and says none of its texts, which may be passwords.
+texts = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does variable:A=old >/dev/null; does variable:A=new >/dev/null; turn no; turn yes; stored
+other variable:A=mine; turn yes; stored
+''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "variable:A=old"], "undo": ["appimage-app-1", "variable:A=new"]}, "ok": true}
+format=1 launch.variables.A=old
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"variable:A\"", "ok": false}
+format=1 launch.variables.A=mine
+''']
+
+# An app that was removed gets nothing back. One that was added since and has the same ID
+# is judged by its own settings: it gets nothing risky without the question, and keeps
+# what it has where that is another value.
+removed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does network.access=full >/dev/null; does network.access=off >/dev/null
+"$0" remove $app --yes >said 2>&1; turn yes; add; turn no; stored
+other network.access=full; turn yes; stored
+''', '''
+{"data": null, "error": "SAM has no app appimage-app-1", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+format=1
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"Network access\"", "ok": false}
+format=1 network.access=full
 ''']
 
 # A folder that is off gives the app nothing, but one that is on may hold it. Then the
@@ -1425,7 +1474,8 @@ add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/per
 
 # Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
 # them for all apps. So SAM asks where two or more get them, also by an undo, but not
-# where one gets them, whether the others have them already or it is the only one named.
+# where one gets them, whether the others have them already or it is the only one named,
+# or the only one left, as somebody gave them to the other one since.
 nested = ['''
 format = 1
 ''', '''
@@ -1435,6 +1485,8 @@ Name=App
 add; add Two; own=engine.nested_sandboxes
 ask no true $two $own=true; ask no true $own=true; ask no true $two $own=true
 ask no true $two $own=off | tee reply; back no
+echo; does $two $own=true >/dev/null; does $two $own=off; turn no
+python3 ask.py "$0" $two no true $own=true >said; turn no
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
@@ -1445,6 +1497,12 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "redo": ["appimage-app-1", "engine.nested_sandboxes=off", "appimage-two-1", "engine.nested_sandboxes=off"], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
 ''']
 
 # Where one change goes to several apps and takes from one what SAM proposed for it,

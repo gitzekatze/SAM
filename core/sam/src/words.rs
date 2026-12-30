@@ -16,17 +16,23 @@ type Words = [&'static str; 5];
 // another area, but by which an app also gets at what this one is about, so that nobody
 // takes it for shut while one of them is on; and its own settings. Areas and settings
 // have the order in which a page shows them, and a setting stands where the worst that
-// it can do belongs. By X11 an app can use the windows of others. By the other three it
-// may reach or start a program outside its sandbox (docs/security.md), which can do all
-// that the person's own programs can: go out, record and film, and read every file. So
-// each of these three belongs to all of the first three areas. The narrow ways out of
-// "Desktop services" and "Media controls" are not named here, as nearly every app has
-// the first: their own texts and that of the network tell of them.
+// it can do belongs. By X11 an app can use the windows of others. By the SSH agent, all
+// of /usr and links without asking it may reach or start a program outside its sandbox
+// (docs/security.md), which can do all that the person's own programs can: go out,
+// record and film, and read every file. So each of these three belongs to all of the
+// first three areas. "Desktop services" and "Media controls" leave narrow ways out,
+// though nearly every app has the first: no app with one of them is shut off from what
+// is outside.
 type Area = (&'static str, &'static [&'static str], &'static [Words]);
 pub(crate) const AREAS: [Area; 4] = [
     (
         "Goes out",
-        &["desktop.x11", "files.all_of_usr"],
+        &[
+            "desktop.x11",
+            "files.all_of_usr",
+            "desktop.dbus",
+            "desktop.media_keys",
+        ],
         &[
             [
                 "network.access",
@@ -268,7 +274,9 @@ pub(crate) const AREAS: [Area; 4] = [
                 "The keys usually do nothing in this app, and the screen may go dark during a \
                  film.",
                 "Useful for players and browsers. Some apps answer the keys only from their \
-                 second start on, once SAM knows the name that they use.",
+                 second start on, once SAM knows the name that they use. Without \"Network \
+                 access\" this is a narrow way out, for example by the address of a picture that \
+                 your desktop loads.",
             ],
             [
                 "desktop.input_method",

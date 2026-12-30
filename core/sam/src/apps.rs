@@ -940,8 +940,8 @@ fn about(home: &Path, name: &str, now: Option<PathBuf>) -> (String, [String; 2])
 }
 
 // What stands beside the switch of a folder: its path, where it leads, and why SAM
-// shows it read-only. Where more than the path stands there, that is in quotes, or a
-// folder's name could pass for words of SAM's.
+// shows it read-only. Where more than the path stands there, that is in quotes, so that
+// a program can tell a folder's name from words of SAM's.
 fn beside([path, leads]: &[String; 2], read_only: &[String]) -> String {
     let more = read_only.iter().map(|why| format!("; {why}"));
     let more = leads.clone() + &more.collect::<String>();

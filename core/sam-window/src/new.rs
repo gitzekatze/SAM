@@ -123,9 +123,6 @@ impl NewPage {
         if self.given.borrow().is_none() {
             return;
         }
-        if !self.main.keeps() {
-            self.last.replace(step.last);
-        }
         self.by.set(Some(forth));
         self.says(serde_json::json!(step.back).to_string());
     }
@@ -181,7 +178,6 @@ impl NewPage {
             by.inspect(|forth| self.steps.drops(*forth));
             let step = Step {
                 title: "the new app's settings".into(),
-                last: last.clone(),
                 back: page.undo.clone(),
                 is: vec![],
             };
@@ -266,6 +262,9 @@ impl NewPage {
             Some(line) => vec![line],
             None => risky,
         };
+        // What has no line in the list, as it stands in no area, nobody can come past.
+        let unseen = |row: &Row| row.area.is_empty() && row.rating != "refused";
+        let unseen = on.iter().any(unseen);
         if !aside {
             focus(&changed.unwrap_or(top));
         }
@@ -281,12 +280,13 @@ impl NewPage {
             create.set_tooltip_text(Some(says));
             create.update_property(&[gtk::accessible::Property::Description(says)]);
         };
-        tells(&create, ends.is_empty() && sure.is_none());
+        tells(&create, ends.is_empty() && sure.is_none() && !unseen);
         ask::calm(&shown);
         let works = clone!(
             #[weak(rename_to = new)]
             self,
             move |yes| {
+                let yes = yes && !unseen;
                 new.seen.replace(on.clone());
                 tells(&create, yes);
                 // Not after an answer that came within the half second: the page is

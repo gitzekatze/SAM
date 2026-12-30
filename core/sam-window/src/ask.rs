@@ -268,15 +268,32 @@ fn in_sight(risky: &[gtk::Widget], led: bool) -> Option<()> {
     Some(())
 }
 
-// Whether the end of `row` is in sight, or was scrolled past.
+// Whether the end of `row` is in sight, or was scrolled past: in all that scrolls around
+// it, and in the window, as the toolkit lays out beyond its edge what has no room there.
 fn passed(row: &gtk::Widget) -> bool {
-    place(row).is_some_and(|(all, _, end)| end <= f64::from(all.height()) + 1.0)
+    let ends = |all: gtk::Widget| {
+        let at = row.compute_bounds(&all);
+        at.is_some_and(|at| at.y() + at.height() <= all.height() as f32 + 1.0)
+    };
+    let around = std::iter::successors(row.parent(), |one| one.parent());
+    let mut around =
+        around.filter(|one| one.is::<gtk::ScrolledWindow>() || one.is::<gtk::Window>());
+    place(row).is_some() && around.all(ends)
+}
+
+// Whether the person has `shown` before them, and not another page, or a dialog above it.
+// None once it is gone.
+fn front(shown: &gtk::Widget) -> Option<bool> {
+    let window = shown.root().and_downcast::<adw::ApplicationWindow>()?;
+    let over = window.visible_dialog();
+    Some(shown.is_mapped() && over.is_none_or(|over| over == *shown))
 }
 
 // Says by `works` whether a yes to what `shown` asks may be given. That waits for
 // half a second, so that the second click of a double click never is the answer,
 // and until the person came past the last of the rows `risky`, to which it `leads`
-// them. After that it goes by the switch `sure`, if there is one.
+// them. No time counts in which they cannot see it. After that it goes by the switch
+// `sure`, if there is one.
 pub fn gate(
     shown: &impl IsA<gtk::Widget>,
     risky: Vec<gtk::Widget>,
@@ -284,14 +301,14 @@ pub fn gate(
     sure: Option<adw::SwitchRow>,
     works: impl Fn(bool) + 'static,
 ) {
-    let shown = shown.clone();
+    let shown = shown.clone().upcast();
     glib::spawn_future_local(async move {
         let mut led = false;
         loop {
+            let before = front(&shown) == Some(true);
             glib::timeout_future(Duration::from_millis(500)).await;
-            // What went meanwhile may still have its last layout.
-            shown.root()?;
-            if shown.height() > 0 && risky.last().is_none_or(passed) {
+            let seen = front(&shown)? && before && shown.height() > 0;
+            if seen && risky.last().is_none_or(passed) {
                 break;
             }
             led = leads && in_sight(&risky, led).is_some();

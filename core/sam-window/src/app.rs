@@ -52,12 +52,12 @@ pub struct Sheet {
     // Whether it is to be built again though nothing changed, for the keyboard's
     // focus.
     pub again: Cell<bool>,
-    // Whether a change is under way, and what was changed last: its row has the
-    // keyboard's focus once the page is built anew.
-    pub changes: Cell<bool>,
+    // What was changed last: its row has the keyboard's focus once the page is built anew.
     pub last: RefCell<Last>,
     // The settings whose explanation the person opened.
     pub opens: Marks,
+    // What has the keyboard's focus first, though SAM's advice stands above it.
+    top: glib::WeakRef<gtk::Widget>,
 }
 
 // A permission by its key, and which part of its line it was, if any (panel.rs): in the
@@ -101,6 +101,9 @@ pub fn open(main: &Rc<Main>, id: &str) {
         let sheet = &now.sheet;
         main.pages.pop_to_page(&sheet.page);
         sheet.content.child_focus(gtk::DirectionType::TabForward);
+        if let Some(top) = sheet.top.upgrade() {
+            focus(&top);
+        }
         return;
     }
     let content = adw::Bin::builder().sensitive(false).build();
@@ -179,9 +182,9 @@ impl Sheet {
             page: page.clone(),
             content: content.clone(),
             again: Cell::default(),
-            changes: Cell::default(),
             last: RefCell::default(),
             opens: Marks::default(),
+            top: glib::WeakRef::default(),
         })
     }
 
@@ -211,6 +214,7 @@ impl Sheet {
         let aside = opens && self.content.get_sensitive() && self.main.aside();
         let aside = aside || self.main.keeps();
         self.content.set_child(Some(shown));
+        self.top.set(top.as_ref());
         // Beneath the log, or the page for several apps, it would take the keyboard from
         // there: it is built again as the person comes back. Until then it is grey,
         // and the head's buttons with it, or the keyboard would come to one of them
@@ -233,15 +237,19 @@ impl Sheet {
 
     // Takes the setting whose row is to get the keyboard's focus after a change, or else
     // gives the one that has it now, so that a read which nobody asked for leaves the
-    // keyboard there. It is empty where there is none. Only the row of a setting, or a
-    // part of its line, or the row of the presets to apply has a name of two lines
-    // (panel.rs, table.rs, Main::block()).
+    // keyboard there.
     pub fn place(&self) -> Last {
         let last = self.last.take();
         if !last.0.is_empty() {
             return last;
         }
-        let mut at = self.main.keyboard();
+        self.of(self.main.keyboard())
+    }
+
+    // The setting that the part `at` belongs to. It is empty where there is none. Only the
+    // row of a setting, or a part of its line, or the row of the presets to apply has a
+    // name of two lines (panel.rs, table.rs, Main::block()).
+    fn of(&self, mut at: Option<gtk::Widget>) -> Last {
         while let Some(one) = at.filter(|at| at.is_ancestor(&self.content)) {
             if let Some((of, key)) = one.widget_name().split_once('\n') {
                 return (key.into(), of.split(' ').map(Into::into).collect());
@@ -261,7 +269,7 @@ impl AppPage {
         let info = sam::<Info>(&window, &args, stop).await;
         match info {
             // A change makes this answer an old one, and is read after it.
-            _ if self.sheet.changes.get() || self.main.asked.get() => {}
+            _ if self.main.changes.get() > 0 || self.main.asked.get() => {}
             // The person went back meanwhile.
             _ if !self.stays() => {}
             Ok(mut info) => {
@@ -274,11 +282,16 @@ impl AppPage {
                 }
                 // Hidden, it would still tell a screen reader its title.
                 let title = if running { "The app runs" } else { "" };
+                let had = self.main.keyboard();
                 self.banner.set_property("title", title);
                 self.banner.set_property("revealed", running);
-                // It was on a row that is grey now, and would be nowhere.
+                // It was on a part that is grey now, and would be nowhere: it goes to the
+                // line of that part.
                 if self.main.keyboard().is_none() {
                     again.set(true);
+                    if had.is_some() {
+                        self.sheet.last.replace(self.sheet.of(had));
+                    }
                 }
                 let mut warns = vec![];
                 let runs = self.main.runs.borrow();
@@ -633,13 +646,10 @@ impl Main {
         sheet: Option<&Rc<Sheet>>,
         args: Vec<String>,
     ) -> impl Future<Output = Result<T, Failed>> {
-        self.hush();
+        self.hush(false);
         self.changes.set(self.changes.get() + 1);
-        if let Some(sheet) = sheet {
-            sheet.changes.set(true);
-            sheet.greys();
-        }
-        let (main, sheet) = (self.clone(), sheet.cloned());
+        sheet.inspect(|sheet| sheet.greys());
+        let main = self.clone();
         let ends = self.works("SAM still works on this change…", None, 2);
         async move {
             let never = gio::Cancellable::new();
@@ -650,7 +660,6 @@ impl Main {
             ends();
             said(window, &args, &notes).await;
             main.changes.set(main.changes.get() - 1);
-            sheet.inspect(|sheet| sheet.changes.set(false));
             done
         }
     }

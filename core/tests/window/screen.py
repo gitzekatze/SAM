@@ -1,7 +1,7 @@
-# What the two halves of the test of SAM's window have in common (flow.py, late.py):
-# how they find its parts, press keys and wait. The parts are found by their names
-# through the accessibility interface, as a screen reader finds them, and pressed
-# there or with keys alone. Each step has a line in the log, after the seconds since
+# What flow.py, several.py and late.py, the three parts of the test of SAM's window, have in
+# common: how they find what the window shows, press keys and wait. The window's parts are
+# found by their names through the accessibility interface, as a screen reader finds them,
+# and pressed there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
 import collections, glob, json, os, re, socket, struct, subprocess, sys, time
 import gi
@@ -10,7 +10,7 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib
 
 START = time.monotonic()
-# The seconds that this half of the test may take. After 600 flow.sh cuts it off, and
+# The seconds that this part of the test may take. After 600 flow.sh cuts it off, and
 # then it could not say any more where it was.
 LIMIT = 540
 Box = collections.namedtuple("Box", "x y width height")
@@ -176,20 +176,33 @@ class Mouse:
         body = b"".join(one if isinstance(one, bytes) else struct.pack("=I", one) for one in words)
         self.desktop.sendall(struct.pack("=II", part, 8 + len(body) << 16 | what) + body)
 
+    # What the mouse does now, after which that is all for now.
+    def does(self, what, *words):
+        self.asks(4, what, int(time.monotonic() * 1000) & 0xFFFFFFFF, *words)
+        self.asks(4, 4)
+
+    def goes(self, x, y):
+        whole = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"]
+        self.does(1, x, y, whole["width"], whole["height"])
+
     # Clicks twice at `x`, `y`, as fast as a hand does, once the button there shows that the
     # mouse is on it.
     def twice(self, x, y):
-        now = lambda: int(time.monotonic() * 1000) & 0xFFFFFFFF
         look = lambda: run("grim", "-t", "ppm", "-g", f"{x - 4},{y - 4} 8x8", "-")
-        whole, before = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"], look()
-        self.asks(4, 1, now(), x, y, whole["width"], whole["height"])
-        self.asks(4, 4)  # That is all for now.
+        before = look()
+        self.goes(x, y)
         see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
         for _ in range(2):
             for down in 1, 0:
-                self.asks(4, 2, now(), 0x110, down)
-                self.asks(4, 4)
+                self.does(2, 0x110, down)
             time.sleep(0.1)
+
+    # Turns the wheel down by so many `notches`, and waits until the page has moved.
+    def turns(self, notches):
+        for _ in range(notches):
+            self.asks(4, 5, 0)  # From a wheel.
+            self.does(7, 0, 15 << 8, 1)
+        time.sleep(0.5)
 
 
 # Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.
@@ -219,11 +232,13 @@ def parts(*top):
     return found
 
 
-# Presses the key `letter` with Ctrl, and with the keys `more`.
+# Presses the key `letter` with Ctrl, and with the keys `more`. With Shift the toolkit wants
+# the capital, which the key of a real keyboard gives then. wtype has it only as a text, and
+# takes the name of a key for the small one.
 def ctrl(letter, *more):
     still()
     down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
-    run("wtype", *down, "-k", letter, *up)
+    run("wtype", *down, *([letter.upper()] if "shift" in more else ["-k", letter]), *up)
 
 
 # Waits for a part whose name holds `text` and that `fits`. `step` is what the log
@@ -315,14 +330,16 @@ def step(name, what=""):
 
 # Whether the part is the button that takes a change back in the message about it: that has
 # no description, as the one in the bar has.
-def offers(part):
-    return button(part, "Undo", True) and not part.get_description()
+def offers(part, works=True):
+    return button(part, "Undo", works) and not part.get_description()
 
 
-# The last message says `text`, and offers to take that back, or does not.
+# The last message says `text`, and offers to take that back, or has no button for it, also
+# no grey one, which would work again once there is another step.
 def message(text, back=True):
     see(text)
-    see("sam-jail-gui", lambda _: any(map(offers, parts())) == back, f"{text}: Undo {back}")
+    grey = lambda: any(offers(part, False) for part in parts())
+    see("sam-jail-gui", lambda _: any(map(offers, parts())) == back and not grey(), f"{text}: Undo {back}")
 
 
 # Answers a question or a message with a key, once its button `name` has the
@@ -910,6 +927,26 @@ def nothing():
 
 def creates(works):
     see("Create Sandbox", lambda part: button(part, "Create Sandbox", works))
+
+
+# The page of "asks" takes a yes once the person came past its last risky line, here with
+# the keyboard: the window has room for the first of the two alone.
+def passes():
+    creates(False)
+    line_at("X11 / XWayland")
+    creates(True)
+
+
+# The name of the button that takes a folder off the list, which its hover text says too.
+def removes(folder):
+    path = f"{GLib.get_current_dir()}/{folder}"
+    return f'Remove the folder "{path}" from the list. The folder itself is not deleted from your disk.'
+
+
+# Presses the button `name` in the bar with the keyboard alone, which then is there.
+def bar(name):
+    walk(lambda part: part.get_name() == name and part.get_description(), lambda part: "Tab", f"go to {name}")
+    key("Return")
 
 
 # Whether the part is wholly in sight in the smallest window.
