@@ -4,7 +4,7 @@
 // unknown key or value refused with its line; and how risky each grant is.
 
 use sam::permissions::*;
-use sam::risk::{Question, Risk};
+use sam::risk::{Question, Risk, Yes};
 use std::collections::BTreeMap;
 
 #[test]
@@ -133,7 +133,7 @@ fn every_permission_has_its_rating() {
                 \n- [Think twice] read and change all passwords in your keyring";
     let may = Permissions::parse(text).unwrap();
     let may = may.grants("/h".as_ref(), &[], &[]);
-    let asked = Question::new("", "", String::new(), may);
+    let asked = Question::new(Yes::Allow, "", "", String::new(), may);
     assert_eq!((asked.risk(), &*asked.text()), (Risk::ThinkTwice, said));
 }
 
