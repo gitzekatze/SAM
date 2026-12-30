@@ -485,10 +485,10 @@ With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.gpu=true", "desktop.input_method=off", "desktop.sound=true", "files.opened_files=read-write", "folder:/own=read-only", "network.access=full"]}, "ok": true}
 desktop.dbus=True desktop.input_method=True desktop.wayland=True files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--new
 1
-{"data": null, "error": "All is as SAM proposed it already", "ok": false}
+{"data": null, "error": "SAM has nothing to set back", "ok": false}
 Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-two-1: "Network access", "Sound & microphone", "GPU acceleration", "Files you open with the app" (stays read-only), "/own"
 Start options stay as they are
-SAM leaves out appimage-app-1: All is as SAM proposed it already
+SAM leaves out appimage-app-1: SAM has nothing to set back
 With this change, the apps named in each line may
 - [Harmless] use your input method: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -500,6 +500,29 @@ Set Back to SAM's Proposal? [Set Back] SAM takes from appimage-app-1: "GPU accel
 Start options stay as they are
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": null, "error": "SAM has no proposal for this app. It makes one when you update the app from its AppImage, if it can look at the app's programs", "ok": false}
+''']
+
+# What is risky in SAM's proposal, and the person took away, the way back gives again only
+# with a yes, and by its rating.
+regains = ['''
+format = 1
+desktop = { wayland = true, dbus = true, input_method = true, sound = true, gpu = true }
+files.opened_files = "read-write"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Network;
+''', '''
+add; ask no true like=proposal; stored; ask yes true like=proposal; stored
+''', '''
+Set Back to SAM's Proposal? [Set Back] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True desktop.wayland=True files.opened_files=read-write format=1
+Set Back to SAM's Proposal? [Set Back] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True desktop.wayland=True files.opened_files=read-write format=1 network.access=full
 ''']
 
 # The rows of the page stand in the order of its areas, and in each in one order that

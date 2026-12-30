@@ -270,7 +270,7 @@ network, gpu = (next(row["more"] for row in rows if row["title"] == name) for na
 none(network["with"], gpu["with"])
 line_at("Network access")
 key("Return")
-asks = "use every network, and services on this computer. SAM asks you before it gives it."
+asks = "Lets the app use every network, and services on this computer. SAM asks you before it gives it."
 for says in network["with"], network["without"], asks:
     see(says)
 see("Network access", lambda part: has(part, "EXPANDED") and network["without"] in part.get_description())
@@ -414,9 +414,11 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # That entry is named as long as it starts the AppImage, also once the app may
 # do something else. What is harmless needs no question, and the keyboard stays
 # on its switch. Beside that stands what the app may do in the folder, as long as it is on.
-# The line says who changed it.
+# The line says who changed it, and has the pen, also while it is shut.
 turn("Documents", "Read-only")
-see("Documents", lambda part: part is line_of(part) and MARK in part.get_description())
+shut = lambda part: part is line_of(part) and not has(part, "EXPANDED")
+see("Documents", lambda part: shut(part) and MARK in part.get_description())
+paints("3584e4", 3, "Documents")
 see("without SAM's box")
 files = "Your files and passwords, "
 settings = f"{apps}calm-1/permissions.toml"
@@ -568,6 +570,16 @@ at("Add a Folder…")
 assert os.path.isdir("home/own/in")
 page("appimage-calm-1")
 
+# No switch moves to the side as a pen comes, also behind the longest name.
+long = "Files you open with the app"
+to(long)
+stood = {one.x for one in switches()}
+turn(long, "Off")
+see(long, lambda part: shut(part) and MARK in part.get_description())
+see("sam-jail-gui", lambda _: {one.x for one in switches()} == stood, "the switches stand still")
+press("Undo")
+see(long, lambda part: part.get_role_name() == "switch" and stands(part, "Read & write"))
+
 # The way back to SAM's proposal always asks, and takes all marks along, but Undo brings them
 # back, with SAM's question. The button is gone then, and the keyboard is in its sentence.
 assert marked("appimage-calm-1")
@@ -593,7 +605,7 @@ press("Launch calm")
 see("The app runs")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 see("Documents", lambda part: line_of(part) is part and has(part, "FOCUSED") and has(part, "SENSITIVE"))
-for name in "Documents", "Read-only", "Add a Folder…", "Remove…":
+for name in "Documents", "Read-only", "Add a Folder…", "Remove…", BACK:
     see(name, lambda part: not has(part, "SENSITIVE"))
 # A screen reader hears of a row in the list what its label and its second line
 # show.
