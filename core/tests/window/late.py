@@ -1024,6 +1024,17 @@ see("Think twice: Network access, X11 / XWayland")
 press("Back")
 gone("Create Sandbox")
 
+# Ctrl+F just before the window turns is about the page that goes, and leaves the keyboard on
+# the one that comes, here in its search again. Without power the window draws at most one more
+# picture, and the second key waits for the next one until after the turn.
+run("swaymsg", "output * power off")
+ctrl("f")
+ctrl("f")
+view("Several Apps")
+run("swaymsg", "output * power on")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Search apps")
+
 
 # Clicks twice, as fast as a hand does, where the button `name` at `above` lies over the one
 # at `below`.
@@ -1577,6 +1588,7 @@ pick("appimage-example-1")
 top("<b> & _x")
 run("touch", "stand-in/late")
 press(update)
+see("SAM looks at the app")
 to("X11 / XWayland")
 key("space")
 rests("Allow")
