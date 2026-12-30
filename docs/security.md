@@ -502,8 +502,8 @@ You can also store
 [launch arguments and variables](permissions.md#launch-arguments-and-variables) for
 an app. They take the same way: SAM hands the arguments only to the app's own
 program, and the helper sets the variables only for the app. So a variable such as
-`LD_PRELOAD`, which makes a program load foreign code, acts on what the app starts in its
-sandbox, and not on SAM, Bubblewrap or the helper that sets up the sandbox. SAM's
+`LD_PRELOAD`, which makes a program load foreign code, acts on the app and all that it
+starts in its sandbox, and not on SAM, Bubblewrap or the helper that sets up the sandbox. SAM's
 stand-ins for a few programs, such as the one that opens links, run in the sandbox as
 part of the app, so it acts on them too. They may do no more than the app. The helper reads the
 variables from a file in memory that the app does not get. So they stand in no
@@ -517,8 +517,8 @@ that yours does not.
   runs. So they can without SAM, as every program's arguments stand in its command.
 - They can also read the command `sam-jail set`, by which you store a variable, for as
   long as it runs, also while it waits for your answer. With `sam-jail set ID -` they
-  cannot, as SAM then reads the text from its input. SAM refuses a line that it cannot
-  read without repeating it.
+  cannot, as SAM then reads the text from its input. SAM repeats nothing of a line that
+  it cannot use.
 
 *Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 

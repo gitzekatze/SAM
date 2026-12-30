@@ -308,8 +308,7 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 // What a command did: its exit code, and a sentence and the reply's data.
 type Done = (u8, Result<(String, Value), Error>);
 
-const HELP: &str = "\
-SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
+const HELP: &str = r#"SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
 
   add APPIMAGE         add an AppImage as an app, or give an app its changed file
       --for ID             as a new version of the app ID
@@ -328,7 +327,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
       --where ID... KEY=VALUE...
                            only what still has these values, as for an undo
   set ID -             change an app's start options by a line on the input,
-                       which other users of the computer cannot read
+                       such as ["variable:NAME","TEXT"], which other users
+                       of the computer cannot read
   presets              show your presets, settings to give to apps, and groups
   set preset:NAME [like=ID | KEY=VALUE...]
                        save a preset, empty or like an app, or change one
@@ -359,7 +359,7 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
   help                 show this text
 
 With --json, the last line of the output is a reply for scripts:
-https://github.com/gitzekatze/SAM/blob/main/docs/json.md";
+https://github.com/gitzekatze/SAM/blob/main/docs/json.md"#;
 
 // Whether a program asks the person for SAM (--ask).
 static ASKS: AtomicBool = AtomicBool::new(false);
@@ -1277,7 +1277,8 @@ fn told(line: &str) {
 // it: SAM then does not ask, and that is a no too, as for a file. That holds for
 // each question, also where an add asks again. Meanwhile an add keeps the copy
 // it unpacked, if it has one yet, and an add for an app SAM has, a review, or a
-// set, that app's lock.
+// set, that app's lock. Nothing of the question is on stderr then, as the program may
+// hand that on to a log, and the text of a start option can be a secret.
 //
 // To a question with a page, the line may be the person's change of settings
 // instead, a list in JSON of each key and its value behind it. `change` then gets
@@ -1290,14 +1291,17 @@ fn agreed(
     change: &mut Option<Vec<String>>,
 ) -> Result<bool, Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
-    let _ = writeln!(errors, "{}", question.text());
+    let asks = yes.is_none() && ASKS.load(SeqCst);
+    if !asks {
+        let _ = writeln!(errors, "{}", question.text());
+    }
     let (mut answer, mut keep) = (String::new(), false);
     let keeps = |answer: &[u8]| answer == b"keep" && !question.keep.is_empty();
     let agreed = if let Some(yes) = yes {
         yes
-    } else if ASKS.load(SeqCst) && terminal::ready([0], 0) == [true] {
+    } else if asks && terminal::ready([0], 0) == [true] {
         false
-    } else if ASKS.load(SeqCst) {
+    } else if asks {
         next = "";
         let asked = json!({ "ask": question.json() });
         let asked = writeln!(std::io::stdout(), "{asked}");

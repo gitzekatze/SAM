@@ -80,8 +80,8 @@ fn a_release_checks_each_calculation() {
 fn the_manual_page_says_what_help_says() {
     let page = include_str!("../../packaging/sam-jail.1");
     let code = include_str!("../src/bin/sam-jail.rs");
-    let help = code.split_once("const HELP: &str = \"\\\n").unwrap().1;
-    let help = help.split_once("\";\n").unwrap().0;
+    let help = code.split_once("const HELP: &str = r#\"").unwrap().1;
+    let help = help.split_once("\"#;\n").unwrap().0;
     let (apps, logs) = (format!("/{APPS}/ID\n"), format!("/{STATE}/logs/ID\n"));
     for text in [format!("\n{help}\n.EE\n"), apps, logs] {
         assert!(page.contains(&text.replace('-', "\\-")), "{text}");
