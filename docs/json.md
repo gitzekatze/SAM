@@ -104,11 +104,11 @@ window or for people, and may change or go at any time.
   area names the settings that are on in another one, but by which the app also gets at
   what this one is about, as by X11 at your files. `short` says a row in a few words, or
   holds the path of a folder. SAM adds there where the folder leads, if elsewhere, and
-  why it shows the folder read-only although more is set; only then the path stands in
-  quotes, so that no folder's name passes for SAM's words. `more` explains the row in
-  three texts, which stand in [Permissions](permissions.md) too: what the app can do
-  `with` it, what is missing `without` it, and what is good to `know`. All of these may
-  be empty.
+  why it shows the folder read-only although more is set. Only then the path stands in
+  quotes: without them, all of `short` is the folder's path, whatever its name says.
+  `more` explains the row in three texts, which stand in [Permissions](permissions.md)
+  too: what the app can do `with` it, what is missing `without` it, and what is good to
+  `know`. All of these may be empty.
 - `scope` in a row is `preset` for a setting that the window changes for several
   apps at once and that a preset holds, `apps` for one that it changes so too, but
   no preset holds, and `app` for one that it shows only on an app's own page. The
