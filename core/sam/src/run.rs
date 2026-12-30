@@ -63,11 +63,12 @@
 //   app's home holds a file or a link, which SAM names, the granted folders as
 //   judged, the files handed in that no granted folder holds, as the
 //   permissions say, and the AppImage file, read-only, with APPIMAGE naming
-//   it, where it is the one SAM unpacked: each by its handle at its real path
+//   it, where it is the one SAM unpacked and does not lie in APP, which the
+//   unpacked app takes in the box: each by its handle at its real path
 //   (the looks at theirs), the shallowest first, so that none hides another.
-//   Why a folder or a file that the app may change is read-only all the same
-//   goes into the start's log alone, as each start would tell the person the
-//   same again;
+//   Why a folder or a file that the app may change is read-only all the same,
+//   and why the app does not see its AppImage in APP, goes into the start's log
+//   alone, as each start would tell the person the same again;
 // - with them the pins: each folder between a place the app may write and one
 //   in it that it may only read, writable, at its own path, by its handle.
 //   The kernel neither renames nor removes a folder with a mount of its own.
@@ -442,7 +443,7 @@ pub fn start(
             "SAM was stopped while it took the changed AppImage",
         ));
     }
-    let appimage = unpacked(host.home(), &record)?;
+    let mut appimage = unpacked(host.home(), &record)?;
     let judged = places::judge(host, &permissions, app.opened)?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
@@ -559,6 +560,13 @@ pub fn start(
         }
         let writable = s.access == Access::ReadWrite;
         shown.extend(s.fd.map(|fd| (fd, s.real, writable)));
+    }
+    if appimage.as_ref().is_some_and(|a| a.1.starts_with(APP)) {
+        let why = "The app cannot see its own AppImage, as that lies in /opt/app, where SAM shows \
+                   the unpacked app. If the app needs the file, move it to another folder, and \
+                   update the app from there.";
+        log.line("SAM", why.as_bytes());
+        appimage = None;
     }
     let named = appimage.as_ref().map(|a| a.1.clone());
     shown.extend(appimage.map(|(fd, p)| (fd, p, false)));

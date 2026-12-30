@@ -1,4 +1,4 @@
-# The row of the last test in opened.rs, in the form of common/mod.rs.
+# The rows of the last test in opened.rs, in the form of common/mod.rs.
 
 tools = '''
 exec 2>&1
@@ -6,6 +6,33 @@ app=appimage-app-1 at=.local/share/sam-jail/apps/appimage-app-1
 '''
 
 [rows]
+
+# The AppImage lies in the computer's own /opt/app, where the box shows the
+# unpacked app: the app starts without it, sees its program there, and the log of
+# the start alone says so. The app is added from a folder of the home, in whose
+# place a link then leads to that /opt/app, which is laid over the computer's in a
+# mount namespace.
+program = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir place; mv App.AppImage place; sum=$(sha256sum place/App.AppImage | cut -d' ' -f1)
+"$0" add place/App.AppImage --permissions permissions.toml --checksum $sum --yes >added 2>&1 || cat added
+ln -sf /bin/sh $at/app/AppRun; mv place kept; ln -s /opt/app place
+unshare -Urm /bin/sh -c '
+    mount -t tmpfs none /opt; mkdir /opt/app; mount --bind kept /opt/app
+    unshare --map-user=1000 --map-group=1000 "$0" run $1 -- -c "echo \${APPIMAGE-it runs}; ls -A /opt/app"
+' "$0" $app
+grep "cannot see" .local/state/sam-jail/logs/$app/1.log
+''', '''
+it runs
+AppRun
+app.desktop
+app.png
+SAM: The app cannot see its own AppImage, as that lies in /opt/app, where SAM shows the unpacked app. If the app needs the file, move it to another folder, and update the app from there.
+''']
 
 # The app has a granted folder at the top of the home and one below it with a
 # third inside, a file that is opened with it, and its AppImage. `left` runs a

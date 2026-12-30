@@ -153,7 +153,9 @@ for a folder that you grant or a file that you open.
 A refused grant stops the add, the change or the start, and SAM names the
 rule. The only granted folder that SAM leaves out is one that is not there.
 SAM also refuses `/opt`, and `/opt/app` and what lies in it, for a reason
-outside the seven rules: the box shows the unpacked app there.
+outside the seven rules: the box shows the unpacked app there. An app whose
+AppImage lies in `/opt/app` starts without seeing that file, and the log of each
+start says so.
 
 ### Places that may hold keys (rule 2)
 
@@ -380,7 +382,7 @@ connected again), through a memory mapping made before the start, or within
 the same tick of the clock. What SAM runs is unchanged even so; only the file
 that the box shows is another.
 
-*Proven by:* `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_mount_where_sam_asked_for_none_is_astray`, `a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe`, `a_bubblewrap_older_than_0_12_0_is_refused`, `life-cycle-a-swapped-appimage-stops-the-start`, `life-cycle-an-unchanged-appimage-with-other-numbers-starts`, `sam-runs-no-tool-it-finds-on-path`.
+*Proven by:* `a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_32_bit_app`, `a_mount_where_sam_asked_for_none_is_astray`, `a_box_starts_nothing_before_its_release_and_ends_with_sams_pipe`, `a_bubblewrap_older_than_0_12_0_is_refused`, `life-cycle-a-swapped-appimage-stops-the-start`, `life-cycle-an-unchanged-appimage-with-other-numbers-starts`, `sam-runs-no-tool-it-finds-on-path`, `sam_names_what_an_app_left_in_the_way_of_what_it_is_to_show`.
 
 ## The layers of the box
 
