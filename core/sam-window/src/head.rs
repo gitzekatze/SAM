@@ -1,4 +1,4 @@
-// The head of a page about one app, which stays while the page scrolls: its
+// The head of a page about one app, which stays while its list scrolls: its
 // icon, its name, its file, the label for how it is, and at the right the buttons
 // for what can be done with it. The app chooses its name and its icon itself, so
 // SAM's own name for it stands right below that, and never gives way.
@@ -13,7 +13,7 @@ use crate::call::{App, Page};
 use crate::left::text;
 use crate::list::icon;
 use crate::look::{overall, room, state};
-use crate::window::{bar, folds, Main};
+use crate::window::{bar, folds, scrolls, Main};
 use adw::gtk;
 use adw::prelude::*;
 use gtk::accessible::Property;
@@ -98,20 +98,28 @@ pub fn page(
             line.set_lines(2);
         }
     }
+    // It can be one long word.
+    head.id.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     head.all.append(&head.image);
     head.all.append(&text);
     head.all.append(&head.does);
     // It moves the window like the bar above it, but is no bar of the view, which
     // would give what is below less than no height where many labels need it all.
     let top = gtk::WindowHandle::builder().child(&head.all).build();
-    let view = adw::ToolbarView::builder()
-        .content(&crate::window::below(&top, below))
-        .build();
+    let all = crate::window::below(&top, below);
+    let view = adw::ToolbarView::new();
     let header = bar();
     header.set_show_title(asks);
     view.add_top_bar(&header);
-    if !asks {
+    if asks {
+        view.set_content(Some(&all));
+    } else {
         folds(&main.split, &view);
+        // A window too low for the head and this much of the list scrolls the head away.
+        // Never before the yes: the button waits there until each risky line was in sight
+        // of what scrolls around it (ask::gate()), which must be all that does.
+        below.set_height_request(190);
+        view.set_content(Some(&scrolls(&all)));
     }
     let page = adw::BreakpointBin::builder()
         .child(&view)
