@@ -92,6 +92,11 @@ const LEVELS: Choices = &[
 // permission and not in the permissions file: the app's folder holds it, and
 // put() only takes its values.
 pub(crate) const HIDE: &str = "menu.hide_others";
+
+// What "like" names for the way back to what SAM proposed for the app. No app has this
+// ID, as an add makes each (intake.rs).
+pub const PROPOSAL: &str = "proposal";
+
 const NESTED: &str = "engine.nested_sandboxes";
 
 // What a person can set: its key in the permissions file, its title, a line of
@@ -702,7 +707,7 @@ pub fn changed(
     }
     let mut then = asked.permissions.clone();
     let presets = &mut BTreeMap::new();
-    let changes = wanted(host.home(), &then, changes, presets)?;
+    let changes = wanted(host.home(), (&then, ""), changes, presets)?;
     for (key, to) in &changes {
         put(&mut then, key, to)?;
     }
@@ -1180,30 +1185,49 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
 // In place of settings they may name one preset, as "like" with the value
 // "preset:NAME": then it is what gives the app what that one holds. `presets` keeps
 // what SAM read, so that all apps of one question get the same, whatever becomes of
-// the file meanwhile.
+// the file meanwhile. Or they name PROPOSAL, what SAM `proposed` for the app: then only
+// what is not so by now is in the changes, and nothing left of them is an error.
 fn wanted<'a>(
     home: &Path,
-    was: &Permissions,
+    (was, proposed): (&Permissions, &str),
     changes: &[(&str, &'a str)],
     presets: &mut BTreeMap<&'a str, Permissions>,
 ) -> Result<Vec<(String, &'a str)>, Error> {
     let [("like", from)] = changes else {
         return Ok(changes.iter().map(|c| (c.0.to_owned(), c.1)).collect());
     };
+    if *from == PROPOSAL {
+        let to = Permissions::parse(proposed).map_err(|_| {
+            failed(
+                "SAM has no proposal for this app. It makes one when you update the app from its \
+                 AppImage, if it can look at the app's programs",
+            )
+        })?;
+        let mut back = instead(was, &to, true);
+        back.retain(|(key, to)| {
+            let mut then = was.clone();
+            put(&mut then, key, to).is_ok() && then != *was
+        });
+        return match back.is_empty() {
+            true => Err(failed("All is as SAM proposed it already")),
+            false => Ok(back),
+        };
+    }
     let name = from.strip_prefix("preset:").unwrap_or_default();
     if !presets.contains_key(name) {
         presets.insert(name, presets::read(home, name)?);
     }
-    Ok(instead(was, &presets[name]))
+    Ok(instead(was, &presets[name], false))
 }
 
 // The changes that give an app with the settings `was` what the preset `to` holds,
 // and take what the preset lacks: a folder that the person added is off then, and
 // stays in the app's list. One that is off in the preset adds nothing. What no
-// preset holds stays. Each key comes once: "off" and then on again would make what
-// the app has already new (Change::new).
-fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
-    let keys = SETTINGS.iter().filter(|row| row.5 == PRESET);
+// preset holds stays. With `all`, where `to` is SAM's proposal, only start options do.
+// Each key comes once: "off" and then on again would make what the app has already new
+// (Change::new).
+fn instead(was: &Permissions, to: &Permissions, all: bool) -> Vec<(String, &'static str)> {
+    let keys = SETTINGS.iter().filter(|row| all || row.5 == PRESET);
     let own = [was, to].into_iter().flat_map(|of| &of.files.extra_folders);
     // As paths, since put() finds a folder also where it is spelled in another way.
     let own: BTreeSet<_> = own.map(|folder| &folder.path).collect();
@@ -1481,6 +1505,9 @@ pub struct Changed {
 // and what is risky and stays on, as no preset holds it. Where it only takes, SAM asks
 // nothing, as for any other change, but tells both.
 //
+// The way back to SAM's proposal (PROPOSAL) names no setting either, so it is asked about
+// in the same way, but always, also where it only takes. Only start options stay then.
+//
 // Where the same changes go to several apps, the person had none of them alone in
 // mind. So where such a change takes from one what SAM proposed for it, SAM asks too,
 // and names that app and what it loses. The person may then keep these apps as they
@@ -1511,7 +1538,10 @@ pub fn set(
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     let mut since = 0;
     let answer = "changed-since";
+    // Whether an app goes back to SAM's proposal.
+    let mut back = false;
     for (ids, changes, still) in all {
+        let own = changes[..] == [("like", PROPOSAL)];
         for named in ids {
             let mut judged = || {
                 let id = AppId::there(home, named)?;
@@ -1521,7 +1551,7 @@ pub fn set(
                 })?;
                 let (mut record, was, _) = Record::kept(home, &id, true)?;
                 let like = changes.iter().any(|c| c.0 == "like");
-                let mut changes = wanted(home, &was, changes, &mut presets)?;
+                let mut changes = wanted(home, (&was, &record.proposed), changes, &mut presets)?;
                 let is = now(&id.folder(home), &was, &changes);
                 let other = |s: &(&str, &str)| !is.contains(&[s.0.into(), s.1.into()]);
                 let other: Vec<_> = still.iter().filter(|s| other(s)).map(|s| s.0).collect();
@@ -1566,7 +1596,8 @@ pub fn set(
                         let may = alone.grants(home, &[], &[]);
                         may.iter().any(|(risk, _)| *risk >= Risk::ThinkTwice)
                     };
-                    let on = SETTINGS.iter().filter(|row| row.5 != PRESET).filter(risky);
+                    let on = SETTINGS.iter().filter(|row| !own && row.5 != PRESET);
+                    let on = on.filter(risky);
                     let text = was.launch != Default::default();
                     for title in on.map(|row| row.1).chain(text.then_some("Start options")) {
                         if !stays.contains(&title) {
@@ -1583,6 +1614,7 @@ pub fn set(
                 Ok((lock, app)) => {
                     locks.push(lock);
                     ready.push(app);
+                    back |= own;
                 }
                 Err(why) if one => return Err(why),
                 Err(why) => done.left_out.push(leaves_out(named, &why)),
@@ -1612,7 +1644,9 @@ pub fn set(
     if !rest.is_empty() {
         lost.push(format!("SAM{also} takes from {}", rest.join("; from ")));
     }
-    if !stays.is_empty() {
+    if back && stays == ["Start options"] {
+        lost.push("Start options stay as they are".into());
+    } else if !stays.is_empty() {
         lost.push(format!(
             "No preset changes these, so they stay on where an app has them: \"{}\"",
             stays.join("\", \"")
@@ -1622,7 +1656,9 @@ pub fn set(
     let mut says = [&lost[..], &done.left_out].concat();
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
-            says.push(format!("With this change, {} may", record.id.as_str()));
+            if !change.may.is_empty() {
+                says.push(format!("With this change, {} may", record.id.as_str()));
+            }
             ("Let the App Do This?", change.may.clone())
         }
         _ => {
@@ -1645,14 +1681,18 @@ pub fn set(
             (title, may)
         }
     };
+    let (title, button) = match back {
+        true => ("Set Back to SAM's Proposal?", "Set Back"),
+        false => (title, button),
+    };
     let mut question = Question::new(Yes::Allow, title, button, says.join("\n"), may);
     if (1..ready.len()).contains(&fails) {
         question.keep = "Change Only the Others";
     }
     let low = question.risk() < Risk::ThinkTwice && ready.iter().all(|app| !app.1.asks);
-    let low = low && nested < 2;
+    let low = low && nested < 2 && !back;
     let known = low.then_some(true);
-    if question.may.is_empty() && fails == 0 {
+    if question.may.is_empty() && fails == 0 && !back {
         done.tell = lost;
     } else if agreed(known, &question)? {
         done.kept = fails;

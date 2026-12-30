@@ -15,6 +15,7 @@
 //   sam-jail [--json] presets
 //   sam-jail [--json] set preset:NAME [like=ID | KEY=VALUE...]
 //   sam-jail [--json] set ID... like=preset:NAME
+//   sam-jail [--json] set ID... like=proposal
 //   sam-jail [--json] remove preset:NAME [--yes]
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
@@ -97,7 +98,8 @@
 // set makes a new one, empty or "like" an app, or changes the one there is, and
 // remove deletes it. In place of KEY=VALUE, "like" gives an app what a preset holds
 // and takes what it lacks, by the same set, alone or beside what set changes for
-// other apps. presets shows each with what it turns on.
+// other apps. presets shows each with what it turns on. "like" with "proposal" goes back
+// to what SAM proposed for the app (sam::propose), and always asks.
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
 // or with N of the Nth last, up to 5. doctor checks whether this computer can run
@@ -318,6 +320,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
                        save a preset, empty or like an app, or change one
   set ID... like=preset:NAME
                        give apps what a preset holds
+  set ID... like=proposal
+                       give apps what SAM proposed for them, and no more
   remove preset:NAME   delete a preset, with --yes unasked
   review ID            confirm settings that changed outside SAM
       --checksum SUM       only those that SAM showed with this checksum
@@ -670,7 +674,7 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 //
 // `first` may also be a preset, "preset:NAME", but then no app stands beside it.
 // There may be no change of it, and "like" names an app, while for an app it names
-// a preset.
+// a preset or SAM's proposal.
 //
 // Behind --where come the same apps and settings again, each setting with the value
 // that it must still have for SAM to change it. Any slip there makes it None too, as
@@ -720,7 +724,7 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
         }
     }
     let like = |apps: &apps::Changes| match apps.1[..] {
-        [("like", from)] => preset(from) != preset(first),
+        [("like", from)] => (preset(from) || from == apps::PROPOSAL) != preset(first),
         _ => apps.1.iter().all(|change| change.0 != "like"),
     };
     let alone = matches!(&all[..], [(ids, ..)] if ids.len() == 1);

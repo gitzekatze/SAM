@@ -530,7 +530,10 @@ sharing" yourself.
 SAM keeps its proposal with the app, also where you decide otherwise, and makes
 a new one when you add the AppImage again or update it. `sam-jail --json info ID`
 says where a setting is another than SAM proposed, and whether you changed it or only
-SAM's proposal is a new one. SAM has no proposal for an app
+SAM's proposal is a new one. `sam-jail set ID like=proposal` goes back to what SAM
+proposed: it asks first, and says what the app gets and what it loses. Folders that you
+added stay in the app's list, switched off, and launch arguments and variables stay as
+they are. SAM has no proposal for an app
 that an older SAM added, for one whose programs it could not look at, and for one
 whose settings changed outside SAM, until you add its AppImage again.
 

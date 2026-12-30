@@ -171,6 +171,11 @@ window or for people, and may change or go at any time.
   it anew after that. `set` with `like=preset:NAME` replies like any other `set`
   of these apps, but it needs the person's yes for anything new to an app, whatever
   its rating.
+- `set` with `like=proposal` gives each of the apps what SAM proposed for it, and takes
+  all else that has `choices`, but never a start option. A folder that the person added
+  stays in the list, switched off. This always needs the person's yes, also where it only
+  takes something away. `ok` is false where SAM has no proposal for the app, and where
+  nothing is other than proposed. Of several apps, such a one is in `left_out`.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.
