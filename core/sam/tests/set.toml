@@ -7,7 +7,8 @@
 # no question before the reply shows that SAM did not ask. "cut" is a yes that
 # breaks off before its line ends. More IDs may stand before the changes, and it
 # ends with SAM's exit code. The buttons stand in brackets, the second yes last. A
-# question that says it deletes, but should not, or the other way, shows that too. What takes the change of one app back, ask.py shows
+# question that says it deletes, but should not, or the other way, shows that too. Of the
+# page of a new app it shows the few words beside "Sandboxes of its own". What takes the change of one app back, ask.py shows
 # only where `undo` is in its environment. `back` asks for the change that the last line of the
 # file `reply` names in `undo`. `does` makes a change for `turn` to take back: that asks
 # for the same, but only where all still is as `redo` in that line says, and keeps the new
@@ -109,6 +110,9 @@ for line in sam.stdout:
         print("deletes:", deletes)
     for grant in asked["may"]:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
+    for row in asked["page"]["rows"] if asked["page"] else ():
+        if row["key"] == "engine.nested_sandboxes":
+            print(row["short"])
     sys.stdout.flush()
     subprocess.run(["/bin/sh", "-c", script, command])
     sam.stdin.write(b"yes" if answer == "cut" else f"{answer}\n".encode())
@@ -1699,25 +1703,15 @@ format = 1
 [Desktop Entry]
 Name=App
 ''', '''
-cat >short.py <<'END'
-import json, sys
-
-for line in sys.stdin:
-    said = json.loads(line)
-    page = said["ask"]["page"] if "ask" in said else said.get("data")
-    for row in (page or {}).get("rows", []):
-        if row["key"] == "engine.nested_sandboxes":
-            print(row["short"])
-END
 asks() {
     echo "$1:"; unshare -Urm /bin/sh -c 'mount --bind kernel /proc/sys/kernel; python3 ask.py "$@"
-        "$1" --json info "$2" | python3 short.py' sh \
-        "$0" $app no true $two engine.nested_sandboxes=true | grep -e build -e Browsers
+        "$1" --json info "$2"' sh \
+        "$0" $app no true $two engine.nested_sandboxes=true | grep -o -e '^- .*build.*' -e 'Browsers usually[^"]*'
 }
 add; add Two; mkdir kernel; set=kernel/apparmor_restrict_unprivileged_userns
 asks none; echo 0 >$set; asks off; echo 1 >$set; asks on; rm $set; mkdir $set; asks unreadable
 echo "a new app:"; cp App.AppImage New.AppImage
-"$0" --ask add New.AppImage --permissions permissions.toml </dev/null 2>/dev/null | python3 short.py
+verb=add python3 ask.py "$0" New.AppImage no true | grep Browsers
 ''', '''
 none:
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
