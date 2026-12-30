@@ -92,7 +92,13 @@ tells = { contains = '''
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
-- [Some access] build sandboxes, with more of the kernel in reach
+- [Some access] build sandboxes, with more of the kernel in reach''' }
+
+# The same review once more, as SAM says more in that line on Ubuntu.
+[[then]]
+[then.review]
+reply = { ok = true }
+tells = { contains = '''
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] read and change all passwords in your keyring

@@ -7,7 +7,8 @@
 # no question before the reply shows that SAM did not ask. "cut" is a yes that
 # breaks off before its line ends. More IDs may stand before the changes, and it
 # ends with SAM's exit code. The buttons stand in brackets, the second yes last. A
-# question that says it deletes, but should not, or the other way, shows that too. What takes the change of one app back, ask.py shows
+# question that says it deletes, but should not, or the other way, shows that too. Of the
+# page of a new app it shows the few words beside "Sandboxes of its own". What takes the change of one app back, ask.py shows
 # only where `undo` is in its environment. `back` asks for the change that the last line of the
 # file `reply` names in `undo`. `does` makes a change for `turn` to take back: that asks
 # for the same, but only where all still is as `redo` in that line says, and keeps the new
@@ -114,6 +115,9 @@ for line in sam.stdout:
         print("deletes:", deletes)
     for grant in asked["may"]:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
+    for row in asked["page"]["rows"] if asked["page"] else ():
+        if row["key"] == "engine.nested_sandboxes":
+            print(row["short"])
     sys.stdout.flush()
     subprocess.run(["/bin/sh", "-c", script, command])
     sam.stdin.write(b"yes" if answer == "cut" else f"{answer}\n".encode())
@@ -297,7 +301,7 @@ Your computer
     All of /usr: off
         "files.all_of_usr" (off, true), if on: [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
     Sandboxes of its own: off
-        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
+        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach{closed}
 Menu Entries
     Hide other menu entries for this AppImage: true
         "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
@@ -633,7 +637,7 @@ in Your computer
 - desktop.media_keys | Media keys, and keeps the screen on
 - desktop.input_method | Typing in Chinese, Japanese and others
 - files.all_of_usr | The programs in /usr, only for reading
-- engine.nested_sandboxes | Browsers usually need this to start
+- engine.nested_sandboxes | Browsers usually need this{needs}
 - launch.arguments | no choice | Options for each start
 - variable:B | no choice | Variables for each start
 - variable: | no choice | Variables for each start
@@ -698,7 +702,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
-- [Some access] build sandboxes, with more of the kernel in reach
+- [Some access] build sandboxes, with more of the kernel in reach{closed}
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] film you with your cameras while it runs, without asking you
@@ -1618,7 +1622,8 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 
 # docs/permissions.md explains each setting in the very words that SAM has for it, and
 # holds no explanation that SAM does not have. The usual folders share theirs but for
-# what is good to know, and so do all start options.
+# what is good to know, and so do all start options. The few words that a setting has on
+# some computers alone stand in quotes there, and not in the table.
 explained = ['''
 format = 1
 files.folders_off = ["/a"]
@@ -1646,7 +1651,7 @@ for row in json.load(sys.stdin)["data"]["rows"]:
             print(f"{key} lacks: {row['short']}")
     wanted = [f"# {head} - **With it:** {more['with']} - **Without it:** {more['without']} - **",
               f" - **{know}:** {more['know']} "]
-    if head == title:
+    if head == title and f'"{row["short"]}"' not in text:
         wanted.append(f"| `{key}` | {title} | {row['short']} |")
     for one in wanted:
         if one not in text:
@@ -1676,20 +1681,58 @@ echo; does $two $own=true >/dev/null; does $two $own=off; turn no
 python3 ask.py "$0" $two no true $own=true >said; turn no
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "engine.nested_sandboxes=off"]}, "ok": true}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "redo": ["appimage-app-1", "engine.nested_sandboxes=off", "appimage-two-1", "engine.nested_sandboxes=off"], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
+''']
+
+# Where the kernel gives a program that no rule of AppArmor names no rights in a user
+# namespace, as on Ubuntu, the app gets something by SAM that it would not have without it.
+# SAM says so in the question's line and in the few words beside the setting, which are all
+# that the window shows of it before a yes. It goes by the kernel's setting: where that is
+# not there, is off or cannot be read, SAM says no more than anywhere else. The page of a
+# new app goes by this computer's own setting.
+closed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+asks() {
+    echo "$1:"; unshare -Urm /bin/sh -c 'mount --bind kernel /proc/sys/kernel; python3 ask.py "$@"
+        "$1" --json info "$2"' sh \
+        "$0" $app no true $two engine.nested_sandboxes=true | grep -o -e '^- .*build.*' -e 'Browsers usually[^"]*'
+}
+add; add Two; mkdir kernel; set=kernel/apparmor_restrict_unprivileged_userns
+asks none; echo 0 >$set; asks off; echo 1 >$set; asks on; rm $set; mkdir $set; asks unreadable
+echo "a new app:"; cp App.AppImage New.AppImage
+verb=add python3 ask.py "$0" New.AppImage no true | grep Browsers
+''', '''
+none:
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+Browsers usually need this to start
+off:
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+Browsers usually need this to start
+on:
+- [Some access] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1, appimage-two-1
+Browsers usually need this. Without SAM, this system refuses it
+unreadable:
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+Browsers usually need this to start
+a new app:
+Browsers usually need this{needs}
 ''']
 
 # Each row says when SAM asks before it gives that, and what `set` does then is the same:

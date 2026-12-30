@@ -402,9 +402,12 @@ semaphores and message queues, which X11's pictures need.
 An app cannot make a user namespace of its own, a part of the kernel in which
 many flaws were found. The permission *Sandboxes of its own* allows it, for
 apps built on Electron, CEF, Qt WebEngine or WebKitGTK that build an inner
-sandbox. SAM rates it *Some access*.
+sandbox. SAM rates it *Some access*. Ubuntu
+[refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam), and SAM says so
+where the kernel's setting `kernel.apparmor_restrict_unprivileged_userns` is on. It says
+nothing of it where it cannot read that.
 
-*Proven by:* `layers-every-start-has-its-layers`, `layers-nested-sandboxes-let-the-app-make-a-user-namespace`, `places-a-folder-of-another-user-stays-unwritable-when-granted`.
+*Proven by:* `layers-every-start-has-its-layers`, `layers-nested-sandboxes-let-the-app-make-a-user-namespace`, `places-a-folder-of-another-user-stays-unwritable-when-granted`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`.
 
 ### Landlock
 
