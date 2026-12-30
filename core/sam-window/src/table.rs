@@ -411,6 +411,10 @@ impl Table<'_> {
             .child(&all)
             .build();
         let both = column(0);
+        // Level with the name, however high the line is.
+        for part in [every, &both] {
+            part.set_valign(gtk::Align::Center);
+        }
         both.append(&scrolls);
         if head {
             // While all apps are in sight it has no room, but only after the layout that tells
@@ -664,9 +668,10 @@ impl Table<'_> {
         title.set_max_width_chars(1);
         title.set_ellipsize(EllipsizeMode::End);
         title.set_wrap(false);
-        title.set_lines(3);
         title.set_hexpand(true);
         columns.below(NARROW, &title, "wrap", true);
+        // Only there, as the toolkit asks for their height also where the name does not wrap.
+        columns.below(NARROW, &title, "lines", 3);
         let picture = picture(&one.key);
         columns.below(NARROW, &picture, "visible", false);
         let name = beside(8, &[picture.upcast_ref(), title.upcast_ref()]);

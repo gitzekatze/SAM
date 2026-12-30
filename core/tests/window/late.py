@@ -645,7 +645,7 @@ assert gui.wait(20) == 0
 # any width, also once the columns are scrolled, and where the desktop wants scroll bars that
 # take room of their own. So do those of settings without a switch, whose lines are low, with
 # names of about the width of their column, the narrow one and the wide ones. The heading of
-# an area stays on one line.
+# an area stays on one line, and a line is hardly higher than its switch where the page is wide.
 replies, again = open("stand-in/list.json").read(), open("stand-in/several.json").read()
 write("stand-in/list.json", json.dumps(many))
 plain = {**docs, "value": "", "rating": "", "words": "", "choices": [], "apps": ids}
@@ -655,6 +655,13 @@ several["data"]["rows"] += [{**plain, "key": title, "title": title} for title in
 write("stand-in/several.json", json.dumps(several))
 areas = [area["title"] for area in info["areas"]]
 heading = lambda part: part.get_role_name() == "label" and part.get_name() in areas
+
+
+def slim(_):
+    rows = {line_of(part) for part in parts() if part.get_name().endswith(" for all 8 apps")}
+    return rows and all(box(row).height <= 36 for row in rows)
+
+
 for wants in "", "gtk-overlay-scrolling=false":
     write("home/.config/gtk-4.0/settings.ini", f"[Settings]\n{wants}\n")
     gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
@@ -670,6 +677,8 @@ for wants in "", "gtk-overlay-scrolling=false":
         see("sam-jail-gui", below_heads, f"each sign is below its app at {wide}")
         high = lambda _: len({box(part).height for part in parts() if heading(part)}) == 1
         see("sam-jail-gui", high, f"each heading has one line at {wide}")
+        if wide > 660:
+            see("sam-jail-gui", slim, f"the lines are low at {wide}")
         to(cell(ids[7], False))
         column(ids[7], False, wide)
         see("sam-jail-gui", below_heads, "also with the last app in sight")
@@ -701,6 +710,7 @@ view("Several Apps")  # Who turns to a page has SAM look anew.
 see("SAM has no list of your apps yet")
 view("One App")
 press("Cancel")
+time.sleep(1)  # More than SAM takes to end that look: the page is the same as before.
 see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")

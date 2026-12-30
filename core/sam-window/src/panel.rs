@@ -745,8 +745,10 @@ impl List<'_> {
         for one in sets {
             let says = "How this app appears in your application menu.";
             let group = ask::leads("Menu Entries", says);
-            if let Some(switch) = self.switch(one, &one.line) {
+            let full = one.says();
+            if let Some(switch) = self.switch(one, &said([&one.line[..], &full])) {
                 let row = ask::row(&one.title, &one.line);
+                ask::whole(&row, &full);
                 switch.set_widget_name(&named("switch", &one.key));
                 switch.set_valign(gtk::Align::Center);
                 row.add_suffix(&switch);
