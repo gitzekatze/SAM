@@ -201,7 +201,12 @@ for by, state, then in ("Undo", "On", "Redo"), ("Redo", "Off", "Undo"):
     see("Network access", lambda part, state=state: part.get_role_name() == "switch" and stands(part, state))
     step(by)
     step(then, its)
-creates(True)
+    # What a step makes risky has to come past anew: the network in its own line, which
+    # the step brings into sight, and then again what is a way to it.
+    if by == "Undo":
+        creates(True)
+    else:
+        passes()
 
 # To look at the page for several apps meanwhile is no answer. The button that adds an app
 # says that this one waits, and leads back to it.

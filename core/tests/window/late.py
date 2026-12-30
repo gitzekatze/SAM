@@ -745,7 +745,7 @@ time.sleep(1)  # More than SAM's answer takes, and the toolkit to place the keyb
 at("Search apps")
 view("One App")
 see("Think twice: Network access, X11 / XWayland")
-key("Escape")
+press("Back")
 gone("Create Sandbox")
 size("480x860")
 
