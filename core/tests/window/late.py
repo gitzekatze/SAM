@@ -299,15 +299,15 @@ press("Change Them")
 works(True, 4)
 
 # A read that the person ends is done once more, so that the settings do not stay grey. Here
-# it is the second of the two after a question, while SAM cannot list the apps: the page
-# keeps those that it has, and the choice.
+# it is the one after a question, while SAM cannot list the apps: the page keeps those that
+# it has, and the choice.
 write("stand-in/list.json", '{"ok": false, "error": "It failed"}')
 key("F5")
 time.sleep(1)  # More than that read takes.
 to("X11 / XWayland for all 4 apps")
 key("space")
 see("A question")  # About the one app that lacks it.
-run("touch", "stand-in/second")
+run("touch", "stand-in/slow")
 answer("Cancel", "Escape")
 see("SAM still looks at your apps")
 press("Cancel")
@@ -680,6 +680,7 @@ several["data"]["rows"] += [{**plain, "key": title, "title": title} for title in
 write("stand-in/several.json", json.dumps(several))
 areas = [area["title"] for area in info["areas"]]
 heading = lambda part: part.get_role_name() == "label" and part.get_name() in areas
+eighth = many["data"]["apps"][7]["app"]  # One of them is gone since Undo.
 
 
 def slim(_):
@@ -693,7 +694,7 @@ for wants in "", "gtk-overlay-scrolling=false":
     view("Several Apps")
     on(ids[0], "Tab")
     key("Return Down Down Down Down Down Down Down")
-    on(ids[7])
+    on(eighth)
     run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
     see("8 apps selected")
     for wide in 1180, 700, 360:
@@ -705,8 +706,8 @@ for wants in "", "gtk-overlay-scrolling=false":
         see("sam-jail-gui", high, f"each heading has one line at {wide}")
         if wide > 660:
             see("sam-jail-gui", slim, f"the lines are low at {wide}")
-        to(cell(ids[7], False))
-        column(ids[7], False, wide)
+        to(cell(eighth, False))
+        column(eighth, False, wide)
         see("sam-jail-gui", below_heads, "also with the last app in sight")
         run("grim", f"columns-{wide}.png")
         walk(lambda part: part.get_name() == cell(ids[0], False), lambda part: "Left", "go to the first column")

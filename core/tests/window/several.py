@@ -217,6 +217,7 @@ comes(every("Pictures"), "Pictures", "read-only", "read-write")
 message('SAM changed "asks": Pictures')
 see(every("Pictures"), lambda part: halfway(part, "differ"))
 press("Undo")
+step("Undo", 'Pictures for "calm"')
 press("Undo")
 comes(every("Pictures"), "Pictures", "off", "off")
 
