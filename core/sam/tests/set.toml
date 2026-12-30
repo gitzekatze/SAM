@@ -2353,8 +2353,9 @@ Office appimage-two-1 0
 
 # An app that is removed with its files leaves every group, so that a later app with
 # its ID is in none, and a group goes with its last app. One whose files are kept stays
-# in its groups. No step gives a group an app back that SAM does not have. Where SAM
-# cannot write a group, it says so, and removes the app all the same.
+# in its groups, but has no change while it is removed. No step gives a group an app back
+# that SAM does not have, and one that would only do that answers as where somebody changed
+# the group. Where SAM cannot write a group, it says so, and removes the app all the same.
 ungrouped = ['''
 format = 1
 ''', '''
@@ -2363,11 +2364,12 @@ Name=App
 ''', '''
 add; add Two; add Three
 "$0" set group:One $app; "$0" set group:Two $two; "$0" set group:Three $three $app; group Both no $app $two
-other desktop.gpu=true; "$0" remove $two --keep-data; groups
+other desktop.gpu=true; python3 ask.py "$0" $two yes true desktop.gpu=true >/dev/null
+"$0" remove $two --keep-data; groups
 "$0" remove $app --yes; groups; grep -l $app $presets/*; add; groups; "$0" remove $app --yes
 regroup; groups; regroup; groups; grep -l $app $presets/*
 chmod 500 $presets; "$0" remove $three --yes; echo $?; ls -A $apps; chmod 700 $presets; groups
-"$0" remove $two --yes; ls -A $presets
+"$0" remove $two --yes; regroup; ls -A $presets
 ''', '''
 SAM saved your group "One"
 SAM saved your group "Two"
@@ -2401,7 +2403,41 @@ Both appimage-two-1 0
 Three 0
 Two appimage-two-1 0
 SAM removed the app appimage-two-1
+{"data": {"answer": "changed-since"}, "error": "Your group \"Both\" was changed since, so it stays as it is", "ok": false}
 Three.group
+''']
+
+# What an app gets back from a group SAM judges anew, whoever wrote it there: the question
+# says where a link leads by now, and a place rule that refuses one folder refuses it all.
+judged = ['''
+format = 1
+files.user_folders.documents = "read-only"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+without() { other files.user_folders.documents=off "folder:$PWD/shared=off"; }
+mkdir one two .ssh; ln -s one Documents; ln -s one shared; add; other "folder:$PWD/shared=read-only"
+group Office no $app; without; ln -sfn two Documents; ln -sfn two shared
+ask no true like=group:Office; ask yes true like=group:Office; stored; led
+echo; without; ln -sfn .ssh shared; ask yes true like=group:Office
+sed "s|/shared|/.ssh|" $presets/Office.group >$presets/Mine.group; ask yes true like=group:Mine; stored
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Set "Office" Back as You Saved It? [Go Back] With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/judged/two" now
+- [Some access] read "{root}/judged/shared", which leads to "{root}/judged/two" now
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Set "Office" Back as You Saved It? [Go Back] With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/judged/two" now
+- [Some access] read "{root}/judged/shared", which leads to "{root}/judged/two" now
+{"data": {"app": "appimage-app-1"}, "ok": true}
+files.extra_folders=[{'path': '{root}/judged/shared', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
+granted = ["{root}/judged/two", "{root}/judged/two"]
+
+{"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/judged/shared\", which leads to \"{root}/judged/.ssh\", is \"{root}/judged/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
+{"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/judged/.ssh\" is \"{root}/judged/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
+files.folders_off=['{root}/judged/shared'] format=1
 ''']
 
 # The way back to how the person saved a group always asks, also where it only takes

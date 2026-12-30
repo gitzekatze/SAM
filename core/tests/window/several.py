@@ -438,8 +438,9 @@ see(cross, lambda part: min(box(part).height, box(part).width) >= 24)
 step("Undo", of)
 
 # A change of one of its apps works at once, as ever, and the group says that there is one
-# since. "Go Back…" asks, sets the app that has it as the group was saved, and names no
-# other. "Keep It" has the group remember the change. Each is a step of its own.
+# since. "Go Back…" asks once, also after a double click, sets the app that has it as the
+# group was saved, and names no other. "Keep It" has the group remember the change. Each is
+# a step of its own.
 takes("asks, Pictures: No access", "Read-only")
 see("1 change since you saved this group. It already works.")
 run("grim", "group-changed.png")
@@ -449,13 +450,19 @@ see('Set "Office" Back as You Saved It?')
 see('SAM takes from appimage-asks-1: "Pictures"')
 run("grim", "group-back.png")
 answer("Cancel", "Escape")
-press("Go Back…")
+see("Go Back…", lambda part: button(part, "Go Back…", True) and act(part) and act(part), "Go Back… twice")
 press("Go Back")
 message('SAM changed "asks": back as saved in the group "Office"')
 at("Office")
 gone("since you saved")
 press("Undo")
 see('Undone: back as saved in the group "Office" for "asks"')
+see("1 change since you saved")
+press("Redo")
+see('Done again: back as saved in the group "Office" for "asks"')
+gone("since you saved")
+press("Undo")
+see("1 change since you saved")
 go("Keep It")
 key("Return")
 message('The group "Office" remembers the settings as they are now')
@@ -467,8 +474,26 @@ press("Undo")
 see('Undone: Pictures for "asks"')
 gone("since you saved")
 
+# What an app gets back by that may be risky, and the question says so.
+to("asks, Network access: On")
+key("space")
+see("1 change since you saved")
+press("Go Back…")
+see("use every network, and services on this computer")
+run("grim", "group-back-risky.png")
+press("Go Back")
+message('SAM changed "asks": back as saved in the group "Office"')
+gone("since you saved")
+press("Undo")
+see("1 change since you saved")
+press("Undo")
+press("Allow")
+see('Undone: Network access for "asks"')
+gone("since you saved")
+
 # A click on a group, or Enter, chooses its apps. The cross deletes it once SAM asked, and
-# that is a step, too. The field begins with the name of the last one.
+# that is a step, too. The field begins with the name of the last one. A space at its end
+# does no harm.
 press("Clear the selection")
 see("Select an app on the left to see what it may access.")
 on("Office", "Tab")
@@ -482,10 +507,11 @@ press(cross)
 press("Delete")
 message('SAM deleted the group "Office". Its apps stay as they are')
 gone(cross)
+at("Search apps")
 press(saves)
 at("Name of the group")
 see("Apply", lambda part: button(part, "Apply", True))
-key("Return")
+key("End space Return")
 message('SAM saved the group "Office"')
 at("Office")
 press("Undo")
@@ -508,7 +534,18 @@ see('SAM cannot use your group "Office": ')
 run("grim", "group-damaged.png")
 press(cross)
 press("Delete")
+message('SAM deleted the group "Office". Its apps stay as they are', back=False)
 see("Select several apps to save them as a group.")
+
+# A name may end as the words do by which SAM takes a folder off the list.
+press(saves)
+at("Name of the group")
+key("End")
+run("wtype", "=remove")
+key("Return")
+see('SAM saved the group "', lambda part: part.get_name() == 'SAM saved the group "Office=remove"')
+press("Undo")
+see('Undone: the group "Office=remove"')
 press("Clear the selection")
 
 # "Running" leaves the app that runs. A change of both is one of the other then: SAM
