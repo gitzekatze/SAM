@@ -993,7 +993,8 @@ see("It was stopped")
 at("Check Again")
 key("Escape")
 time.sleep(1)  # More than a page takes to go.
-at("What the app printed")
+see("Log of appimage-example-1")
+none("Select an AppImage")
 key("Escape")
 see("Select an AppImage")
 
