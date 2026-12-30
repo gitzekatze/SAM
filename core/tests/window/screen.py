@@ -470,85 +470,113 @@ def sentence(info):
     named = [at for at in (3, 2, 1) if (at > 1 or at == worst) and any(risk(row) == at for row in rows)]
     says = [f"{RATINGS[at]}: {', '.join(title(row) for row in rows if risk(row) == at)}" for at in named]
     none = "Nothing is on" if worst < 0 else "Nothing that is on raises the risk"
-    also = [title(row) for row in rows if is_on(row) and row["label"] and risk(row) not in named]
-    on = {row["area"] for row in rows if is_on(row)}
-    shut = [area["title"] for area in info["areas"] if area["title"] not in on and not area["reached"]]
+    also = [title(row) for row in rows if gives(row) and row["label"] and risk(row) not in named]
+    on = {row["area"] for row in rows if gives(row)}
+    shut = [area["title"] for area in areas(info) if area["title"] not in on and not area["reached"]]
     below = [f"{leads}: {', '.join(what)}." for leads, what in (("Also", also), ("All off", shut)) if what]
     return "Risk of these settings: " + ". ".join(says or [f"Harmless: {none}"]), "\n".join(below)
 
 
+# Whether the setting `row` gives the app something: a folder that SAM refuses does not.
+def gives(row):
+    return is_on(row) and row["rating"] != "refused"
+
+
+# The areas of the reply `info`, and those that only its rows name.
+def areas(info):
+    known = [area["title"] for area in info["areas"]]
+    more = {row["area"]: "" for row in info["rows"] if row["area"] not in ["", *known]}
+    return info["areas"] + [{"title": title, "reached": ""} for title in more]
+
+
 # What the heading of `area` says of its `rows`. What almost every app has does not count,
-# and an area that a setting of another one reaches is not all off.
+# and an area that a setting of another one reaches is not all off. At the end it has the
+# meaning of the sign that it shows once it is folded: of the one that gives the app the
+# most, also of what reaches in, unless that is no more than "on".
 def heading(area, rows):
-    on = [row for row in rows if row["area"] == area["title"] and is_on(row)]
+    on = [row for row in rows if row["area"] == area["title"] and gives(row)]
     usual = [row for row in on if row["choices"] and not row["label"]]
     count, reached = len(on) - len(usual), area["reached"]
     says = [f"{count} on and the usual" if usual else f"{count} on"] if count else ["only the usual"] * bool(usual)
     says += [f"reached by {reached}"] * (reached != "" and not count)
-    worst = max([risk(row) for row in on], default=-1)
-    return ", ".join([area["title"], *(says or ["all off"]), *[RATINGS[worst]] * (worst > 1)])
+    stand = [sign(row) for row in rows if row["area"] == area["title"] or row["title"] in reached.split(", ")]
+    order = "Off", REFUSED, "On, only reads", "On", UNKNOWN, "On, Think twice", "On, Dangerous"
+    worst = max(stand, key=order.index, default="Off").removeprefix("On, ")
+    return ", ".join([area["title"], *(says or ["all off"]), *[worst] * (worst not in ("Off", "On"))])
 
 
 # Whether the part is the line of the setting `row`, and stands as SAM has it: its switch,
 # and beside that of a folder what the app may do there, only while it is on. What is risky
-# has its few words in sight in any window. A screen reader hears them of each line, and
-# SAM's full sentence. A folder of the person's own is called by the last part of its path there, as
-# the path itself follows.
+# has its few words in sight in any window, and so has a folder that SAM refuses why, also
+# while it is off, and a value that the window does not know. A screen reader hears the same
+# of each line, and SAM's full sentence. A folder of the person's own is called by the last
+# part of its path there, as the path itself follows.
 def line(part, row):
     inside, says = parts(part), part.get_description()
     if part.get_role_name() != "list item" or part.get_name() != row["title"]:
         return False
     names = [one.get_name() for one in inside]
-    own = row["key"].startswith("folder:/")
+    own, no = row["key"].startswith("folder:/"), unknown(row)
     turns = [has(one, "CHECKED") for one in inside if one.get_role_name() == "switch"]
-    both = [choice for choice in row["choices"][1:] if len(row["choices"]) > 2 and is_on(row)]
+    both = [choice for choice in row["choices"][1:] if len(row["choices"]) > 2 and is_on(row) and not no]
+    must = [row["reached"], row["short"] * (risk(row) > 1)]
+    must += [f"{REFUSED}: {row['words']}"] * (row["rating"] == "refused") + [f"{UNKNOWN} \"{row['value']}\"."] * no
     return (
         (row["title"].rstrip("/").split("/")[-1] if own else row["title"]) in names
-        and all(row[key] in says for key in ("line", "short", "reached", "proposal", "words"))
+        and all(one in says for one in must + [row[key] for key in ("line", "short", "proposal", "words")])
         and ("Would let the app " in says) == (bool(row["choices"]) and not is_on(row) and row["rating"] in RATED)
-        and (risk(row) < 2 or row["short"] in names)
-        and row["reached"] in ["", *names]
-        and turns == [is_on(row)] * bool(row["choices"])
+        and all(one in ["", *names] for one in must)
+        and turns == [is_on(row)] * (bool(row["choices"]) and not no)
         and ways(part) == [choice["title"] for choice in both if choice["value"] == row["value"]]
         and all(choice["title"] in names for choice in both)
     )
 
 
+# Whether the setting `row` has a value that is none of its choices.
+def unknown(row):
+    return row["choices"] != [] and row["value"] not in [one["value"] for one in row["choices"]]
+
+
 # What the sign of the setting `row` means. A folder that is off, but that the app comes to
-# through another one, does not stand as off.
+# through another one, stands as that one.
 def sign(row):
     if row["rating"] == "refused" and is_on(row):
-        return "SAM refuses this folder"
-    if not is_on(row) and not row["reached"]:
+        return REFUSED
+    stands = row if is_on(row) else row["through"]
+    if not stands["value"]:
         return "Off"
-    if risk(row) > 1:
-        return f"On, {RATINGS[risk(row)]}"
-    return "On, only reads" if row["choices"] and row["value"] == "read-only" else "On"
+    if stands["rating"] in RATED[2:]:
+        return f"On, {rated(stands['rating'])}"
+    if unknown(row):
+        return UNKNOWN
+    return "On, only reads" if row["choices"] and stands["value"] == "read-only" else "On"
 
 
-SIGNS = "Off", "On", "On, only reads", "On, Think twice", "On, Dangerous", "SAM refuses this folder"
+REFUSED, UNKNOWN = "SAM refuses this folder", "The window does not know SAM's answer"
+SIGNS = "Off", "On", "On, only reads", "On, Think twice", "On, Dangerous", REFUSED, UNKNOWN
 
 
-# The page of the app `id` shows what the real sam-jail says of it, as one list: the
-# sentence with the riskiest first, then a line for each setting, in SAM's areas and their
-# order, then what each sign means that is there, and what the app may always do.
-def page(id):
-    info = sam("info", id)
-    rows, areas = info["rows"], info["areas"]
+# The page of the app `id` shows what the real sam-jail says of it, or the reply `info`, as
+# one list: the sentence with the riskiest first, then a line for each setting, in SAM's
+# areas and their order, then what each sign means that is there, and what the app may
+# always do.
+def page(id, info=None):
+    info = info or sam("info", id)
+    rows = info["rows"]
     wanted = [(info["says"], lambda part: True)]
     if rows:
         says, below = sentence(info)
         wanted += [(says, lambda part: part.get_name() == says and part.get_description() == below)]
-        heads = [heading(area, rows) for area in areas]
+        heads = [heading(area, rows) for area in areas(info)]
         plain = lambda row: row["title"].replace("_", "") if row["key"] == "folder:" else row["title"]
-        order = [[plain(row) for row in rows if row["area"] == area["title"]] for area in areas]
+        order = {area["title"]: [plain(row) for row in rows if row["area"] == area["title"]] for area in areas(info)}
         always = [row["words"] for row in rows if not row["area"] and not row["choices"]]
 
         def whole(_):
             said = [part.get_name() for part in parts()]
-            lists = [part for part in parts() if part.get_role_name() == "list" and part.get_name() in AREAS]
+            lists = [part for part in parts() if part.get_role_name() == "list" and part.get_name() in order]
             shown = [[one.get_name() for one in parts(part) if one.get_role_name() == "list item"] for part in lists]
-            return shown == order and [name for name in said if name in heads] == heads
+            return shown == [*order.values()] and [name for name in said if name in heads] == heads
 
         wanted += [("sam-jail-gui", whole), (f"Always: the app may {'; '.join(always)}.", lambda part: True)]
         stand = {sign(row) for row in rows if row["area"] and row["key"] != "folder:"}
@@ -722,9 +750,11 @@ def a_label(text, says):
     return text, lambda p: p.get_role_name() == "label" and p.get_name() == text and says in p.get_description()
 
 
-# A line of the colour `code`, `wide` pixels long, is on the screen.
-def paints(code, wide=20):
-    see("sam-jail-gui", lambda _: bytes.fromhex(code) * wide in run("grim", "-t", "ppm", "-"), f"the colour {code}")
+# A line of the colour `code`, `wide` pixels long, is on the screen, or in the part `name`.
+def paints(code, wide=20, name=""):
+    where = lambda part: ["-g", "{},{} {}x{}".format(*box(part))] if name else []
+    fits = lambda part: bytes.fromhex(code) * wide in run("grim", "-t", "ppm", *where(part), "-")
+    see(name or "sam-jail-gui", fits, f"the colour {code} {name}".strip())
 
 
 # In a narrow window, the way back from a page leads to the row of its app.

@@ -231,13 +231,14 @@ see(" on", flat, "how many are on stands in one line")
 run("grim", "list.png")
 
 # A click on a line explains its setting, also with the keyboard, with SAM's whole sentence
-# and what SAM does before it gives that, and another one closes it. What is open stays so where the page is built anew. No other line opens with it.
+# and what SAM does before it gives that, and another one closes it. What is open stays so
+# where the page is built anew. No other line opens with it.
 rows = sam("info", "appimage-asks-1")["rows"]
 network, gpu = (next(row["more"] for row in rows if row["title"] == name) for name in ("Network access", "GPU acceleration"))
 none(network["with"], gpu["with"])
 line_at("Network access")
 key("Return")
-asks = "Think twice: use every network, and services on this computer. SAM asks you before it gives it."
+asks = "use every network, and services on this computer. SAM asks you before it gives it."
 for says in network["with"], network["without"], asks:
     see(says)
 see("Network access", lambda part: has(part, "EXPANDED") and network["without"] in part.get_description())
@@ -372,6 +373,7 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # on its switch. Beside that stands what the app may do in the folder, as long as it is on.
 turn("Documents", "Read-only")
 see("without SAM's box")
+files = "Your files and passwords, "
 settings = f"{apps}calm-1/permissions.toml"
 for way, by, stored in ("Read & write", "Right", "read-write"), ("Read-only", "Left", "read-only"):
     to("Documents")
@@ -382,6 +384,15 @@ for way, by, stored in ("Read & write", "Right", "read-write"), ("Read-only", "L
     at(way)
     see("Documents", lambda part, way=way: part.get_role_name() == "switch" and stands(part, way))
     assert f'documents = "{stored}"' in open(settings).read()
+    if way == "Read & write":
+        # A folded area has the sign of what gives the app the most there: the full disc of
+        # this folder, and not the ring of one that the app may only read.
+        go(files)
+        key("space")
+        gone("~/Documents")
+        paints("26a269", 10, files)
+        run("grim", "folded-files.png")
+        key("space")
 
 # A switch that gives something risky asks, and goes back after a no. One that
 # takes away never asks.
@@ -419,18 +430,23 @@ def removes(folder, *apps):
 # The person adds two folders. One that they switch off stays in the list, and they can
 # switch it on again. As it lies in the other one, its line says that the app still
 # reaches it. The button at the end of its line takes a folder off the list, whether it is
-# off or on, and deletes no folder. The smallest window has room for that. The toolkit's
-# dialog completes a path by itself, so each folder is new.
+# off or on, and deletes no folder. The smallest window has room for that, as it is an ×
+# there. All that one can press is at least 24 pixels high. The toolkit's dialog completes a
+# path by itself, so each folder is new.
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
     at(folder)
     see(folder, lambda part, end=folder: part.get_name().endswith(end) and ways(part) == ["Read-only"])
 see("sam-jail-gui", column, "the switches stand in one column")
+high = lambda part: part.get_role_name() != "label" and box(part).height >= 24
+see("Read-only", high, "the choices are high enough")
+see(removes("home/own"), high, "Remove is high enough")
 size("360x294")
-see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width)
+see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width and box(part).width < 45)
 run("grim", "folders-smallest.png")
 size()
+see(removes("home/own"), lambda part: box(part).width > 45, "Remove is a word again")
 to(f"{GLib.get_current_dir()}/home/own/in")
 for state in "Off", "Read-only", "Off":
     turn(f"{GLib.get_current_dir()}/home/own/in", state)
@@ -528,11 +544,12 @@ stored = open(settings).read()
 assert 'documents = "read-only"' in stored and "links_unasked = true" in stored and "x11 = true" not in stored
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off, but no
-# folder that it could not have anyway.
+# folder that it could not have anyway. The line of that one says why.
 never = f"folder:{GLib.get_current_dir()}/home/.ssh"
 run("sam-jail", "set", "appimage-calm-1", f"{never}=listed")
 key("F5")
 see(never[7:])
+page("appimage-calm-1")
 write(f"{apps}calm-1/home/fails", "")
 press("Launch calm")
 rows = [row for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
@@ -820,8 +837,9 @@ def values(of):
 
 
 # The person's own presets have a page beside the list. With "+" the person makes an
-# empty one, whose settings then open. A change there asks nothing. The way back leads
-# to its row, which has the label for its risk by now.
+# empty one, whose settings then open. As it holds only some of SAM's settings, it never
+# calls an area all off. A change there asks nothing. The way back leads to its row, which
+# has the label for its risk by now.
 field, applies = "Name for the new preset", "Apply one of your presets"
 key("F10 Up Up Up Up Return")
 at("You have no presets yet")
@@ -831,9 +849,10 @@ named()
 run("wtype", "Mine")
 key("Return")
 see("Harmless: Nothing is on")
-see("Goes out, all off")
+see("Goes out, none on in this preset")
 turn("Videos", "Read-only")  # Which calm lacks, so SAM asks before it gets the preset.
-see("Your files and passwords, 1 on")
+see("Your files and passwords, 1 on, only reads")
+gone("All off")
 run("grim", "preset.png")
 key("Escape")
 see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
