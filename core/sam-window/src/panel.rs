@@ -324,23 +324,27 @@ impl List<'_> {
                 lines.push(row.upcast());
             }
             // From the last line the arrow keys go on to the next area, and from the
-            // first one to its own heading, if that folds, or else to the area before.
+            // first one to its own heading, if that folds, or else to the area before. The
+            // toolkit fails in the middle, too, as long as only a part of a line had the
+            // keyboard: from there they go on to the next line.
             inside.connect_keynav_failed(clone!(
                 #[weak]
                 band,
                 #[upgrade_or]
                 glib::Propagation::Proceed,
-                move |_, to| {
+                move |inside, to| {
                     let up = to == gtk::DirectionType::Up;
+                    let next = |one: &gtk::Widget| match up {
+                        true => one.prev_sibling(),
+                        false => one.next_sibling(),
+                    };
+                    if let Some(row) = inside.focus_child().and_then(|row| next(&row)) {
+                        return row.grab_focus().into();
+                    }
                     if up && band.is::<gtk::Expander>() {
                         return band.grab_focus().into();
                     }
-                    let next = if up {
-                        band.prev_sibling()
-                    } else {
-                        band.next_sibling()
-                    };
-                    next.is_some_and(|area| area.child_focus(to)).into()
+                    next(&band).is_some_and(|area| area.child_focus(to)).into()
                 }
             ));
             list.append(&band);
@@ -373,8 +377,9 @@ impl List<'_> {
             page.bin.add_breakpoint(point);
         }
         let (key, part) = self.last;
-        let find = |name: String| lines.iter().find(|line| line.widget_name() == name);
-        let used = find(named(&part.join(" "), key)).filter(|part| part.is_sensitive());
+        let works = lines.iter().filter(|line| line.is_sensitive());
+        let find = |name: String| works.clone().find(|line| line.widget_name() == name);
+        let used = find(named(&part.join(" "), key));
         // A folder that is gone, or never came, leaves its place to the line that adds one.
         let adds = || find(named("", "folder:")).filter(|_| key.starts_with("folder:"));
         let changed = used.or_else(|| find(named("", key))).or_else(adds);
