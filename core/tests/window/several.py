@@ -685,7 +685,8 @@ nothing()
 see("AppImages found")
 
 # A narrow window has no room for its two pages in the bar at the top, so they stand at
-# the bottom, as long as no page is open above the list.
+# the bottom, as long as no page is open above the list. The Tab key leads into the list of
+# each, also where the keyboard was last on the settings, which do not show here.
 at_the_foot = lambda part: leads_to(part, "Several Apps") and box(part).y > 294 / 2 and low(part)
 see("Several Apps", at_the_foot)
 run("grim", "narrow-list.png")
@@ -693,6 +694,7 @@ view("Several Apps")
 see("Select this app")
 see("One App", lambda part: leads_to(part, "One App") and low(part))
 run("grim", "narrow-several.png")
+on("appimage-asks-1", "Tab")
 view("One App")
 see("AppImages found")
 
