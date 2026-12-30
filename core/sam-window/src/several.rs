@@ -559,8 +559,15 @@ impl Several {
             page.add(&block);
             changed = changed.or((last.0 == "like").then_some(like));
         }
+        // The keyboard stays on this side if it was here, also where a change left no
+        // row of its setting. A narrow window shows one side alone, and in the other one the
+        // keyboard would be out of sight, and out of reach.
+        let here = match self.split.is_collapsed() {
+            true => self.split.shows_content(),
+            false => !last.0.is_empty() || self.sheet.content.focus_child().is_some() || nowhere,
+        };
         // A grey row cannot have the keyboard.
-        changed = changed.filter(WidgetExt::get_sensitive);
+        changed = changed.filter(|row| here && row.get_sensitive());
         // The next read may come before the keyboard is there.
         if let Some(row) = &changed {
             self.sheet.last.replace(last.clone());
@@ -574,13 +581,6 @@ impl Several {
                 }
             ));
         }
-        // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting. A narrow window shows one side alone, and in the other one the
-        // keyboard would be out of sight, and out of reach.
-        let here = match self.split.is_collapsed() {
-            true => self.split.shows_content(),
-            false => !last.0.is_empty() || self.sheet.content.focus_child().is_some() || nowhere,
-        };
         (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
