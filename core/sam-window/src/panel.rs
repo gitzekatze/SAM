@@ -22,6 +22,8 @@ use crate::ask;
 use crate::call::{Area, Row, Settings};
 use crate::parts::{beside, column, list, text, DOWN};
 use crate::signs::{picture, Sign, LEGEND};
+use crate::starts::{self, Fields};
+use crate::table::stands;
 use crate::window::{focus, narrow, scrolls, Main};
 use adw::prelude::*;
 use adw::{glib, gtk};
@@ -99,6 +101,8 @@ pub struct List<'a> {
     // What a change does; and `each` gets what changes something.
     pub set: &'a Set,
     pub each: &'a dyn Fn(&gtk::Widget),
+    // Those of the start options, which outlast the page (starts.rs).
+    pub fields: &'a Fields,
 }
 
 // What keeps the lines in columns, and what a narrower page does to them, in four steps:
@@ -552,9 +556,10 @@ impl List<'_> {
     // out of sight until the person opens it.
     fn line(&self, one: &Row, row: &gtk::ListBoxRow, columns: &Columns) -> gtk::Box {
         let few = self.few(one);
-        let now = one.now().map_or("", |choice| &choice.title);
+        let now = one.now().map(|choice| choice.title.clone());
+        let now = now.unwrap_or_else(|| stands(Some(one)).1);
         let (says, shown) = (one.says(), few.iter().map(|(says, _)| &says[..]));
-        let all = iter::once(now).chain(shown);
+        let all = iter::once(&now[..]).chain(shown);
         let mark = one.changed.then_some(Sign::Changed.says());
         let mark = mark.unwrap_or_default();
         let all = said(all.chain([&one.short[..], &one.line, &says, mark, &one.proposal]));
@@ -609,6 +614,11 @@ impl List<'_> {
             last.0 = mark.into();
         }
         let opened = opened(&more, columns);
+        if one.key == starts::KEY {
+            turned.set_child(Some(&text(&now, &["sam-dim"])));
+            let (set, each) = (self.set, self.each);
+            opened.append(&starts::fields(self.fields, one, self.main, set, each));
+        }
         let whole = column(0, &[&line, &opened]);
         if self.asks.is_some() && level(one) > Some(1) {
             // What is risky stands open before a yes, until a click asks for more.

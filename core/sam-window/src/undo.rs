@@ -8,10 +8,10 @@
 // somebody changed since, and asks anew before an app gets something risky.
 
 use crate::app::Sheet;
-use crate::ask;
 use crate::call::{App, Changed, Failed, Row};
 use crate::parts::beside;
 use crate::window::Main;
+use crate::{ask, starts};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::cell::RefCell;
@@ -55,8 +55,12 @@ impl Steps {
     }
 
     // Notes `step`. It is a new one, after which nothing is left to make again, or it came
-    // `by` Undo, or by Redo where that is true.
+    // `by` Undo, or by Redo where that is true. A start option is no step: its old text may
+    // be a password, which others could read in the words of a command.
     pub fn add(&self, step: Step, by: Option<bool>) {
+        if step.back.iter().any(|word| starts::is(word)) {
+            return;
+        }
         let [past, next] = &self.0;
         if by.is_none() {
             next.take();
@@ -262,7 +266,7 @@ impl Main {
             true => format!("SAM Did Not Finish the Change of {}", self.who(&ids)),
             false => "SAM Did Not Change Your Groups".into(),
         };
-        let done = self.sets(sheet.as_ref(), words, title, by, says);
+        let done = self.sets(sheet.as_ref(), words, None, title, by, says);
         self.ends(sheet, fails, None, done);
     }
 
@@ -270,16 +274,17 @@ impl Main {
     // that as a step about `title`, in place of the last one where it is taken `by` Undo or
     // Redo. After a no, or where SAM fails, all steps stay, but for one of which nothing
     // holds any more. A group that stands in `words` alone is one to delete, and a message
-    // about a group `says` what was done to it.
+    // about a group `says` what was done to it. Behind the ID of an app start options come as
+    // `secret` (until()).
     //
     // SAM says whom it left out, and why, but not where the person chose that, or where the
     // app runs: for them the message has a sentence, and what a step is about in these
-    // stays, for when they are closed. A start option is no step: its old text may be a
-    // password, which others could read in the words of a command.
+    // stays, for when they are closed.
     pub fn sets(
         self: &Rc<Self>,
         sheet: Option<&Rc<Sheet>>,
         words: Vec<String>,
+        secret: Option<String>,
         title: String,
         by: Option<bool>,
         says: Option<String>,
@@ -291,10 +296,10 @@ impl Main {
             false => "",
         };
         let (how, group) = (
-            ["set", "remove"][usize::from(words.len() == 1)],
+            ["set", "remove"][usize::from(words.len() == 1 && secret.is_none())],
             says.is_some(),
         );
-        let done = self.makes::<Changed>(sheet, [vec![how.into()], words].concat());
+        let done = self.makes::<Changed>(sheet, [vec![how.into()], words].concat(), secret);
         let main = self.clone();
         async move {
             let done = done.await;
@@ -317,6 +322,7 @@ impl Main {
                 Some(false) => format!("Undone: {}", main.what(&title, apps)),
                 Some(true) => format!("Done again: {}", main.what(&title, apps)),
             };
+            says += &starts::gone(&done.redo);
             if done.running > 0 {
                 says += ". What is running stays as it was";
                 if let Some((forth, mut rest)) = old {
@@ -325,13 +331,8 @@ impl Main {
                     }
                 }
             }
-            let starts = |word: &String| {
-                let keys = ["launch.", "variable:"];
-                keys.iter().any(|key| word.starts_with(key))
-            };
             // Nothing brings back a group that SAM could not use, but it is deleted.
             let changed = group || !done.undo.is_empty();
-            let is_step = !done.undo.iter().any(starts);
             let (back, is) = (done.undo, done.redo);
             let mut step = Step {
                 title,
@@ -339,7 +340,7 @@ impl Main {
                 is: is.clone(),
             };
             // SAM may know no more what holds for one of them.
-            let is_step = step.keep(|id| is.iter().any(|word| word == id)) && is_step;
+            let is_step = step.keep(|id| is.iter().any(|word| word == id));
             if is_step {
                 main.steps.add(step, by);
             }

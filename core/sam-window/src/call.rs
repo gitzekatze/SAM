@@ -10,8 +10,8 @@
 // its own here, so that a field that is missing or misspelt is an error the
 // person sees, and never passes for an empty one; in a question it is a no.
 
-use crate::ask;
 use crate::new::NewPage;
+use crate::{ask, starts};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use serde::de::{Deserialize, DeserializeOwned};
@@ -62,6 +62,7 @@ pub struct Page {
 pub struct Settings {
     pub risk: String,
     pub areas: Vec<Area>,
+    #[serde(deserialize_with = "starts::joined")]
     pub rows: Vec<Row>,
 }
 
@@ -291,6 +292,9 @@ pub struct Row {
     // Which apps it is about, on the page of several, else none.
     pub apps: Vec<String>,
     pub choices: Vec<Choice>,
+    // The start options that are set, in the one line for them all, which the window makes.
+    #[serde(skip)]
+    pub starts: starts::Texts,
 }
 
 impl Settings {
@@ -398,7 +402,7 @@ pub async fn sam<T: DeserializeOwned>(
 ) -> Result<T, Failed> {
     let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
     let mut notes = vec![];
-    let done = until(parent, &args, stop, &mut notes, None, &|_| {}).await;
+    let done = until(parent, &args, None, stop, &mut notes, None, &|_| {}).await;
     if done.is_ok() || !stop.is_cancelled() {
         said(parent, &args, &notes).await;
     }
@@ -446,10 +450,13 @@ pub fn in_terminal(id: &str) -> Result<(), Failed> {
 // each sentence at once, and none at the person's yes; `notes` gets those since
 // the last question. The questions show above `parent`, each with what it said
 // before, but one that has a page shows on `new`, if there is one. `stop` asks
-// sam-jail to end, which then replies that it did not finish, or not at all.
+// sam-jail to end, which then replies that it did not finish, or not at all. What `secret`
+// holds, sam-jail reads as a line from its input, for which "-" stands in the command: other
+// users of the computer can read the words of that.
 pub async fn until<T: DeserializeOwned>(
     parent: &impl IsA<gtk::Widget>,
     args: &[&OsStr],
+    secret: Option<String>,
     stop: &gio::Cancellable,
     notes: &mut Vec<String>,
     new: Option<&Rc<NewPage>>,
@@ -458,6 +465,7 @@ pub async fn until<T: DeserializeOwned>(
     let program = program()?;
     let mut all = vec![program.as_os_str(), "--ask".as_ref()];
     all.extend(args);
+    all.extend(secret.iter().map(|_| OsStr::new("-")));
     // With its errors in silence, not in a pipe, SAM keeps an app's log.
     let mut flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
     // An app gets what its start has as input, so that has none. It asks
@@ -475,6 +483,16 @@ pub async fn until<T: DeserializeOwned>(
         return Err(failed("SAM did not start: it has no pipe."));
     };
     stop.connect_cancelled_local(move |_| child.send_signal(SIGTERM));
+    let write = async |line: String| {
+        if let Some(input) = &input {
+            // Where sam-jail is gone, its reply is missing too.
+            let line = input.write_all_future(line + "\n", glib::Priority::DEFAULT);
+            let _ = line.await;
+        }
+    };
+    if let Some(secret) = secret {
+        write(secret).await;
+    }
     let lines = gio::DataInputStream::new(&output);
     let mut unread = None;
     loop {
@@ -527,11 +545,7 @@ pub async fn until<T: DeserializeOwned>(
             if word == "yes" {
                 heard(None);
             }
-            if let Some(input) = &input {
-                // Where sam-jail is gone, its reply is missing too.
-                let line = input.write_all_future(word + "\n", glib::Priority::DEFAULT);
-                let _ = line.await;
-            }
+            write(word).await;
         } else if let Some(unread) = unread {
             // Its reply only says that it got no yes.
             return Err(unread);

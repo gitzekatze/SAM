@@ -18,6 +18,7 @@ use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
+use crate::starts::{self, Fields};
 use crate::undo::{Step, Steps};
 use crate::window::{focus, grey, Main};
 use adw::prelude::*;
@@ -50,6 +51,7 @@ pub struct NewPage {
     last: RefCell<Last>,
     seen: RefCell<Vec<Row>>,
     opens: Marks,
+    fields: Fields,
 }
 
 // Opens the page of `file` in place of all that is open, above the start page,
@@ -72,6 +74,7 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         last: RefCell::default(),
         seen: RefCell::default(),
         opens: Marks::default(),
+        fields: Fields::default(),
     });
     main.turns();
     main.open.take();
@@ -224,7 +227,10 @@ impl NewPage {
             self,
             move |part: &str, key: &str, _: &[String], value: &str| {
                 new.last.replace((key.into(), part.into()));
-                new.says(serde_json::json!([key, value]).to_string());
+                new.says(match key {
+                    starts::KEY => value.into(),
+                    _ => serde_json::json!([key, value]).to_string(),
+                });
             }
         ));
         let group = ask::group("");
@@ -238,6 +244,7 @@ impl NewPage {
             asks: Some(group.upcast_ref()),
             opens: &self.opens,
             set: &set,
+            fields: &self.fields,
             each: &|_| {},
         };
         let (top, risky) = list.shows(&all);

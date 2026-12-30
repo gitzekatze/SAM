@@ -19,6 +19,7 @@ mod parts;
 mod presets;
 mod several;
 mod signs;
+mod starts;
 mod table;
 mod undo;
 mod window;

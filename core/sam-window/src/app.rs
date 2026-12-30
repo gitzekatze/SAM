@@ -17,6 +17,7 @@
 use crate::call::{in_terminal, said, sam, until, Ended, Failed, Info};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
+use crate::starts::{self, Fields};
 use crate::undo::title;
 use crate::window::{below, focus, grey, tree, Main, Run};
 use crate::{ask, pages};
@@ -41,6 +42,7 @@ pub struct AppPage {
     banner: gtk::Widget,
     // What the page shows, to leave it alone where nothing changed.
     shown: RefCell<Option<Shown>>,
+    fields: Fields,
 }
 
 // What each page with settings does around a change of them.
@@ -133,6 +135,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
         launch: launch.clone(),
         banner: banner.clone().upcast(),
         shown: RefCell::default(),
+        fields: Fields::default(),
     });
     banner.connect_button_clicked(clone!(
         #[weak]
@@ -389,7 +392,8 @@ impl AppPage {
                 }
             };
             let (args, never) = (["run".as_ref(), id.as_ref()], gio::Cancellable::new());
-            let ended = until::<Ended>(window, &args, &never, &mut vec![], None, &heard).await;
+            let mut notes = vec![];
+            let ended = until::<Ended>(window, &args, None, &never, &mut notes, None, &heard).await;
             started();
             let others = |run: &Run| !Rc::ptr_eq(&run.1, &own);
             main.runs.borrow_mut().retain(others);
@@ -532,8 +536,13 @@ impl AppPage {
             .map_or(&[][..], |now| &now.info.settings.rows);
         let about = title(rows, key, value);
         drop(shown);
-        let words = vec![self.id.clone(), format!("{key}={value}")];
-        let done = self.main.sets(Some(&self.sheet), words, about, None, None);
+        let id = self.id.clone();
+        let (words, secret) = match key {
+            starts::KEY => (vec![id], Some(value.into())),
+            _ => (vec![id, format!("{key}={value}")], None),
+        };
+        let sheet = Some(&self.sheet);
+        let done = self.main.sets(sheet, words, secret, about, None, None);
         self.ends("Change", done);
     }
 
@@ -541,7 +550,7 @@ impl AppPage {
     // its page.
     fn change(self: &Rc<Self>, how: &str) {
         let args = vec![how.to_owned(), self.id.clone()];
-        let done = self.main.makes::<IgnoredAny>(Some(&self.sheet), args);
+        let done = self.main.makes::<IgnoredAny>(Some(&self.sheet), args, None);
         let (app, goes) = (self.clone(), how == "remove");
         self.ends(if goes { "Removal" } else { "Review" }, async move {
             done.await?;
@@ -618,6 +627,7 @@ impl AppPage {
             asks: None,
             opens: &self.sheet.opens,
             set: &set,
+            fields: &self.fields,
             each: &|part| self.waits(part),
         };
         // SAM knows nothing of what a broken app may do.
@@ -647,7 +657,8 @@ impl AppPage {
 pub type Set = Rc<dyn Fn(&str, &str, &[String], &str)>;
 
 impl Main {
-    // Has sam-jail make the change `args`, and gives what comes of it. The page `sheet` is
+    // Has sam-jail make the change `args`, of which `secret` holds what nobody else may read
+    // (until()), and gives what comes of it. The page `sheet` is
     // grey from now on, as SAM changes one thing at a time, and until whoever asked has it
     // read and shown anew. The message about the change before it goes, as its button
     // would take back this one.
@@ -655,6 +666,7 @@ impl Main {
         self: &Rc<Self>,
         sheet: Option<&Rc<Sheet>>,
         args: Vec<String>,
+        secret: Option<String>,
     ) -> impl Future<Output = Result<T, Failed>> {
         self.hush(false);
         self.changes.set(self.changes.get() + 1);
@@ -665,7 +677,7 @@ impl Main {
             let never = gio::Cancellable::new();
             let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
             let (window, mut notes) = (&main.window, vec![]);
-            let done = until(window, &args, &never, &mut notes, None, &|_| {}).await;
+            let done = until(window, &args, secret, &never, &mut notes, None, &|_| {}).await;
             // Before the person reads what SAM says of a change that is done.
             ends();
             said(window, &args, &notes).await;

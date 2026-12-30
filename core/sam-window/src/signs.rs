@@ -129,7 +129,7 @@ const OPEN: [Shape; 1] = line("M1.8 12.8V3.5h4l1.5 1.7h5.5v2M1.8 12.8l2-5.6h10.7
 const SCREEN: [Shape; 1] = line("M1.5 2.5h13V11h-13zM5.5 14h5M8 11v3");
 
 // Each by how a setting's key begins. "folder:" alone is the line that adds one.
-const PICTURES: [(&str, [Shape; 1]); 27] = [
+const PICTURES: [(&str, [Shape; 1]); 26] = [
     (
         "network.",
         line(
@@ -211,7 +211,6 @@ const PICTURES: [(&str, [Shape; 1]); 27] = [
         line("M2 3.5h12v3.7H2zM2 8.8h12v3.7H2zM4.5 5.3h.1M4.5 10.7h.1"),
     ),
     ("launch.", PROMPT),
-    ("variable:", PROMPT),
     ("folder:/", line("M1.8 12.8V3.5h4l1.5 1.7h6.9v7.6z")),
     ("folder:", line("M8 3v10M3 8h10")),
 ];
