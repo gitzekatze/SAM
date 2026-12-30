@@ -176,20 +176,33 @@ class Mouse:
         body = b"".join(one if isinstance(one, bytes) else struct.pack("=I", one) for one in words)
         self.desktop.sendall(struct.pack("=II", part, 8 + len(body) << 16 | what) + body)
 
+    # What the mouse does now, after which that is all for now.
+    def does(self, what, *words):
+        self.asks(4, what, int(time.monotonic() * 1000) & 0xFFFFFFFF, *words)
+        self.asks(4, 4)
+
+    def goes(self, x, y):
+        whole = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"]
+        self.does(1, x, y, whole["width"], whole["height"])
+
     # Clicks twice at `x`, `y`, as fast as a hand does, once the button there shows that the
     # mouse is on it.
     def twice(self, x, y):
-        now = lambda: int(time.monotonic() * 1000) & 0xFFFFFFFF
         look = lambda: run("grim", "-t", "ppm", "-g", f"{x - 4},{y - 4} 8x8", "-")
-        whole, before = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"], look()
-        self.asks(4, 1, now(), x, y, whole["width"], whole["height"])
-        self.asks(4, 4)  # That is all for now.
+        before = look()
+        self.goes(x, y)
         see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
         for _ in range(2):
             for down in 1, 0:
-                self.asks(4, 2, now(), 0x110, down)
-                self.asks(4, 4)
+                self.does(2, 0x110, down)
             time.sleep(0.1)
+
+    # Turns the wheel down by so many `notches`, and waits until the page has moved.
+    def turns(self, notches):
+        for _ in range(notches):
+            self.asks(4, 5, 0)  # From a wheel.
+            self.does(7, 0, 15 << 8, 1)
+        time.sleep(0.5)
 
 
 # Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.

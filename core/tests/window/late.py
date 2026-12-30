@@ -347,7 +347,40 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "large-text-page.png")
 creates(False)
+
+
+# Where the line `name` ends. The window is 294 pixels high.
+def ends(name):
+    here = [part for part in parts() if part.get_name() == name and line_of(part) is part]
+    return box(here[0]).y + box(here[0]).height
+
+
+# In sight is what the window shows, and not what the toolkit lays out beyond its edge, as
+# the list has less room here than it would like. The wheel over the list brings the last
+# of these lines up: the button waits while its end is just below the edge, and no longer.
+with Mouse() as mouse:
+    mouse.goes(180, 290)
+    while (far := (ends("X11 / XWayland") - 354) // 16) > 0:
+        mouse.turns(far)
+    waited = False
+    while (end := ends("X11 / XWayland")) > 294:
+        if end > 297:  # Nearer to the edge both may round it another way.
+            time.sleep(1)  # More than the button takes to go by it.
+            creates(False)
+            waited = True
+        mouse.turns(1)
+    assert waited, "the line came past the edge at once"
+    creates(True)
+run("grim", "large-text-wheel.png")
+key("Escape")
+gone("Create Sandbox")
+
+# So does the keyboard alone, which has the line that it is on whole in the window.
+run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
+at("Think twice: ")
+creates(False)
 line_at("Add a Folder…")
+see("sam-jail-gui", lambda _: 0 < ends("Add a Folder…") <= 295, "the line is in the window")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and low(part))
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and places())
 key("Escape")
