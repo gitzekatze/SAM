@@ -166,7 +166,7 @@ def column(id, on, wide):
 
 
 # Presses the keys `by`, which lead to a `place` in the table, or out of it.
-def leads(by, place):
+def comes(by, place):
     def fits(part):
         head = "Open the page of Example of " in part.get_name()
         return has(part, "FOCUSED") and place == ("a head" if head else "a line" if line_of(part) else "neither")
@@ -177,13 +177,13 @@ def leads(by, place):
 
 
 # For the Tab key all heads are one stop, both ways. The arrow keys go through them.
-back_tab = "-M shift -k Tab -m shift"
+back_tab = "-M shift -k ISO_Left_Tab -m shift"  # As a keyboard has it.
 line_at("X11 / XWayland")
-leads(back_tab, "a head")
-leads("-k Left", "a head")
-leads("-k Tab", "a line")
-leads(back_tab, "a head")
-leads(back_tab, "neither")
+comes(back_tab, "a head")
+comes("-k Left", "a head")
+comes("-k Tab", "a line")
+comes(back_tab, "a head")
+comes(back_tab, "neither")
 
 # In the smallest window the columns scroll with the keyboard, to the last one, past the app
 # that runs. The arrow keys stay in the column, and Tab leads on to a part with a name.
@@ -195,7 +195,7 @@ key("Down")
 at(f"Example of {ids[-1]}, Documents: ")
 key("Up")
 column(ids[-1], True, 360)
-leads("-k Tab", "neither")
+comes("-k Tab", "neither")
 see("", lambda part: has(part, "FOCUSED") and part.get_name() != "", "that has a name")
 to(x11)
 key("space")
@@ -306,7 +306,7 @@ key("F5")
 time.sleep(1)  # More than that read takes.
 to("X11 / XWayland for all 4 apps")
 key("space")
-see("Change Only the Others")
+see("A question")  # About the one app that lacks it.
 run("touch", "stand-in/second")
 answer("Cancel", "Escape")
 see("SAM still looks at your apps")
@@ -324,7 +324,7 @@ size("1800x600")
 for way in "Ctrl+F", "Tab":
     to("X11 / XWayland for all 4 apps")
     key("space")
-    see("Change Only the Others")
+    see("A question")
     run("touch", "stand-in/slow")
     answer("Cancel", "Escape")
     works(False, 4)
@@ -372,6 +372,7 @@ size("1800x600")
 key("F5")
 on(one, "Tab")
 key("Return Down Down")
+on(three)
 run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
 see("3 apps selected")
 see(f"Risk of these settings: Dangerous: Documents (Example of {three})")
@@ -391,9 +392,8 @@ see("/home/u/own for all 3 apps", lambda part: halfway(part, "1 of 3"))
 run("grim", "large-text-odd.png")
 to("/home/u/own for all 3 apps: 1 of 3")
 key("space")
-levels = lambda part: "menu item" in part.get_role_name() and not has(part, "CHECKED")
-see("Read-only", levels)
-see("Read & write", levels)
+levels = lambda: [has(part, "CHECKED") for part in parts() if "menu item" in part.get_role_name()]
+see("sam-jail-gui", lambda _: levels() == [False, False], "two levels, and neither is chosen")
 key("Escape")
 line_at("/home/u/own")
 key("Return")
@@ -664,6 +664,7 @@ for wants in "", "gtk-overlay-scrolling=false":
     view("Several Apps")
     on(ids[0], "Tab")
     key("Return Down Down Down Down Down Down Down")
+    on(ids[7])
     run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
     see("8 apps selected")
     for wide in 1180, 700, 360:

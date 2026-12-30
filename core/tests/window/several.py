@@ -143,11 +143,13 @@ see("asks", lambda part: listed(part, both[0]) and tight(part))
 
 # "Select all" chooses both. Beside them stands a table with a line for each setting and a
 # column for each app, whose cells say what SAM says of that app alone. Nothing takes the
-# table's room at the top: what is risky in all stands below it, once more in words.
+# table's room at the top but what this computer lacks for an app: what is risky in all
+# stands below it, once more in words.
+lacks = [row["lacks"] for row in sam("info", *both)["rows"] if row["lacks"]]
 go("Select all 2 apps")
 key("space")
 see("2 apps selected")
-see("2 apps, different in ", lambda part: box(part).y < 100)
+see("2 apps, different in ", lambda part: box(part).y < 100 + 75 * len(lacks))
 table(*both)
 see("Risk of these settings: ", lambda part: box(part).y > 600 and "(asks)" in part.get_name())
 gone("Its AppImage")  # That is about one app alone.
@@ -184,7 +186,7 @@ comes(every("Pictures"), "Pictures", "off", "off")
 for by in "Redo", "Undo":
     bar(by)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
-    at("Everything")
+    at([*lacks, "Everything"][0])  # What stands first on the page.
 step("Redo", pictures)
 to(every("Pictures"))
 

@@ -920,9 +920,10 @@ def to(name):
 def takes(name, level):
     to(name)
     key("space")
-    here = lambda part: part.get_name() == level and "menu item" in part.get_role_name()
-    walk(here, lambda part: "Down", f"go to {level} in the menu")
-    key("Return")
+    see("", lambda part: "menu item" in part.get_role_name() and has(part, "FOCUSED"), "the menu is open")
+    # The toolkit tells no name of an entry. The menu for all apps has no "No access".
+    ways = ["No access", "Read-only", "Read & write"][" for all " in name :]
+    key("Down " * ways.index(level) + "Return")
 
 
 # Goes to the line of the setting `name`, where Enter explains it.
