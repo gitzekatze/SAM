@@ -26,7 +26,12 @@ type Area = (&'static str, &'static [&'static str], &'static [Words]);
 pub(crate) const AREAS: [Area; 4] = [
     (
         "Goes out",
-        &["desktop.x11", "files.all_of_usr", "desktop.dbus", "desktop.media_keys"],
+        &[
+            "desktop.x11",
+            "files.all_of_usr",
+            "desktop.dbus",
+            "desktop.media_keys",
+        ],
         &[
             [
                 "network.access",
