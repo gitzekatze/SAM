@@ -843,13 +843,14 @@ key("Escape")
 gone("Sandboxed AppImage Manager")
 creates(True)
 
-# A double click on that dialog's close button is no yes to the button beneath it. The
-# dialog stands in the middle, so the window's height brings the two together.
-size("700x860")
+# A double click on that dialog's close button is no yes to the button beneath it. In a
+# window this wide the one lies above the other, and as the dialog stands in the middle, the
+# window's height brings the two together.
+size("730x860")
 key("F10 Up Up Return")
 see("Sandboxed AppImage Manager")
 above, below = max(rests("Close"), key=lambda one: one.y), rests("Create Sandbox")[0]
-size(f"700x{860 + 2 * below.y + below.height - 2 * above.y - above.height}")
+size(f"730x{860 + 2 * below.y + below.height - 2 * above.y - above.height}")
 twice("Close", max(rests("Close"), key=lambda one: one.y), rests("Create Sandbox")[0])
 gone("Sandboxed AppImage Manager")
 time.sleep(1)  # More than the yes takes.
