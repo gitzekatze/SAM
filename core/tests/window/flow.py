@@ -235,8 +235,8 @@ chosen("appimage-asks-1")
 # The list says at a glance what the app may do. All switches stand below each other, and
 # what is risky has a sign in amber.
 top("asks")
-paints("f0b000", 6)
-switches = lambda: [box(part) for part in parts() if part.get_role_name() == "switch"]
+paints("f0b000", 3)
+switches = lambda: [box(part) for part in parts() if part.get_role_name() == "switch" and line_of(part)]
 column = lambda _: len({one.x for one in switches()}) == 1
 see("sam-jail-gui", column, "the switches stand in one column")
 flat = lambda part: part.get_role_name() == "label" and part.get_name().endswith(" on") and box(part).height < 24
@@ -263,9 +263,14 @@ line_at("Network access")
 run("grim", "explained.png")
 key("Return")
 gone(network["with"])
+# A screen reader can click on the line, too.
+for shows in see, gone:
+    see("Network access", lambda part: line_of(part) is part and act(part), "a click on the line")
+    shows(network["with"])
 
 # An area folds, also on the page of another app, and its heading says all the same how
-# many are on there. The arrow keys lead from the last line of an area to the next one.
+# many are on there. The arrow keys lead from the last line of an area to the next one,
+# and from its first line to its heading.
 folds = "Goes out, "
 go(folds)
 key("space")
@@ -280,6 +285,10 @@ key("space")
 see("Open links without asking")
 line_at([row["title"] for row in rows if row["area"] == "Goes out"][-1])
 key("Down")
+at("Sees and hears you, ")
+key("Down")
+see("Sound & microphone", lambda part: line_of(part) is part and has(part, "FOCUSED"))
+key("Up")
 at("Sees and hears you, ")
 
 # The head of the page stays while the rest scrolls. A screen reader hears at once what it
