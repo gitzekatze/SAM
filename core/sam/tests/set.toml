@@ -19,7 +19,6 @@
 # and its exit code.
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 two=appimage-two-1 three=appimage-three-1 four=appimage-four-1
 apps=.local/share/sam-jail/apps at=.local/share/sam-jail/apps/appimage-app-1
 presets=.local/share/sam-jail/presets

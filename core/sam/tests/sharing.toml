@@ -102,7 +102,6 @@ echo 'exit 1' >does
 start screen-1 "no unit"
 : >does
 
-unset DBUS_SESSION_BUS_ADDRESS
 bus=$XDG_RUNTIME_DIR/bus
 dbus-daemon --session --nofork --address="unix:path=$bus" >/dev/null 2>&1 &
 trap 'kill $!; rm -f "$bus"' EXIT

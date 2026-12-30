@@ -23,7 +23,6 @@
 # `review` confirms the app's settings as a script does.
 tools = '''
 exec 2>&1
-unset XDG_CONFIG_HOME XDG_STATE_HOME DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY
 app=appimage-app-1 apps=.local/share/sam-jail/apps
 at=$apps/$app entry=.local/share/applications/sam-$app.desktop
 head -c 128 App.AppImage >starter
