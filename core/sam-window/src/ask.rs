@@ -191,11 +191,17 @@ pub fn warning(title: &str, subtitle: &str) -> adw::ActionRow {
 // The hint of the setting `one`: what the app may miss, and what the setting would give.
 // Its arrow `leads` there, and changes nothing, as an app can cause such a hint itself.
 pub fn arrow(one: &Row, leads: impl Fn() + 'static) -> gtk::Widget {
-    let hint = hint(&one.hint, &one.says());
-    hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    hint.set_activatable(true);
-    hint.connect_activated(move |_| leads());
-    whole(&hint, &format!("Go to \"{}\"", one.title))
+    let to = format!("Go to \"{}\"", one.title);
+    goes(&hint(&one.hint, &one.says()), &to, leads)
+}
+
+// Has a click on `row` lead on, by what `leads` there. An arrow at its end says so, and `to`
+// says where.
+pub fn goes(row: &adw::ActionRow, to: &str, leads: impl Fn() + 'static) -> gtk::Widget {
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.set_activatable(true);
+    row.connect_activated(move |_| leads());
+    whole(row, to)
 }
 
 // A line for something that an app may do, by its rating and SAM's words. What is risky

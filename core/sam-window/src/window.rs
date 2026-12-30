@@ -384,12 +384,7 @@ impl Main {
                 // What is open goes first, also in a narrow window.
                 main.split.set_show_content(false);
                 main.clear();
-                let narrow = main.split.is_collapsed();
-                main.split.set_show_content(narrow);
-                // From the bar Escape would not lead back to the list.
-                if narrow {
-                    main.pages.child_focus(gtk::DirectionType::TabForward);
-                }
+                main.split.set_show_content(main.split.is_collapsed());
             }),
             // A narrow window goes back to the list for that, but never from
             // beneath a question.
@@ -441,6 +436,15 @@ impl Main {
             .connect_visible_page_notify(move |_| main.tells());
         let main = self.clone();
         self.stack.connect_visible_child_notify(move |_| {
+            // The toolkit gives the keyboard back to what had it on this page, also where a
+            // window that got narrow since does not show that. The Tab key would then lead
+            // nowhere on the page, so the keyboard first leaves that part.
+            if main.keyboard().is_none_or(|at| !at.is_mapped()) {
+                GtkWindowExt::set_focus(&main.window, None::<&gtk::Widget>);
+                if let Some(shown) = main.stack.visible_child() {
+                    shown.child_focus(gtk::DirectionType::TabForward);
+                }
+            }
             // The apps stand there at once, and what they may do comes with SAM's
             // answer.
             if let Some(several) = main.several() {

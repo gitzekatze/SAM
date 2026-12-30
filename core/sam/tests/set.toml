@@ -534,6 +534,29 @@ Start options stay as they are
 {"data": null, "error": "SAM has no proposal for this app. It makes one when you update the app from its AppImage, if it can look at the app's programs", "ok": false}
 ''']
 
+# What is risky in SAM's proposal, and the person took away, the way back gives again only
+# with a yes, and by its rating.
+regains = ['''
+format = 1
+desktop = { wayland = true, dbus = true, input_method = true, sound = true, gpu = true }
+files.opened_files = "read-write"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Network;
+''', '''
+add; ask no true like=proposal; stored; ask yes true like=proposal; stored
+''', '''
+Set Back to SAM's Proposal? [Set Back] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True desktop.wayland=True files.opened_files=read-write format=1
+Set Back to SAM's Proposal? [Set Back] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True desktop.wayland=True files.opened_files=read-write format=1 network.access=full
+''']
+
 # The rows of the page stand in the order of its areas, and in each in one order that
 # the settings of an app never change: all are there, those that are no permission last
 # and without an area. A row has a few words for beside its switch, a folder its path,
