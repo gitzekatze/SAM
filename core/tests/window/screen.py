@@ -580,7 +580,7 @@ def gives(row):
 def areas(info):
     known = [area["title"] for area in info["areas"]]
     more = {row["area"]: "" for row in info["rows"] if row["area"] not in ["", *known]}
-    return info["areas"] + [{"title": title, "reached": ""} for title in more]
+    return info["areas"] + [{"title": title, "reached": []} for title in more]
 
 
 # What the heading of `area` says of its `rows`. What almost every app has does not count,
@@ -590,10 +590,10 @@ def areas(info):
 def heading(area, rows):
     on = [row for row in rows if row["area"] == area["title"] and gives(row)]
     usual = [row for row in on if row["usual"]]
-    count, reached = len(on) - len(usual), area["reached"]
+    count, reach = len(on) - len(usual), [row for row in rows if row["key"] in area["reached"]]
     says = [f"{count} on and the usual" if usual else f"{count} on"] if count else ["only the usual"] * bool(usual)
-    says += [f"reached by {reached}"] * (reached != "" and not count)
-    stand = [sign(row) for row in rows if row["area"] == area["title"] or row["title"] in reached.split(", ")]
+    says += [f"reached by {', '.join(row['title'] for row in reach)}"] * (reach != [] and not count)
+    stand = [sign(row) for row in rows if row["area"] == area["title"] or row in reach]
     order = "Off", REFUSED, "On, only reads", "On", UNKNOWN, "On, Think twice", "On, Dangerous"
     worst = max(stand, key=order.index, default="Off").removeprefix("On, ")
     return ", ".join([area["title"], *(says or ["all off"]), *[worst] * (worst not in ("Off", "On"))])

@@ -58,8 +58,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `asks`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -102,15 +102,19 @@ window or for people, and may change or go at any time.
   through several, these are the widest value and the highest rating.
 - `areas` are the parts of an app's page, and `rows` stand in their order. The `area` of
   a row is the title of one, or empty where the row is no permission. `reached` of an
-  area names the settings that are on in another one, but by which the app also gets at
-  what this one is about, as by X11 at your files. `short` says a row in a few words, or
-  holds the path of a folder. SAM adds there where the folder leads, if elsewhere, and
-  why it shows the folder read-only although more is set. Only then the path stands in
+  area has the `key` of each setting that is on in another one, but by which the app also
+  gets at what this one is about, as by X11 at your files. `short` says a row in a few
+  words, or holds the path of a folder. SAM adds there where the folder leads, if elsewhere,
+  and why it shows the folder read-only although more is set. Only then the path stands in
   quotes: without them, all of `short` is the folder's path, whatever its name says.
   `more` explains the row in three texts, which stand in [Permissions](permissions.md)
   too: what the app can do `with` it, what is missing `without` it, and what is good to
   `know`. All of these may be empty. `usual` is whether almost every app with a window has
   the setting, or it says little, so that who sums up what is on need not name it.
+- `asks` in a row is a sentence that says whether SAM asks before it gives this setting to
+  an app that it has already or, in `presets`, before a preset gives it to one. It is empty
+  where the row has no `rating`, or where that is `refused`. About a new app SAM asks in any
+  case.
 - `proposal` in a row is a sentence where the setting is not as SAM proposed for the app,
   and else empty. `changed` is whether the person changed such a setting: with `set`, in
   the window, by a preset, or by a permissions file. To take a change back is a change

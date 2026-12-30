@@ -65,12 +65,11 @@ pub struct Settings {
     pub rows: Vec<Row>,
 }
 
-// An area, and the titles of the settings that are on and reach into it from another
-// one, or none.
+// An area, and the keys of the settings that are on and reach into it from another one.
 #[derive(serde::Deserialize, PartialEq, Clone)]
 pub struct Area {
     pub title: String,
-    pub reached: String,
+    pub reached: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -273,6 +272,9 @@ pub struct Row {
     pub value: String,
     pub rating: String,
     pub words: String,
+    // Whether SAM asks before it gives that, as a sentence. It is empty where nothing is
+    // rated, or SAM refuses it.
+    pub asks: String,
     // Whether almost every app has it, so that a glance at what is on leaves it out.
     pub usual: bool,
     // Whether the person changed it, and it is not as SAM proposed.
@@ -297,7 +299,7 @@ impl Settings {
         let mut all = self.areas.clone();
         for Row { area, .. } in &self.rows {
             if !area.is_empty() && all.iter().all(|one| one.title != *area) {
-                let (title, reached) = (area.clone(), String::new());
+                let (title, reached) = (area.clone(), vec![]);
                 all.push(Area { title, reached });
             }
         }

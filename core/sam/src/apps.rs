@@ -462,7 +462,7 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     data["others"] = json!(menu::others(host, &id, false).2);
     let kept = Record::kept(host.home(), &id, false);
     let own = kept.map(|(r, permissions, _)| own(host, &id, &r, &permissions));
-    tell(&mut data, own.unwrap_or_default());
+    tell(&mut data, own.unwrap_or_default(), false);
     Ok(data)
 }
 
@@ -537,7 +537,7 @@ pub fn several(host: &Host, ids: &[&str]) -> Result<Value, Error> {
         row
     });
     let mut data = json!({"left_out": left_out});
-    tell(&mut data, rows.collect());
+    tell(&mut data, rows.collect(), false);
     Ok(data)
 }
 
@@ -556,15 +556,17 @@ const RISKS: [Risk; 4] = [
 
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
 // those that it does not name; the `areas` in which that places them, each with the
-// titles of what is on elsewhere and has `reached` into it, once also where that has
+// keys of what is on elsewhere and has `reached` into it, once also where that has
 // several rows; and how risky all that is on is together (`risk`), as the riskiest row, or
 // empty where nothing is. A folder that a place rule refuses has no rating of its own: with
 // it no app starts. "off" is a value like any other where a row has no choices, and one
 // with choices but without a value is off too. Each row gets its `area`, or an empty one,
-// what words.rs says of it (`short` and `more`), whether it is `usual`, so that who sums
-// up what is on need not name it, and an empty list of `apps` where it has none yet: only
-// a page of several apps names them (several()).
-pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
+// what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, or on
+// the page of a `preset` before that does, which is empty where it has no rating or is
+// refused, whether it is `usual`, so that who sums up what is on need not name it, and an
+// empty list of `apps` where it has none yet: only a page of several apps names them
+// (several()).
+pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
         let (_, area, [_, short, with, without, know]) = of;
@@ -576,6 +578,27 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
+        // As set() does. It gives a user folder without a question wherever that leads.
+        let key = row["key"].as_str().unwrap_or_default();
+        row["asks"] = match RISKS.iter().find(|risk| row["rating"] == json!(risk)) {
+            None => "",
+            Some(Risk::Dangerous) if preset => {
+                "SAM asks you before a preset gives it, and a simple yes is not enough."
+            }
+            Some(_) if preset => "SAM asks you before a preset gives it.",
+            Some(Risk::Dangerous) => "SAM asks you, and a simple yes is not enough.",
+            Some(Risk::ThinkTwice) => "SAM asks you before it gives it.",
+            Some(_) if key == NESTED => {
+                "SAM gives it to an app of yours without a question, but asks before several get \
+                 it."
+            }
+            Some(_) if key.starts_with("folder:") => {
+                "SAM gives it to an app of yours without a question, unless it leads to another \
+                 place."
+            }
+            Some(_) => "SAM gives it to an app of yours without a question.",
+        }
+        .into();
         if row["apps"].is_null() {
             row["apps"] = json!([]);
         }
@@ -587,10 +610,10 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>) {
     };
     let areas = words::AREAS.map(|(title, reach, _)| {
         let on = rows.iter().filter(is_on);
-        let on = on.filter(|row| reach.iter().any(|key| row["key"] == *key));
-        let mut on: Vec<_> = on.filter_map(|row| row["title"].as_str()).collect();
+        let on = on.filter_map(|row| row["key"].as_str());
+        let mut on: Vec<_> = on.filter(|key| reach.contains(key)).collect();
         on.dedup();
-        json!({"title": title, "reached": on.join(", ")})
+        json!({"title": title, "reached": on})
     });
     data["areas"] = json!(areas);
     data["risk"] = "".into();
@@ -659,7 +682,7 @@ pub fn page(
     }
     let shown = clean(&it.appimage.to_string_lossy(), 4096);
     let mut page = json!({"calls": calls, "shown": shown, "says": says});
-    tell(&mut page, rows);
+    tell(&mut page, rows, false);
     page
 }
 
@@ -707,13 +730,13 @@ pub fn changed(
 // `words` say so, and why. Each choice has the `rating` that it would bring in
 // the same way, and "off" an empty one, but where the app could then change
 // what it may only read now. The folders that the person added, on or off, stand in
-// the order of their paths. `short` is the path of a folder, where that leads elsewhere, and why SAM shows it read-only all the
-// same, and is empty for all else (tell()). A row without choices only says something,
-// but for the one by which the person adds a folder, and those that take a text
-// (takes_text()): the start options, each with its whole text and the question's own
-// line (starts()), and the one that adds a variable. The links in the settings folders
-// and the start places are followed once for all rows; where that fails, each folder's
-// row tries it itself and says why.
+// the order of their paths. `short` is the path of a folder, where that leads elsewhere,
+// and why SAM shows it read-only all the same, and is empty for all else (tell()). A row
+// without choices only says something, but for the one by which the person adds a folder,
+// and those that take a text (takes_text()): the start options, each with its whole text
+// and the question's own line (starts()), and the one that adds a variable. The links in
+// the settings folders and the start places are followed once for all rows; where that
+// fails, each folder's row tries it itself and says why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
@@ -1467,10 +1490,10 @@ pub struct Changed {
 // person's yes to the one question for all of them. SAM needs one where something
 // new is rated "Think twice" or worse, where a folder leads elsewhere (`asks` of
 // Change), or where two or more apps get NESTED, which brings more of the kernel into
-// the reach of each, and which hardly anybody needs for all. Else `agreed` only shows
-// what is new, with the yes known (`Some(true)`), and is not called where nothing is. A
-// change of HIDE needs no yes. Of an app that the person removed, with its files kept,
-// HIDE can only be turned off.
+// the reach of each, and which hardly anybody needs for all. The rows of each page say
+// so in words (tell()). Else `agreed` only shows what is new, with the yes known
+// (`Some(true)`), and is not called where nothing is. A change of HIDE needs no yes. Of
+// an app that the person removed, with its files kept, HIDE can only be turned off.
 //
 // SAM judges each app alone, by its own settings. Where several could do the same
 // new thing, one line of the question names them all, and that is made of the
