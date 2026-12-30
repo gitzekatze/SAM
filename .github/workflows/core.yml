@@ -6,7 +6,8 @@
 # fails; none is skipped. Once a week (and when started by hand with a
 # number of rounds), the job weekly judges the core with many rounds of its
 # random case and a new seed, and on the next Fedora and Debian, and Arch.
-# On the schedule, core-deny runs beside it, and no other job. The job packages
+# Beside it, new-bubblewrap tells when upstream has a newer Bubblewrap than SAM
+# ships. On the schedule, core-deny runs too, and no other job. The job packages
 # collects what the core jobs built and judged, and attest vouches for it on
 # main (docs/releasing.md). every-check, the last job, stands for all others: a
 # new job joins the list `needs` there, or every-check fails.
@@ -233,6 +234,41 @@ jobs:
           # seed or the rounds did not reach the harness, the step fails.
           grep -F "random images of seed $SEED: $ROUNDS rounds" "$RUNNER_TEMP/cases.log" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # SAM's package for Ubuntu brings its own Bubblewrap, which no update of
+  # Ubuntu's repairs, so this job fails as soon as upstream has a newer release
+  # than the two files name (docs/releasing.md). The newest is the highest
+  # number, not the last one published: upstream published 0.6.3 after 0.9.0.
+  # Where the answer cannot be read, or a release has a name of another form,
+  # nothing is known, and the job fails too. It is a job of its own, so that it
+  # stops no test, and no pull request waits for it.
+  new-bubblewrap:
+    if: github.event_name == 'schedule' || inputs.case_rounds != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: SAM names upstream's newest Bubblewrap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api 'repos/containers/bubblewrap/releases?per_page=100' |
+            jq -r '.[] | select(.draft or .prerelease | not) | .tag_name
+              | if test("^v[0-9]+([.][0-9]+)+$") then . else error("a release with another form of name") end' |
+            sort -V | tail -n 1) || newest=
+          newest=${newest:-unknown}
+          failed=0
+          for file in core/packaging/source.sh docs/build.md; do
+            ours=$(sed -n 's,.*/containers/bubblewrap/releases/download/\([^/]*\)/.*,\1,p' "$file")
+            if [ "$ours" != "$newest" ]; then
+              echo "::error file=$file::$file names Bubblewrap ${ours:-unknown}, and upstream's newest release is $newest. docs/releasing.md says what to do."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   # What a release is made of (docs/releasing.md): the source archive, and the
   # folder packages/ of the project's page as one file, so that whoever vouches
   # for it vouches for its names and folders too. Each system's files come as a
@@ -280,10 +316,10 @@ jobs:
   # "success", and every job of `needs` as it ended. So a job that failed,
   # was cancelled or was left out makes it red, and so does a new job that is
   # not in `needs`. Only attest must have been left out where no push started the
-  # run. Two jobs are not on the lists: this one, and weekly, which a pull
-  # request leaves out on purpose, as it takes long and tries systems that
-  # change daily. always(): were this job left out itself, GitHub would count it
-  # as passed.
+  # run. Three jobs are not on the lists: this one, and weekly and
+  # new-bubblewrap, which a pull request leaves out on purpose, as they hang on
+  # what changes outside SAM, and weekly takes long. always(): were this job
+  # left out itself, GitHub would count it as passed.
   every-check:
     if: always() && github.event_name != 'schedule'
     needs: [core-deny, core-lint, core, packages, attest]
@@ -301,5 +337,5 @@ jobs:
           ATTEST: ${{ github.event_name == 'push' && 'success' || 'skipped' }}
         run: |
           sed -n '/^jobs:/,$s/^  \([^ #][^:]*\):.*/\1 success/p' .github/workflows/core.yml |
-            sed "s/^attest .*/attest $ATTEST/" | grep -vE '^(every-check|weekly) ' | sort > "$RUNNER_TEMP/must"
+            sed "s/^attest .*/attest $ATTEST/" | grep -vE '^(every-check|weekly|new-bubblewrap) ' | sort > "$RUNNER_TEMP/must"
           jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$NEEDS" | sort | diff -U99 "$RUNNER_TEMP/must" -
