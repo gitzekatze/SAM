@@ -207,11 +207,13 @@ gone("Think twice: ")
 
 # A change that makes the setting itself risky leaves the keyboard there. So the
 # text of that line, and not only its tooltip, says what the yes would grant. The
-# line of a folder that is a link says where it leads, whatever its rating.
+# line of a folder that is a link says where it leads, whatever its rating, and the sentence
+# at the top names it by its short path all the same.
 turn("Open the file manager", "On")
 see("open any address", lambda part: part.get_role_name() == "label" and part.get_name().startswith("Think twice: "))
 choose("Add a Folder…", "Add a Folder", "~/link")
 see("home/link", lambda part: part.get_name().endswith("/link") and any(", which leads to " in line for line in lines(part)))
+see(" ~/link", lambda part: part.get_name().startswith("Risk of these settings: "))
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
