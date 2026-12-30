@@ -439,6 +439,45 @@ key("F5")
 ctrl("f")
 at("Search apps")
 
+# Who goes back to the list before SAM is done with a change stays there, and the Tab key
+# leads through it, though the row of that setting cannot have the keyboard any more: its
+# line goes from "Only differences", or all of the apps run by then.
+unlike, alike = json.loads(again), json.loads(again)
+unlike["data"]["rows"] = x11 = [row for row in unlike["data"]["rows"] if row["title"] == "X11 / XWayland"]
+alike["data"]["rows"] = [{**x11[1], "apps": ids}]
+for then, apps, says in (alike, many, "2 apps, all set the same"), (unlike, busy, "SAM leaves these out"):
+    write("stand-in/several.json", json.dumps(unlike))
+    write("stand-in/list.json", json.dumps(many))
+    key("F5")
+    on(one, "Tab")
+    key("Return Down space")
+    see("2 apps selected")
+    press("Change Them")
+    see("2 apps, different in 1 setting")
+    view("Only differences")
+    to("X11 / XWayland for all 2 apps")
+    run("touch", "stand-in/slow")
+    key("space")
+    press("Allow")
+    gone("A question")
+    key("Escape")
+    see("Search apps")
+    time.sleep(1)  # More than the page takes to slide away.
+    write("stand-in/several.json", json.dumps(then))
+    write("stand-in/list.json", json.dumps(apps))
+    run("rm", "stand-in/slow")
+    answer("Close", "Return")
+    time.sleep(1)  # More than SAM's answer takes, and the toolkit to place the keyboard.
+    on(one, "Tab")
+    press("Change Them")
+    see(says)
+    view("Everything")
+    key("Escape")
+    see("Search apps")
+write("stand-in/several.json", again)
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+
 # The message that takes a change back goes once the person changes something else, also
 # on an app's own page: its button would take that back, and not what it names. A question
 # that got a no is no step.
