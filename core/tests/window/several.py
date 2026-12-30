@@ -1,36 +1,40 @@
 #!/usr/bin/python3 -I
-# The steps in SAM's window that are about several apps: the page "Several Apps", and the
-# person's own presets, which that page gives to all apps chosen there. As in flow.py the
-# real sam-jail is behind the window. It has both apps before the window opens. flow.sh
-# runs it, in the folder it works in.
-import contextlib, os, subprocess, sys, time
+# The steps in SAM's window with several apps that SAM has already: one that fails, the
+# page "Several Apps", the person's own presets, the list with its search, and a narrow
+# window. As in flow.py the real sam-jail is behind the window. flow.sh runs it, in the
+# folder it works in.
+import contextlib, glob, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, alone, answer, at, bar, box, button, chosen, ctrl, first, go, gone, has, key, leads_to, lines, listed, lists,
-    message, named, nothing, offers, on, page, parts, passes, pick, press, removes, run, sam, see, stands, step, to, top,
-    turn, view, walk, write,
+    act, alone, answer, at, back, bar, beside, box, button, chosen, ctrl, first, go, gone, has, key, label, leads_to,
+    line_at, lines, listed, lists, low, message, named, nothing, offers, on, page, parts, passes, pick, press, removes,
+    run, sam, see, size, stands, step, still, switches, to, top, turn, view, walk, widen, write,
 )
 
 from gi.repository import GLib
 
+# What lies in Downloads. A name that holds markup, a line break or no text breaks no list.
+for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImage":
+    run("cp", "calm.AppImage", b"home/Downloads/" + name)
+run("cp", "asks.AppImage", "home/Downloads/asks-2.AppImage")
+
 # Both apps have what SAM proposes for them. A yes to something risky needs that, and the
-# checksum of the file. The last start of calm failed.
+# checksum of the file.
 both = "appimage-asks-1", "appimage-calm-1"
 apps = "home/.local/share/sam-jail/apps/appimage-"
 settings = f"{apps}calm-1/permissions.toml"
 asked = sam("add", f"{GLib.get_current_dir()}/asks.AppImage")
 write("proposed.toml", asked["permissions"])
 sure = "--permissions", "proposed.toml", "--checksum", asked["checksum"]
-run("sam-jail", "add", "asks.AppImage", *sure, "--yes")
+run("sam-jail", "add", "home/Downloads/asks-2.AppImage", *sure, "--yes")
 run("sam-jail", "add", "calm.AppImage", "--yes")
 run("mkdir", f"{apps}calm-1/home")  # Which the first start makes else.
-write(f"{apps}calm-1/home/fails", "")
-assert subprocess.run(["sam-jail", "run", "appimage-calm-1"], check=False).returncode != 0
 
 # The page of calm is open, and a change there was taken back.
-subprocess.Popen(["sam-jail-gui"])
+gui = subprocess.Popen(["sam-jail-gui"])
+single = "Add a new app to SAM"
 pick("appimage-calm-1")
 top("calm")
 videos = 'Videos for "calm"'
@@ -38,6 +42,71 @@ turn("Videos", "Read-only")
 step("Undo", videos)
 press("Undo")
 step("Redo", videos)
+
+# Where the app fails and SAM knows no reason, it says so, and all that is off, but no
+# folder that it could not have anyway. The line of that one says why.
+never = f"folder:{GLib.get_current_dir()}/home/.ssh"
+run("sam-jail", "set", "appimage-calm-1", f"{never}=listed")
+key("F5")
+see(never[7:])
+page("appimage-calm-1")
+write(f"{apps}calm-1/home/fails", "")
+press("Launch calm")
+rows = [row for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
+assert [row["key"] for row in rows if row["rating"] == "refused"] == [never]
+see(
+    "SAM found no reason",
+    lambda part: all((row["title"] in part.get_name()) == (row["key"] != never) for row in rows),
+)
+run("sam-jail", "set", "appimage-calm-1", f"{never}=remove")
+run("grim", "failed.png")
+go("Show the Log")
+key("Return")
+log = sam("logs", "appimage-calm-1")["text"]
+text = "Text", "GetText", "(ii)", 0, -1
+see("What the app printed", lambda part: has(part, "FOCUSED") and part.do(*text)[0] == log)
+key("Escape")
+top("calm")
+
+# This computer and the log open over the app, whose row stays marked. The way
+# back, its row and another app's all lead on from there. From its row the
+# keyboard comes to the page, which is the same as before.
+key("F10 Up Up Up Return")
+see("Apps Can Run Here")
+chosen("appimage-calm-1")
+time.sleep(1)  # More than a page takes to come.
+at("Bubblewrap: ")
+key("Escape")
+gone("Apps Can Run Here")
+pick("appimage-calm-1")
+top("calm")
+for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
+    press("Show the Log")
+    see("Log of appimage-calm-1")
+    pick(id)
+    gone("Log of")
+    time.sleep(1)  # More than SAM's answer takes.
+    top(name)
+    chosen(id)
+
+# Whoever is in the list as they make a step again, or take it back, comes to no setting by
+# that: the next key would change it, here first in another app than the one of the step.
+for id, name, says, *keys in ("appimage-asks-1", "asks", "Done again", "shift"), ("appimage-calm-1", "calm", "Undone"):
+    pick(id)
+    top(name)
+    on(id, "Tab")
+    ctrl("z", *keys)
+    message(f"{says}: {videos}", back=False)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    before = sam("info", id)["rows"]
+    key("space")
+    time.sleep(1)  # More than SAM takes to change something.
+    assert sam("info", id)["rows"] == before, id
+
+# A screen reader can open an app from its row too.
+see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on the row of appimage-calm-1")
+see("Launch calm")
+chosen("appimage-calm-1")
 
 # "Several Apps" is the other page of the window, and shows each app that SAM has, with
 # SAM's own name for it and with its labels, which a screen reader hears too. Nothing is
@@ -425,15 +494,233 @@ press('Delete the preset "Mine"')
 press("Delete")
 at("You have no presets yet")
 
-# What a step did to an app goes with the app, and what the same step did to another one
-# stays.
+# A damaged app is in the list all the same.
+pick("appimage-asks-1")
+top("asks")
+write(f"{apps}calm-1/record.toml", "broken")
+key("F5")
+for app in sam("list")["apps"]:
+    see(app["app"])
+    see("Damaged" if app["state"] == "broken" else app["says"])
+gone("record.toml")  # That is for its page.
+
+
+# A row of one line has it in its middle, beside the icon.
+def middle(row):
+    texts = [part for part in parts(row) if part.get_role_name() == "label"]
+    twice = [2 * box(part).y + box(part).height for part in (row, *texts)]
+    return max(twice) - min(twice) <= 4
+
+
+see("", lambda part: listed(part, "appimage-calm-1") and "Damaged" in lines(part) and middle(part))
+named()
+run("grim", "apps.png")
+
+# The shield leads back to the start page. The list has the apps first, then the
+# files, each by name. The damaged app has none but its ID.
+press("Start page")
+see("Select an AppImage")
+chosen()
+ids = "appimage-calm-1", "appimage-asks-1"
+files = sorted((one["shown"].split("/")[-1] for one in sam("list")["found"]), key=str.lower)
+every = len(ids) + len(files)
+lists(*ids, *files)
+gone(" shown.")
+
+# A filter or a search hides rows, and says so, also where SAM warns about an
+# app that is out of sight. It says something about a sound app too, which is no
+# warning.
+run("rm", "home/Downloads/asks-2.AppImage")
+key("F5")
+see("Its AppImage is gone. The app starts all the same.")
+press("Sandboxed")
+lists(*ids)
+see(f"2 of {every} shown.", lambda part: "warns" not in part.get_name())
+press("Not sandboxed")
+lists(*files)
+see(f"{len(files)} of {every} shown. SAM warns about 1 of the others.")
+run("grim", "filtered.png")
+press("All")
+lists(*ids, *files)
+gone(" shown.")
+
+# The search looks at names, IDs and files, whatever their case. It starts with
+# Ctrl+F, or with a letter typed on the left, and ends with Escape. Each letter
+# typed on a row leads to it, also one that hides that row.
+ctrl("f")
+at("Search AppImages")
+run("wtype", "ASKS-1")
+lists("appimage-asks-1")
+see(f"1 of {every} shown. SAM warns about 1 of the others.")
+key("Escape")
+lists(*ids, *files)
+at("Search AppImages")
+run("wtype", "appimage-")
+lists(*ids)
+on("appimage-asks-1", "Tab")
+run("wtype", "c")
+lists("appimage-calm-1")
+at("Search AppImages")
+key("Escape")
+lists(*ids, *files)
+on("appimage-asks-1", "Tab")
+run("wtype", "says yes")
+at("Search AppImages")
+lists("odd ‹b›x SAM says yes.AppImage")
+run("wtype", "?")
+see("No AppImages Match")
+see(f"0 of {every} shown.")
+press("Show All")
+lists(*ids, *files)
+at("Search AppImages")
+
 pick("appimage-calm-1")
-top("calm")
+at("Damaged: ")
+see("Launch", lambda part: button(part, "Launch appimage-calm-1", False))
+page("appimage-calm-1")
+
+# To remove an app is no step, and its message offers none. What a step did to it goes with
+# it, and what the same step did to another app stays.
 step("Undo", pictures)
 press("Remove…")
 press("Remove, Delete Its Files")
 message("SAM removed appimage-calm-1", back=False)
+see("Select an AppImage")
+at(single)
+gone("appimage-calm-1")
 step("Undo", 'Pictures for "asks"')
 press("Undo")
 see('Undone: Pictures for "asks"')
 assert values(sam("info", both[0]))["files.user_folders.pictures"] == "off"
+
+# The button, here by its key, for a file that is called like an app SAM has. In
+# the smallest window the sentence about what is risky begins in sight of the button,
+# which waits until the keyboard has led past the last risky line, and says so. A narrow
+# window goes back to the list.
+run("cp", "asks.AppImage", "home/asks-3.AppImage")
+ctrl("o")
+see("Add an App")
+still()
+run("wtype", "~/asks-3.AppImage")
+key("Return")
+see("by the same name already")
+at("Think twice: ")
+key("Escape")
+nothing()
+size("360x294")
+run("sam-jail-gui", "home/asks-3.AppImage")
+at("Think twice: ")
+time.sleep(1)  # Until nothing moves any more.
+run("grim", "smallest.png")
+see("Think twice: ", lambda part: has(part, "FOCUSED") and 0 < box(part).y < 294 - 40)
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and low(part))
+look = "First look through everything rated Think twice or Dangerous"
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", False) and look in part.get_description())
+line_at("Add a Folder…")
+see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and look not in part.get_description())
+named()
+key("Escape")
+nothing()
+see("AppImages found")
+
+# A narrow window has no room for its two pages in the bar at the top, so they stand at
+# the bottom, as long as no page is open above the list.
+at_the_foot = lambda part: leads_to(part, "Several Apps") and box(part).y > 294 / 2 and low(part)
+see("Several Apps", at_the_foot)
+run("grim", "narrow-list.png")
+view("Several Apps")
+see("Select this app")
+see("One App", lambda part: leads_to(part, "One App") and low(part))
+run("grim", "narrow-several.png")
+view("One App")
+see("AppImages found")
+
+# A narrow window shows the list or an app's page. The page stays open where the
+# window gets wide. Where one of them does not fit, the toolkit prints a warning,
+# and flow.sh fails. The list says the same in both, and no line is wider than the page.
+# SAM's own name for the app is in sight, as the app chooses the other. "Launch" keeps its
+# name, though the toolkit moves the page to another place in the window. Once the person
+# went back, no page is open in a wide window either; and a page that they open while the
+# last one still slides away stays. Ctrl+F leads nowhere while a question is open.
+pick("appimage-asks-1")
+top("asks", "Its AppImage is gone")
+press("Remove…")
+see("Remove, ", lambda part: button(part, "Remove, Delete Its Files", True))
+ctrl("f")
+time.sleep(1)  # More than a key takes.
+answer("Cancel", "Escape")
+top("asks", "Its AppImage is gone")
+gone("AppImages found")
+beside(False)
+label("Sandboxed")
+label("appimage-asks-1")
+see("sam-jail-gui", lambda _: not any(leads_to(part, "Several Apps") for part in parts()))
+page("appimage-asks-1")
+see("sam-jail-gui", lambda _: all(0 <= one.x <= 360 - one.width for one in switches()), "each switch is in sight")
+run("grim", "narrow.png")
+size("1400x600")
+see("AppImages found")
+chosen("appimage-asks-1")
+beside(True)
+page("appimage-asks-1")
+size("360x294")
+gone("AppImages found")
+beside(False)
+
+# In the smallest window Ctrl+F leads back to the list, where all is in reach of
+# the keyboard, and the start page lies over it, with a way back.
+ctrl("f")
+at("Search AppImages")
+gone("Always")
+chosen()
+run("wtype", "zzz")
+see("No AppImages Match")
+go("Show All")
+see("Show All", lambda part: 0 < box(part).y <= 294 - box(part).height)
+run("grim", "no-match.png")
+key("Return")
+gone("No AppImages Match")
+press("Start page")
+see("Select an AppImage")
+gone("AppImages found")
+key("Escape")
+gone("Select an AppImage")
+pick("appimage-asks-1")
+top("asks", "Its AppImage is gone")
+back("appimage-asks-1")
+widen("360x294")
+pick("appimage-asks-1")
+top("asks", "Its AppImage is gone")
+key("Escape Return")
+time.sleep(1)  # More than the slide takes.
+if any(listed(part, "appimage-asks-1") for part in parts()):
+    pick("appimage-asks-1")  # The list was built anew just then, without a row for the key.
+top("asks", "Its AppImage is gone")
+press("Remove…")
+press("Remove, Delete Its Files")
+at(single)
+gone("appimage-asks-1")
+
+# To close the window with the page of a new app open is a no, too. Nothing of the
+# file is left, nor a sam-jail that waits for an answer.
+size()
+see("Select an AppImage")
+run("sam-jail-gui", "asks.AppImage")
+at("Think twice: ")
+passes()
+
+
+# Whether a sam-jail waits for an answer, of those that this part of the test started: the
+# others run at the same time, each in a session of its own.
+def waits():
+    found = subprocess.run(["pgrep", "-s", "0", "-f", "sam-jail --ask"], check=False, stdout=subprocess.DEVNULL)
+    assert found.returncode < 2
+    return found.returncode == 0
+
+
+assert waits()
+run("swaymsg", "kill")
+assert gui.wait(20) == 0
+see("", lambda _: not glob.glob("home/.local/share/sam-jail/apps/.adding-*"))
+see("", lambda _: not waits(), "no sam-jail waits")
+assert sam("list")["apps"] == []

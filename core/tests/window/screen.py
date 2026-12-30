@@ -96,13 +96,16 @@ def caches(apps):
 # parts in it. The tree comes from the parts themselves, a level at a time, as the
 # cache also holds what is hidden; all else comes from the cache, with one question.
 # That does not know a part yet that nobody asked for before: then it is asked again.
+# The toolkit names what "Several Apps" shows in two places. It counts once.
 def shoot():
     top = Part("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
-    whole, level, known = [top], [top], {}
+    whole, level, known, seen = [top], [top], {}, set()
     while level:
         inside = ask([(part, "Accessible", "GetChildren", None) for part in level])
         for part, answer in zip(level, inside):
-            part.inside = [Part(*ref, part) for ref in answer.unpack()[0]]
+            refs = [ref for ref in answer.unpack()[0] if ref not in seen]
+            seen.update(refs)
+            part.inside = [Part(*ref, part) for ref in refs]
         if level[0] is top:
             known = caches({app.app for app in top.inside})
         level = [one for part in level for one in part.inside]
@@ -462,6 +465,11 @@ def stands(part, state):
     if part.get_role_name() == "switch":
         return state in ((ways(line_of(part)) or ["On"]) if has(part, "CHECKED") else ["Off"])
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
+
+
+# Where the switches of the list of settings are.
+def switches():
+    return [box(part) for part in parts() if part.get_role_name() == "switch" and line_of(part)]
 
 
 # What the app may do in the folder of the line `row`, of which one is chosen.
