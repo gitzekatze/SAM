@@ -404,6 +404,7 @@ impl Table<'_> {
             .hscrollbar_policy(gtk::PolicyType::External)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_width(true)
+            .focusable(false)
             .hadjustment(across)
             .hexpand(true)
             .css_classes(["sam-cells"])
@@ -464,7 +465,26 @@ impl Table<'_> {
             });
             head.upcast()
         };
-        let heads: Vec<_> = self.apps.iter().map(head).collect();
+        let heads: Vec<gtk::Widget> = self.apps.iter().map(head).collect();
+        // The Tab key takes them as one stop, and the arrow keys go through them.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let first = heads[0].clone();
+        keys.connect_key_pressed(clone!(
+            #[weak]
+            list,
+            #[weak]
+            first,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gdk::Key::ISO_Left_Tab {
+                    // From there the toolkit leads on to what stands before them.
+                    first.grab_focus();
+                }
+                (key == gdk::Key::Tab && list.child_focus(gtk::DirectionType::TabForward)).into()
+            }
+        ));
         let all = format!("All {}", self.apps.len());
         let (name, every) = (beside(0, &[]), beside(0, &[]));
         name.append(&label("Permission", &["caption", "sam-dim"]));
@@ -473,12 +493,14 @@ impl Table<'_> {
         head.set_hexpand(true);
         let head = beside(0, &[head.upcast_ref()]);
         head.add_css_class("sam-heads");
+        head.add_controller(keys);
 
         let place = self.place;
         let down = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .max_content_height(place.high.get().max(200))
+            .focusable(false)
             .vadjustment(&place.down)
             .child(list)
             .build();
