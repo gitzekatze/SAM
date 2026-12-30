@@ -3130,7 +3130,8 @@ var=var
 # Whatever SAM does not take, it repeats no text of it: a line without an end, none at all,
 # one that is no list of texts in pairs or longer than SAM reads, a key that is no start
 # option, and "-" beside other words; and what a start option cannot hold, whose name SAM
-# says alone. Nor is the text in a log, or in any file but the app's permissions.
+# says alone. Nor is the text in a log, or in any file but the app's permissions. A program
+# that asks for SAM gets it in the question, and not on stderr, which may end in a log.
 #
 # While a line is open, SAM holds up nothing: the app starts, and can be changed.
 piped = ['''
@@ -3164,10 +3165,12 @@ refused - desktop.gpu=true </dev/null; refused desktop.gpu=true - </dev/null
 { printf '["variable:A","TEXT"'; head -c 1048576 /dev/zero | tr '\0' ' '; echo ']'; } | refused -
 for line in TEXT '"TEXT"' '[]' '["variable:A"]' '["variable:A","TEXT","launch.arguments"]' '{"variable:A":"TEXT"}' \
     '["variable:A",["TEXT"]]' '["variable:A","TEXT","desktop.gpu","true"]' '["like","preset:TEXT"]' \
+    "$(printf '["variable:A","TEXT\377"]')" '["variable:A","TEXT\ud800"]' \
     '["variable:","TEXT"]' '["variable:2A","TEXT"]' '["variable:A B","TEXT"]' '["variable:A","TEXT\u0000"]' \
     '["variable:A",""]' "[\"variable:A\",\"TEXT$(head -c 4096 /dev/zero | tr '\0' a)\"]" \
     '["variable:A=TEXT",""]' '["variable:A=TEXT","b"]'
-do printf '%s\n' "$line" | refused -; done; launch; echo
+do printf '%s\n' "$line" | refused -; done
+printf '["variable:A","%s"]\n' $n | "$0" --ask set $app - 2>&1 >/dev/null | grep -c $n; launch; echo
 python3 - "$0" $app <<'END'
 import fcntl, json, subprocess, sys, termios, time
 
@@ -3215,6 +3218,8 @@ Do you agree? [y/N] y 0
 2 0 "answer":"usage"
 2 0 "answer":"usage"
 2 0 "answer":"usage"
+2 0 "answer":"usage"
+2 0 "answer":"usage"
 1 0 "error":"the permissions file names the variable \"\", but it needs a name of letters, digits and \"_\", no digit first, and a value","
 1 0 "error":"the permissions file names the variable \"2A\", but it needs a name of letters, digits and \"_\", no digit first, and a value","
 1 0 "error":"the permissions file names the variable \"A B\", but it needs a name of letters, digits and \"_\", no digit first, and a value","
@@ -3223,6 +3228,7 @@ Do you agree? [y/N] y 0
 1 0 "error":"the permissions file holds a start option of more than 4096 bytes, or with a zero byte","
 1 0 "error":"the name of a variable cannot hold \"=\". What stands behind that is the value","
 1 0 "error":"the name of a variable cannot hold \"=\". What stands behind that is the value","
+0
 {'arguments': '/dev/null\n/dev/null', 'variables': {'B': 'a=b "c"\n\u202ed', 'C': 'on a terminal'}}
 
 run appimage-app-1 0

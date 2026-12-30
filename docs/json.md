@@ -97,8 +97,10 @@ window or for people, and may change or go at any time.
   computer, as they can read the arguments of any command. SAM reads one line from the
   input, of at most 1 MiB: a list in JSON of each key and its text behind it, such as
   `["variable:TOKEN","the secret","launch.arguments",""]`. All else is as with `KEY=VALUE`,
-  so a new text needs the person's yes. A line that ends too early, that is no such list,
-  or that names another key gets the answer `usage`, and SAM repeats nothing of it.
+  so a new text needs the person's yes, which SAM takes only where its input is a terminal.
+  A script that pipes the line can therefore only take texts away. A line that ends too
+  early, that is no such list, or that names another key gets the answer `usage`, and SAM
+  repeats nothing of it.
 - A folder that the person added keeps its row while its `value` is `off`. For one that
   is on or off, `set` also takes `remove`, which takes it off the list. That is not
   among its `choices`, as it is no value that a row can have. `reached` is a sentence
