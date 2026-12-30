@@ -305,39 +305,42 @@ impl List<'_> {
                 .build();
             ask::call(&inside, &area.title);
             let band = self.band(area, &rows, &inside);
-            let mut does: Vec<Box<dyn Fn()>> = vec![];
             for one in rows {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
                 inside.append(&row);
                 if one.key == "folder:" {
-                    does.push(self.adds(one, &row));
+                    self.adds(one, &row);
                 } else {
                     let text = self.line(one, &row, &columns, &mut lines);
                     if !one.hint.is_empty() {
                         advice.add(&self.hint(one, &row, &text, &band));
                     }
-                    does.push(Box::new(move || text.set_visible(!text.get_visible())));
+                    let folds = move |_: &Rc<Main>| text.set_visible(!text.get_visible());
+                    self.main.opens(&row, folds);
                 }
                 if level(one) > Some(1) {
                     risky.push(row.clone().upcast());
                 }
                 lines.push(row.upcast());
             }
-            inside.connect_row_activated(move |_, row| {
-                if let Some(does) = does.get(row.index() as usize) {
-                    does();
-                }
-            });
             // From the last line the arrow keys go on to the next area, and from the
-            // first one to its own heading.
+            // first one to its own heading, if that folds, or else to the area before.
             inside.connect_keynav_failed(clone!(
                 #[weak]
-                list,
+                band,
                 #[upgrade_or]
                 glib::Propagation::Proceed,
                 move |_, to| {
-                    list.child_focus(to);
-                    glib::Propagation::Stop
+                    let up = to == gtk::DirectionType::Up;
+                    if up && band.is::<gtk::Expander>() {
+                        return band.grab_focus().into();
+                    }
+                    let next = if up {
+                        band.prev_sibling()
+                    } else {
+                        band.next_sibling()
+                    };
+                    next.is_some_and(|area| area.child_focus(to)).into()
                 }
             ));
             list.append(&band);
@@ -472,7 +475,7 @@ impl List<'_> {
     }
 
     // The line in the files' area that adds a folder of the person's own.
-    fn adds(&self, one: &Row, row: &gtk::ListBoxRow) -> Box<dyn Fn()> {
+    fn adds(&self, one: &Row, row: &gtk::ListBoxRow) {
         let name = gtk::Label::builder()
             .label(&one.title)
             .use_underline(true)
@@ -487,13 +490,13 @@ impl List<'_> {
         row.set_child(Some(&line));
         ask::call(row, &one.title.replace('_', ""));
         (self.each)(row.upcast_ref());
-        let (main, set) = (self.main.clone(), self.set.clone());
-        Box::new(move || {
+        let set = self.set.clone();
+        self.main.opens(row, move |main| {
             let set = set.clone();
-            folder(&main, move |_, at| {
+            folder(main, move |_, at| {
                 set(&format!("folder:{at}"), &[], "read-only");
             });
-        })
+        });
     }
 
     // What the line of `one` shows behind its switch, each text with its style: a few
