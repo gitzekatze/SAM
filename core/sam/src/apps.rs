@@ -1088,7 +1088,8 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
                 launch.variables.remove(name).ok_or_else(|| {
                     let name = quoted(name);
                     failed(format!(
-                        "there is no variable {name} that SAM could take away"
+                        "the variable {name} needs a value. An empty one takes a variable away, \
+                         but the app has none of that name"
                     ))
                 })?;
             }
