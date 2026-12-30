@@ -800,9 +800,12 @@ see("Launch", lambda part: button(part, "Launch appimage-calm-1", False))
 page("appimage-calm-1")
 
 # To remove an app is no step, and its message offers none. What a step did to it goes with
-# it, and what the same step did to another app stays.
+# it, and what the same step did to another app stays. SAM cannot keep what a damaged app
+# saved, so the question has no button for that.
 step("Undo", pictures)
 press("Remove…")
+see("as SAM cannot keep it for a later add")
+none("Keep Its Files")
 press("Remove, Delete Its Files")
 message("SAM removed appimage-calm-1", back=False)
 see("Select an AppImage")

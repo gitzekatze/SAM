@@ -5,8 +5,7 @@ which usually may do everything that you may do. A sandbox is a closed room for
 an app: it sees only what you allow.
 
 You can use SAM in its window or on the command line. Both do the same, but for
-three things that only the command line does: removing SAM as a whole, keeping
-what a removed app saved, and
+two things that only the command line does: removing SAM as a whole, and
 [giving an app options for each start](#give-an-app-options-for-each-start). Start
 the window from your application menu or with `sam-jail-gui`. `sam-jail help` lists
 all commands, and so does `--help` right behind a command.
@@ -27,7 +26,9 @@ The bar at the top is the same on every page:
 - The button with the three lines opens the menu.
 
 The list has your apps first, under *Sandboxed*, then the AppImages that SAM
-found and that are not in a sandbox, under *Not sandboxed*. The small line below
+found and that are not in a sandbox, under *Not sandboxed*. If you
+[removed an app and kept its files](#remove-an-app), it stands at the end, under
+*Removed, files kept*. The small line below
 an app's name has the ID that SAM gave it, here and on the app's page: an app
 chooses its name itself, but not its ID. Above the list stand the folders and AppImages of your own
 [where SAM looks](#where-sam-looks-for-appimages).
@@ -780,16 +781,22 @@ sam-jail remove appimage-example-1
 This deletes the app's unpacked copy, its menu entry and its logs. If the app is
 running, SAM says so, and closes it first. The AppImage and the files in your
 own folders stay. SAM asks what to do with the app's private home, which holds
-**everything that the app saved there**, such as its logins:
+**everything that the app saved there**, such as its logins. A file that you saved
+from the app to Documents lies there, too, if the app may not use that folder:
 
 - **Type `keep`,** and the home and the permissions stay. The app does not start
   any more, and `sam-jail list` shows it as removed.
 - **Type `delete`,** and they go too. This cannot be undone. Choose it if you do
   not trust the app.
 
-In the window, the red bin at the top of the app's page, *Remove…*, deletes
-everything. Close the app before that. In a script, `--keep-data` stands for the
-first answer, and `--yes` for the second.
+In the window, close the app first, then press the red bin at the top of its page,
+*Remove…*. The two answers are buttons there: *Remove, Keep Its Files* and *Remove,
+Delete Its Files*. In a script, `--keep-data` stands for the first answer, and `--yes`
+for the second.
+
+SAM offers only to delete everything if it cannot read what it stored of the app, or if
+the settings [were changed outside SAM](#when-sam-asks-for-a-review) and you have not
+confirmed them.
 
 The [menu entries of other programs](#menu-entries-of-other-programs) that SAM
 hid for the app come back with both answers. They start the AppImage **without a
@@ -804,8 +811,13 @@ could have made a link that leads to a file of yours.
 
 ### Use again what a removed app saved
 
-Add the app's AppImage again, at the path where it lay before, or name the app,
-with the ID from `sam-jail list`:
+In the window, click the app at the end of the list, under *Removed, files kept*, and
+then *Add Again…*. If its settings need a review, *Review…* stands there first. If its
+AppImage lies somewhere else by now, or if you have a newer one, use *Update from a
+File…*.
+
+On the command line, add the app's AppImage again, at the path where it lay before, or
+name the app, with the ID from `sam-jail list`:
 
 ```sh
 sam-jail add ~/Downloads/Example-1.3-x86_64.AppImage --for appimage-example-1
@@ -815,8 +827,8 @@ SAM says that this file gets everything that the removed app saved, and asks.
 Agree only if you know who made the file: another program may lie at the same
 path by now, for example a new download with the same name.
 
-SAM keeps the files until you say otherwise. To delete them, run
-`sam-jail remove` with the app's ID once more.
+SAM keeps the files until you say otherwise. To delete them, press the red bin on the
+app's page, *Delete…*, or run `sam-jail remove` with the app's ID once more.
 
 ## Remove all of SAM
 

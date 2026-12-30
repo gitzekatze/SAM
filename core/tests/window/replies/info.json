@@ -1,7 +1,7 @@
 {"ok": true, "data": {
   "app": "appimage-example-1", "name": "<b> & _x", "icon": "", "running": false, "state": "ready", "says": "",
   "path": "/home/u/Example-1.AppImage", "shown": "/home/u/Example-1.AppImage", "terminal": false,
-  "failed": false, "lost": [], "others": [],
+  "failed": false, "lost": [], "removed": false, "others": [],
   "risk": "harmless",
   "areas": [
     {"title": "Goes out", "reached": []},

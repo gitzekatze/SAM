@@ -335,11 +335,10 @@ pub fn named(file: &Path) -> String {
 // Asks the question of sam-jail, whose words `above` stand right above the list of
 // what the app may do. They name the app, and the toolkit would cut them short as a
 // group's title. Its button is red where a yes deletes something, as sam-jail says
-// itself. A second yes may take less. But where something is deleted it has no button,
-// as the window does not show yet what SAM kept. Gives "no", or the "yes" or "keep"
-// that sam-jail waits for: each has to come through gate(). After it `parent` takes no
-// click for half a second, so that the second click of a double click never answers
-// another question beneath, which came through gate() before.
+// itself. A second yes may take less, or keep what an app saved. Gives "no", or the "yes"
+// or "keep" that sam-jail waits for: each has to come through gate(). After it `parent`
+// takes no click for half a second, so that the second click of a double click never
+// answers another question beneath, which came through gate() before.
 pub async fn agreed(
     parent: &impl IsA<gtk::Widget>,
     question: &Question,
@@ -347,7 +346,7 @@ pub async fn agreed(
 ) -> glib::GString {
     let dialog = adw::AlertDialog::new(Some(&question.title), Some(&question.says));
     dialog.add_response("no", "_Cancel");
-    if !question.keep.is_empty() && !question.deletes {
+    if !question.keep.is_empty() {
         dialog.add_response("keep", &question.keep);
         dialog.set_response_enabled("keep", false);
     }
