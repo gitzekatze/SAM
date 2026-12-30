@@ -151,7 +151,7 @@ key("space")
 see("2 apps selected")
 see("2 apps, different in ", lambda part: box(part).y < 100 + 75 * len(lacks))
 table(*both)
-see("Risk of these settings: ", lambda part: box(part).y > 600 and "(asks)" in part.get_name())
+see("Risk of these settings: ", lambda part: box(part).y > 600 and '("asks")' in part.get_name())
 gone("Its AppImage")  # That is about one app alone.
 run("grim", "manager.png")
 
@@ -222,8 +222,8 @@ comes(every("Pictures"), "Pictures", "off", "off")
 
 # A folder of the person's own stands in the list of calm alone. The level beside the
 # switch gives it to both, by one question that names them. Off for all it keeps its line,
-# with the button that takes it off the list of each. A folder that no app has any more has
-# no line, so the keyboard goes to the one that adds a folder.
+# with the button that takes it off the list of each, and says so. A folder that no app has
+# any more has no line, so the keyboard goes to the heading of its area.
 run("mkdir", "home/own")
 own = f"{GLib.get_current_dir()}/home/own"
 run("sam-jail", "set", both[1], f"folder:{own}=read-only")
@@ -245,8 +245,8 @@ line_at(own)
 key("Return")
 see("No access:")
 run("grim", "manager-folder.png")
-press(removes("home/own"))
-at("Add a Folder…")
+press(removes("home/own", " of all 2 apps"))
+at("Your files and passwords")
 gone("home/own")
 
 # Where some apps would lose what SAM proposed for them, SAM names these, and a second
@@ -546,6 +546,16 @@ def middle(row):
 see("", lambda part: listed(part, "appimage-calm-1") and "Damaged" in lines(part) and middle(part))
 named()
 run("grim", "apps.png")
+
+# It has no column beside the others. What says why leads to its page.
+view("Several Apps")
+damaged = [app["says"] for app in sam("list")["apps"] if app["state"] == "broken"][0]
+see(damaged, lambda part: "Open the page of" in part.get_description())
+none("Open the page of appimage-calm-1")
+go(damaged)
+key("Return")
+at("Damaged: ")
+chosen("appimage-calm-1")
 
 # The shield leads back to the start page. The list has the apps first, then the
 # files, each by name. The damaged app has none but its ID.

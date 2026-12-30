@@ -515,9 +515,11 @@ def is_on(row):
     return row["value"] != "off" if row["choices"] else row["value"] != ""
 
 
-# How risky it is, from 0 for "Harmless" to 3, or -1 where it is off.
+# How risky it is, from 0 for "Harmless" to 3, or -1 where it is off. What the app may always do
+# has no key.
 def risk(row):
-    return RATINGS.index(rated(row["rating"])) if is_on(row) and row["rating"] in RATED else -1
+    on = is_on(row) or row["key"] == ""
+    return RATINGS.index(rated(row["rating"])) if on and row["rating"] in RATED else -1
 
 
 RATINGS = "Harmless", "Some access", "Think twice", "Dangerous"
@@ -675,17 +677,17 @@ def stand(row):
 # The table on the page "Several Apps" is about the apps `ids`, and each of its cells says what
 # the real sam-jail says of that app alone, with a rating where the app gets something risky. The
 # lines stand in SAM's areas and their order, each with how many of the apps have it. A folder
-# that is in the list of another app only is off.
+# that is in the list of another app only is off. A folder is added on the page of one app.
 def table(*ids):
     infos = [sam("info", id) for id in ids]
     both = sam("info", *ids)
     order, first = {area["title"]: [] for area in areas(both)}, {}
     for row in both["rows"]:
-        if row["area"] and row["key"] != "variable:" and row["key"] not in first:
+        if row["area"] and row["key"] not in ("variable:", "folder:", *first):
             first[row["key"]] = row
-            order[row["area"]] += [row["title"].replace("_", "") if row["key"] == "folder:" else row["title"]]
+            order[row["area"]] += [row["title"]]
     risks = max(risk(row) for info in infos for row in info["rows"])
-    wanted = [(f"Risk of these settings: {RATINGS[max(risks, 0)]}: ", lambda part: True)]
+    wanted = [(f"Risk of these settings: {RATINGS[risks]}: ", lambda part: True)]
     lines = [name for title, names in order.items() for name in (title, *names)]
 
     def whole(_):
@@ -694,8 +696,6 @@ def table(*ids):
 
     wanted += [("sam-jail-gui", whole)]
     for key, row in first.items():
-        if key == "folder:":
-            continue
         own = [next((one for one in info["rows"] if one["key"] == key), None) for info in infos]
         for info, one in zip(infos, own):
             of = f"{info['name']}, {row['title']}: "
@@ -959,9 +959,9 @@ def passes():
 
 
 # The name of the button that takes a folder off the list, which its hover text says too.
-def removes(folder):
+def removes(folder, of=""):
     path = f"{GLib.get_current_dir()}/{folder}"
-    return f'Remove the folder "{path}" from the list. The folder itself is not deleted from your disk.'
+    return f'Remove the folder "{path}" from the list{of}. The folder itself is not deleted from your disk.'
 
 
 # Presses the button `name` in the bar with the keyboard alone, which then is there.

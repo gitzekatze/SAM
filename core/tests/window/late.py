@@ -142,7 +142,7 @@ press("Change Them")
 see("50 apps, different in 3 settings")
 assert calls() == [["info", *ids]], calls()  # One call has all of it.
 # The keyboard comes along.
-at(f"SAM leaves these out until you close them: Example of {ids[1]}")
+at(f'SAM leaves these out until you close them: "Example of {ids[1]}"')
 see("SAM cannot read it", lambda part: ids[2] in part.get_description())
 x11 = "X11 / XWayland for all 50 apps"
 see(x11, lambda part: halfway(part, "30 of 50"))
@@ -351,16 +351,21 @@ see("Select all 50 apps")
 # No cell says less than SAM does of that app. Of three apps one gets something Dangerous by
 # the same value; one reaches a folder that is off for it, and another does not have that in
 # its list; and one has a value that this window does not know. There the switch for all
-# would say more than anybody knows: it is not there. Nor does a level look chosen for all.
+# would say more than anybody knows: it is not there. Nor does a level look chosen for all. SAM
+# refuses one a folder. What one may always do counts for how risky it is, too.
 one, two, three = ids[19:22]
 again = open("stand-in/several.json").read()
 x11_off, docs = ({row["title"]: row for row in info["rows"]}[title] for title in ("X11 / XWayland", "Documents"))
 own = {**docs, "key": "folder:/home/u/own", "title": "/home/u/own", "short": "~/own"}
 reached = {"reached": "The app still reaches it", "through": {"value": "read-write", "rating": "think-twice"}}
 later = {**x11_off, "key": "later", "title": "Later"}
+never = {**own, "key": "folder:/home/u/.ssh", "title": "/home/u/.ssh", "short": "~/.ssh"}
 several["rows"] = [
+    {**never, "rating": "refused", "words": "It holds your keys", "apps": [one]},
+    {**never, "value": "", "apps": [two, three]},
+    {**info["rows"][-1], "title": "32-bit programs", "rating": "some-access", "apps": [two]},
     {**later, "apps": [one, three]},
-    {**later, "value": "later", "apps": [two]},
+    {**later, "value": "later", "rating": "", "apps": [two]},
     {**docs, "apps": [one, two]},
     {**docs, "rating": "dangerous", "apps": [three]},
     {**own, "value": "off", **reached, "apps": [one]},
@@ -375,8 +380,11 @@ key("Return Down Down")
 on(three)
 run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
 see("3 apps selected")
-see(f"Risk of these settings: Dangerous: Documents (Example of {three})")
+see(f'Risk of these settings: Dangerous: Documents ("Example of {three}")')
+see("SAM refuses this folder: /home/u/.ssh", lambda part: f'"Example of {one}": It holds your keys' in lines(part))
+see("SAM refuses this folder", lambda part: part.get_name() == "SAM refuses this folder")  # What its sign means.
 for says in (
+    f"Example of {one}, /home/u/.ssh: Read-only, but SAM refuses this folder",
     f"Example of {one}, Documents: Read-only",
     f"Example of {three}, Documents: Read-only, Dangerous",
     f"Example of {one}, /home/u/own: No access, but still reached, Think twice",
@@ -386,24 +394,45 @@ for says in (
     f"Example of {two}, Later: The window does not know SAM's answer \"later\".",
 ):
     see(says, lambda part, says=says: part.get_name() == says)
-see("Later", lambda part: part is line_of(part) and part.get_description().startswith("not known"))
+see(f"Example of {two}, Later: ", lambda part: not has(part, "SENSITIVE"))
+see("Later",lambda part: part is line_of(part) and part.get_description().startswith("not known"))
 none("Later for all")
 see("/home/u/own for all 3 apps", lambda part: halfway(part, "1 of 3"))
 run("grim", "large-text-odd.png")
-to("/home/u/own for all 3 apps: 1 of 3")
-key("space")
 levels = lambda: [has(part, "CHECKED") for part in parts() if "menu item" in part.get_role_name()]
-see("sam-jail-gui", lambda _: levels() == [False, False], "two levels, and neither is chosen")
-key("Escape")
+for name in "/home/u/own for all 3 apps: 1 of 3", f"Example of {three}, /home/u/own: No access":
+    to(name)  # SAM takes nothing from a list that does not have the folder.
+    key("space")
+    see("sam-jail-gui", lambda _: levels() == [False, False], "two levels, and neither is chosen")
+    key("Escape")
+
+# SAM would change none of them while all run, so nothing there works. Of two that call
+# themselves the same it says which is which.
+busy = json.loads(json.dumps(many))
+for app in busy["data"]["apps"][19:22]:
+    app["running"] = True
+busy["data"]["apps"][21]["name"] = f"Example of {one}"
+write("stand-in/list.json", json.dumps(busy))
+key("F5")
+twice = f'"Example of {one}" ({one}), "Example of {two}", "Example of {one}" ({three})'
+see(f"SAM leaves these out until you close them: {twice}")
+grey = " for all 3 apps", ", Documents: ", applies
+sets = lambda part: has(part, "SENSITIVE") and any(name in part.get_name() for name in grey)
+see("sam-jail-gui", lambda _: not any(map(sets, parts())), "nothing works while all of them run")
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+see("/home/u/own for all 3 apps", sets)
 line_at("/home/u/own")
 key("Return")
 see("No access, but still reached:")
-see(f"Example of {one}: The app still reaches it")
+see(f'"Example of {one}": The app still reaches it')
 go("Choose Only These")
 run("grim", "large-text-opened.png")
 key("Return")
 see("1 app selected")
 see(f"Example of {two}, /home/u/own: Read-only")
+see("Risk of these settings: Some access: 32-bit programs")
+see(f'Remove the folder "/home/u/own" from the list of "Example of {two}".')
 write("stand-in/several.json", again)
 size("360x294")
 key("F5")
