@@ -300,7 +300,7 @@ impl Several {
         let (stop, ends) = self.main.late("SAM still looks at your apps…");
         self.stop.replace(stop.clone()).cancel();
         glib::spawn_future_local(async move {
-            several.show(&stop).await;
+            several.show(&stop, false).await;
             if ends() && *several.stop.borrow() == stop {
                 several.sheet.again.set(true);
                 several.main.refresh();
@@ -425,8 +425,10 @@ impl Several {
             // Until the page shows it (Sheet::shows()).
             self.sheet.again.set(true);
             self.info.replace(info);
+            // The row that has the keyboard gets it back only once the list is drawn.
+            let nowhere = self.main.keyboard().is_none();
             self.list();
-            self.show(stop).await;
+            self.show(stop, nowhere).await;
         }
     }
 
@@ -513,8 +515,9 @@ impl Several {
     }
 
     // Shows the settings of the chosen apps, however many there are, above them how
-    // risky all of these are together, and what SAM leaves out. `stop` ends the read.
-    async fn show(self: &Rc<Self>, stop: &gio::Cancellable) {
+    // risky all of these are together, and what SAM leaves out. `stop` ends the read. The
+    // keyboard comes to them if it was `nowhere`, as after a button of the bar turned grey.
+    async fn show(self: &Rc<Self>, stop: &gio::Cancellable, nowhere: bool) {
         let chosen = self.ids(false);
         if chosen.is_empty() {
             let says = "Select an app on the left to see what it may access. Select several \
@@ -607,13 +610,12 @@ impl Several {
             ));
         }
         // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting, or if a narrow window shows nothing else. It comes here, too,
-        // from a button of the bar that turned grey.
+        // row of its setting, or if a narrow window shows nothing else.
         let here = !last.0.is_empty()
             || self.sheet.content.focus_child().is_some()
             || match self.split.is_collapsed() {
                 true => self.split.shows_content(),
-                false => self.main.keyboard().is_none(),
+                false => nowhere,
             };
         (self.sheet).shows(&shown, changed, here.then(|| shown.clone().upcast()));
     }

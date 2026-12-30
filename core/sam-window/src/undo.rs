@@ -209,8 +209,9 @@ impl Main {
     }
 
     // Takes the last step back, or makes it again where it goes `forth`: one at a time,
-    // and never beneath a question. The row that has the keyboard keeps it. From elsewhere
-    // it comes to no setting, as the next key would change that, maybe of another app.
+    // and never beneath a question. The row that has the keyboard keeps it, but on the page
+    // of a new app it goes to the top. From elsewhere it comes to no setting, as the next
+    // key would change that, maybe of another app.
     fn step(self: &Rc<Self>, forth: bool) {
         if self.changes.get() > 0 || self.window.visible_dialog().is_some() {
             return;
