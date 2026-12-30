@@ -17,14 +17,16 @@ type Words = [&'static str; 5];
 // takes it for shut while one of them is on; and its own settings. Areas and settings
 // have the order in which a page shows them, and a setting stands where the worst that
 // it can do belongs. By X11 an app can use the windows of others. By the other three it
-// may reach or start a program outside its sandbox (docs/security.md). The narrow ways
-// out of "Desktop services" and "Media controls" are not named here, as nearly every
-// app has the first: the text of the network tells of them.
+// may reach or start a program outside its sandbox (docs/security.md), which can do all
+// that the person's own programs can: go out, record and film, and read every file. So
+// each of these three belongs to all of the first three areas. The narrow ways out of
+// "Desktop services" and "Media controls" are not named here, as nearly every app has
+// the first: their own texts and that of the network tell of them.
 type Area = (&'static str, &'static [&'static str], &'static [Words]);
 pub(crate) const AREAS: [Area; 4] = [
     (
         "Goes out",
-        &["desktop.x11"],
+        &["desktop.x11", "files.all_of_usr"],
         &[
             [
                 "network.access",
@@ -56,8 +58,8 @@ pub(crate) const AREAS: [Area; 4] = [
                  asks you.",
                 "The app cannot use your keys, for Git or for logging in to servers.",
                 "Only for an app that you would trust with your servers, such as your code \
-                 editor. It needs \"Network access\" too. What the app did meanwhile stays done \
-                 after you switch this off.",
+                 editor. To log in, it needs \"Network access\" too; it can sign without it. What \
+                 the app did meanwhile stays done after you switch this off.",
             ],
             [
                 "desktop.show_in_folder",
@@ -72,7 +74,11 @@ pub(crate) const AREAS: [Area; 4] = [
     ),
     (
         "Sees and hears you",
-        &[],
+        &[
+            "desktop.links_unasked",
+            "desktop.ssh_agent",
+            "files.all_of_usr",
+        ],
         &[
             [
                 "desktop.sound",
@@ -192,9 +198,9 @@ pub(crate) const AREAS: [Area; 4] = [
                  KWallet, not only its own.",
                 "The app cannot keep its login there. It may ask you to sign in again after each \
                  start.",
-                "It becomes Dangerous as soon as the app also has a way out: \"Network access\", \
-                 \"Open links without asking\" or \"Open the file manager\". It could then send \
-                 all your passwords away.",
+                "It becomes Dangerous together with \"Network access\", \"Open links without \
+                 asking\" or \"Open the file manager\": the app could then easily send all your \
+                 passwords away. Without these, other ways out can remain.",
             ],
             [
                 FOLDER,
@@ -220,11 +226,12 @@ pub(crate) const AREAS: [Area; 4] = [
                 "It can show windows, and Wayland keeps apps apart: this one does not get what \
                  you type in other windows.",
                 "The app shows no window, unless \"X11 / XWayland\" is on.",
-                "Leave it on for every app that has a window.",
+                "Leave it on for every app that has a window. Some desktops cannot keep apps \
+                 apart so well. The app's log then says so.",
             ],
             [
                 "desktop.gpu",
-                "Fast graphics, which most apps need",
+                "Fast graphics, for games, films and web pages",
                 "It draws with your graphics card, which films, games and web pages need to run \
                  smoothly. It can also compute with the card.",
                 "The app may be slow, and some games and editors may not start.",
@@ -249,7 +256,9 @@ pub(crate) const AREAS: [Area; 4] = [
                  sharing\". Printing and your desktop's file dialogs are missing too, but some \
                  apps bring a file dialog of their own.",
                 "An app can send a notification under any name, also one that looks like SAM's. \
-                 So a notification is no proof of who sent it.",
+                 So a notification is no proof of who sent it. Without \"Network access\" these \
+                 services are a narrow way out, for example by the address of a picture that your \
+                 desktop loads.",
             ],
             [
                 "desktop.media_keys",
