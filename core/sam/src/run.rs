@@ -203,6 +203,7 @@
 
 use crate::boxes::{self, Base, Beside, Bubblewrap, Expected, Mount};
 use crate::dbus::Filter;
+use crate::groups;
 use crate::inspect;
 use crate::intake::{self, by, open_folder, removed, unmounted};
 use crate::links::{self, Portal};
@@ -1279,7 +1280,8 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // either (intake::removed). Once it holds the lock it also asks `still` whether
 // the app is the one the person's yes was for: while SAM asked, another may have
 // got the ID. It says so too where it does not get the lock, as whoever holds
-// that is then no concern of theirs.
+// that is then no concern of theirs. The app leaves every group of the person's, and SAM
+// says of which it could not take it out (groups::without).
 //
 // With `keep` the app's private home stays, with its settings, its record and
 // its icon, for a later add (intake::renew). SAM neither changes nor looks into
@@ -1356,6 +1358,7 @@ pub fn remove(
     if keep {
         let _ = fs::remove_dir_all(app.join("hidden"));
     } else {
+        stays.extend(groups::without(home, id.as_str()));
         intake::remove(home, id.as_str())?;
     }
     Ok(stays)

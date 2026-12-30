@@ -35,6 +35,7 @@
 //   app may do, switch by switch, and the change of that;
 // - words: what SAM says of each of these settings, so that a person can decide;
 // - presets: settings that a person saved under a name, to give them to apps;
+// - groups: apps that a person saved together under a name, as each was set;
 // - doctor: whether this computer can run SAM's boxes.
 //
 // Every failure is an Error that says in one plain sentence what went
@@ -48,6 +49,7 @@ pub mod cameras;
 pub mod dbus;
 pub mod display;
 pub mod doctor;
+pub mod groups;
 pub mod inspect;
 pub mod intake;
 pub mod layers;

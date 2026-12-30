@@ -16,6 +16,9 @@
 //   sam-jail [--json] set preset:NAME [like=ID | KEY=VALUE...]
 //   sam-jail [--json] set ID... like=preset:NAME
 //   sam-jail [--json] remove preset:NAME [--yes]
+//   sam-jail [--json] set group:NAME ID...
+//   sam-jail [--json] set group:NAME TEXT --where group:NAME TEXT
+//   sam-jail [--json] remove group:NAME [--yes]
 //   sam-jail [--json] stop ID
 //   sam-jail [--json] logs ID [N]
 //   sam-jail [--json] doctor
@@ -98,6 +101,11 @@
 // remove deletes it. In place of KEY=VALUE, "like" gives an app what a preset holds
 // and takes what it lacks, by the same set, alone or beside what set changes for
 // other apps. presets shows each with what it turns on.
+// A group is apps that a person chose together, under a name that "group:NAME" gives, with
+// each setting that they had then (sam::groups). set saves the apps ID as one, all of them
+// or none, also in place of another, and remove deletes it, which changes no app. Both reply
+// as set does for apps, but no app is in `apps`: `undo` and `redo` hold the group's name and
+// a text of what it held, and set takes one behind the other and --where, too.
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
 // or with N of the Nth last, up to 5. doctor checks whether this computer can run
@@ -225,7 +233,9 @@
 // - presets: its `presets` in the order of their names, each with its `name`, which
 //   may be shown, what SAM `says` where it cannot use it, else empty, and `risk`,
 //   `raises`, `areas` and `rows` as info has them, but only the rows that a preset
-//   holds.
+//   holds; and its `groups` in the same order, each with its `name`, what SAM `says`
+//   where it cannot use it, the IDs of its `apps`, and in `changes` how many of their
+//   settings are others than the group has.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
@@ -280,7 +290,7 @@ use sam::propose::propose;
 use sam::record::{AppId, Record, APPS, DATA, PRESETS, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk, Yes};
 use sam::run::{self, Start};
-use sam::{apps, notice, presets, quoted, record, terminal, Error};
+use sam::{apps, groups, notice, presets, quoted, record, terminal, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -312,12 +322,14 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
                        change what one app may do, or several
       --where ID... KEY=VALUE...
                            only what still has these values, as for an undo
-  presets              show your presets: settings to give to apps
+  presets              show your presets, settings to give to apps, and groups
   set preset:NAME [like=ID | KEY=VALUE...]
                        save a preset, empty or like an app, or change one
   set ID... like=preset:NAME
                        give apps what a preset holds
   remove preset:NAME   delete a preset, with --yes unasked
+  set group:NAME ID... save apps as a group, with their settings
+  remove group:NAME    delete a group, with --yes unasked
   review ID            confirm settings that changed outside SAM
       --checksum SUM       only those that SAM showed with this checksum
       --yes                agree unasked, only with SUM
@@ -417,6 +429,10 @@ fn command(args: &[OsString], json: bool, more: &mut Value) -> Option<Done> {
         return (yes || rest.is_empty())
             .then(|| preset(name, None, yes))
             .and_then(ended);
+    }
+    if let Some(name) = target.to_str().and_then(|id| id.strip_prefix("group:")) {
+        let words: Option<Vec<_>> = rest.iter().map(|word| word.to_str()).collect();
+        return ended(grouped(what.to_str()?, name, &words?).transpose()?);
     }
     match (what.to_str()?, rest) {
         ("uninstall", []) => return ended(uninstalled(Some(keeps(target)?), more)),
@@ -746,8 +762,30 @@ fn preset(
     Ok((said, json!({ "preset": name })))
 }
 
-// All presets (presets::list), each with what it turns on, as page() tells it, or why
-// SAM cannot use it.
+// Does `what`, set or remove, with the group `name` by the words behind it (groups.rs): it
+// saves the apps of these IDs, has it be again what a text says, or deletes it. Any other
+// words are no command.
+fn grouped(what: &str, name: &str, words: &[&str]) -> Result<Option<(String, Value)>, Error> {
+    let home = &needed("HOME")?;
+    let next = "Give it on a terminal, or remove the group with --yes";
+    let yes = (!words.is_empty()).then_some(true);
+    let ask = |asked: &Question| agreed(yes, next, asked, &mut None).map(drop);
+    let (did, data) = match (what, words) {
+        ("remove", [] | ["--yes"]) => ("deleted", groups::remove(home, name, ask)?),
+        ("set", [to, "--where", same, still]) if same.strip_prefix("group:") == Some(name) => {
+            ("changed", groups::back(home, name, to, still)?)
+        }
+        ("set", [_, ..]) if words.iter().all(|id| AppId::new(id).is_ok()) => {
+            ("saved", groups::save(home, name, words)?)
+        }
+        _ => return Ok(None),
+    };
+    let said = format!("SAM {did} your group {}", quoted(name));
+    Ok(Some((said, data)))
+}
+
+// All presets (presets::list), each with what it turns on, as page() tells it, and all
+// groups, each with its apps, or why SAM cannot use one of these.
 fn shelf() -> Result<(String, Value), Error> {
     let data = presets::list(&Host::new(|name| std::env::var_os(name))?);
     let mut lines = vec![];
@@ -759,6 +797,13 @@ fn shelf() -> Result<(String, Value), Error> {
         lines.extend(page(
             each(&preset["rows"]).filter(|row| row["value"] != "off"),
         ));
+    }
+    for group in each(&data["groups"]) {
+        let apps: Vec<_> = each(&group["apps"]).filter_map(Value::as_str).collect();
+        lines.push(match text(group, "says") {
+            "" => format!("group {}: {}", quoted(text(group, "name")), apps.join(", ")),
+            says => says.into(),
+        });
     }
     Ok((lines.join("\n"), data))
 }
@@ -1436,7 +1481,7 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // person may have put files there while it asked. An app that is not what it was
 // before the question (seen()) stays, and SAM names it. What another SAM removed
 // meanwhile is gone all the same. With the last app goes the list of where the
-// person had SAM look for AppImages, and their presets, which the question names;
+// person had SAM look for AppImages, and their presets and groups, which the question names;
 // both stay with what an app saved, as whoever keeps that means to use SAM again.
 // Without an app SAM asks nothing, so there it keeps presets, if there are any,
 // unless a script says yes to delete all. SAM's own folders go only where nothing is
@@ -1483,9 +1528,9 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
                 "SAM deletes all its apps, each with its menu entry and its logs: {}. The \
                  AppImages they came from stay. Files in your own folders, such as Documents, stay \
                  too.\nWhat the apps saved in their private homes, such as logins, settings and \
-                 files, goes too, also of apps that you removed before, and so do your presets, \
-                 unless you keep it all for a later add. If you do not trust an app, delete its \
-                 files too. What SAM deletes cannot be brought back.",
+                 files, goes too, also of apps that you removed before, and so do your presets and \
+                 groups, unless you keep it all for a later add. If you do not trust an app, \
+                 delete its files too. What SAM deletes cannot be brought back.",
                 all.join(", ")
             );
             let button = "Remove All, Delete Their Files";
@@ -1515,7 +1560,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     }
     if presets && !keep && !kept.is_empty() {
         let next = "Once these apps are gone, `sam-jail uninstall --yes` deletes them";
-        stays.push(format!("Your presets stay too. {next}"));
+        stays.push(format!("Your presets and groups stay too. {next}"));
     }
     let logs = format!("{STATE}/logs");
     let folders = [[APPS, DATA], [&logs, STATE]];
@@ -1563,8 +1608,8 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
     if stays.is_empty() {
         let rest = match keep {
             true => format!(
-                "What apps saved, your presets and any location that you added stay in {}, and \
-                 `sam-jail uninstall --yes` deletes them",
+                "What apps saved, your presets, your groups and any location that you added stay \
+                 in {}, and `sam-jail uninstall --yes` deletes them",
                 quoted(home.join(DATA))
             ),
             false => "Its folders in your home are gone".into(),

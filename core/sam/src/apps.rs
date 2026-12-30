@@ -1155,16 +1155,17 @@ fn wanted<'a>(
     if !presets.contains_key(name) {
         presets.insert(name, presets::read(home, name)?);
     }
-    Ok(instead(was, &presets[name]))
+    Ok(instead(was, &presets[name], false))
 }
 
 // The changes that give an app with the settings `was` what the preset `to` holds,
 // and take what the preset lacks: a folder that the person added is off then, and
 // stays in the app's list. One that is off in the preset adds nothing. What no
-// preset holds stays. Each key comes once: "off" and then on again would make what
-// the app has already new (Change::new).
-fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
-    let keys = SETTINGS.iter().filter(|row| row.5 == PRESET);
+// preset holds stays. With `all`, where `to` is what a group holds, only start options do.
+// Each key comes once: "off" and then on again would make what the app has already new
+// (Change::new).
+fn instead(was: &Permissions, to: &Permissions, all: bool) -> Vec<(String, &'static str)> {
+    let keys = SETTINGS.iter().filter(|row| all || row.5 == PRESET);
     let own = [was, to].into_iter().flat_map(|of| &of.files.extra_folders);
     // As paths, since put() finds a folder also where it is spelled in another way.
     let own: BTreeSet<_> = own.map(|folder| &folder.path).collect();
@@ -1176,6 +1177,13 @@ fn instead(was: &Permissions, to: &Permissions) -> Vec<(String, &'static str)> {
             (key, to)
         })
         .collect()
+}
+
+// How many settings of an app are others by now, as it `is`, than they `was`, but for
+// start options.
+pub(crate) fn others(is: &Permissions, was: &Permissions) -> usize {
+    let all = instead(is, was, true).into_iter();
+    all.filter(|(key, to)| set_to(is, key) != *to).count()
 }
 
 // What `changes` take from an app with the settings `was`, by the titles on its page:
