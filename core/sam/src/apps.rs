@@ -65,7 +65,7 @@ use crate::places::{self, real_path, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk};
 use crate::{
-    escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
+    boxes, escaped, intake, log, menu, open_read_only, presets, quoted, replace, run, sound, Error,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -815,7 +815,7 @@ fn rows(
                 let path = key.strip_prefix("folder:");
                 let name = path.unwrap_or(title.trim_end_matches(" folder"));
                 let real = real_path(&unjudged(host.home(), name)).ok();
-                // By the places, as Change::new does, and never by one that is no path.
+                // By the paths of the places, and never by one that is no path.
                 let holds = |(_, place): &&(_, PathBuf)| {
                     let lies = real.as_ref().is_some_and(|real| real.starts_with(place));
                     at == 0 && place.is_absolute() && lies
@@ -1279,10 +1279,11 @@ impl Change {
     // new, whatever its words are by then. One thing is, and has a line of its
     // own: a folder that the app could only read, and no longer has so, lies in
     // or is one that it may change, as the box kept it read-only there. The
-    // places tell, not the names, and one that is no path, as the record keeps
-    // a name that is no valid text or lacks a place, counts as inside. The
-    // folder's own rise is no such case, but where a file by hand names it a
-    // second time, to change.
+    // places tell, not the names: by their paths, and by device and inode where a
+    // bind mount shows one place at two paths, as places::judge() knows it. One that
+    // is no path, as the record keeps a name that is no valid text or lacks a
+    // place, counts as inside. The folder's own rise is no such case, but where a
+    // file by hand names it a second time, to change.
     //
     // The place rules judge each folder that is newly granted or whose access
     // rises. Any other keeps the place the person confirmed, also where it
@@ -1347,13 +1348,20 @@ impl Change {
         let had = less.grants(home, &[], &had);
         let mut may = then.grants(home, &before, &places);
         may.retain(|grant| !had.contains(grant));
+        // Links are followed, as one may lie on the way since the person's yes. Of a
+        // place that is gone the paths alone tell.
+        let id = |at: &str| {
+            let at = open_read_only(at, libc::O_PATH).ok()?;
+            boxes::identity(&at).ok().map(|id| id.0)
+        };
         for lost in folders(was) {
             let at = led(&lost.0).unwrap_or_default();
             let opens = |(folder, place): (&(PathBuf, Access), &String)| {
                 let paths = at.starts_with('/') && place.starts_with('/');
+                let one = || id(&at).is_some_and(|it| id(place) == Some(it));
                 folder.1 == Access::ReadWrite
                     && (folder.0 != lost.0 || kept.contains(folder))
-                    && (!paths || Path::new(&at).starts_with(place))
+                    && (!paths || Path::new(&at).starts_with(place) || one())
             };
             let gone = lost.1 == Access::ReadOnly && !after.contains(&lost);
             if gone && after.iter().zip(&places).any(opens) {
