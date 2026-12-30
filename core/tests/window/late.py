@@ -154,6 +154,24 @@ see("+17")  # Beside the icons of three apps, for which a narrow window has no r
 see("X11 / XWayland", lambda part: stands(part, "On") and {"Dangerous", "+27"} <= {*lines(part)})
 see("Network access", lambda part: stands(part, "Full network") and not any(one[:1] == "+" for one in lines(part)))
 run("grim", "large-text-wide.png")
+# Who is in the list stays there where both sides are built anew, also where the settings
+# come before the list is drawn: here the window is out of sight, and draws nothing.
+ctrl("f")
+at("Search apps")
+on(ids[0], "Tab")
+run("touch", "stand-in/slow")
+raised = {"data": {"left_out": [], **several, "raises": "It is another risk"}}
+write("stand-in/several.json", json.dumps({"ok": True, **raised}))
+key("F5")
+run("swaymsg", "workspace away")
+time.sleep(1)  # More than the window takes to know that.
+run("rm", "stand-in/slow")
+time.sleep(1)  # More than SAM's answers take.
+run("swaymsg", "workspace back_and_forth")
+see("It is another risk")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+see("", lambda part: has(part, "FOCUSED") and listed(part, ids[0]), "the keyboard stays in the list")
+to("X11 / XWayland")
 size("360x294")
 to("X11 / XWayland")
 key("space")
@@ -772,6 +790,30 @@ press("Back")
 gone("Create Sandbox")
 
 
+# Where each button `name` lies, once so `many` of them work and none moves any more.
+# Two can lie at the same place.
+def rests(name, many=1):
+    looks = []
+
+    def fits(_):
+        looks.append([box(part) for part in parts() if button(part, name, True)])
+        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
+
+    see("sam-jail-gui", fits, f"{many} × {name} at rest")
+    return looks[-1]
+
+
+# Clicks twice, as fast as a hand does, where the button `name` at `above` lies over the one
+# at `below`.
+def twice(name, above, below):
+    left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
+    head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
+    both = f'"{name}" lies over the other button by no more than 8 pixels, so no double click can meet both'
+    assert right - left > 8 and foot - head > 8, f"{both}: {above}, {below}"
+    with Mouse() as mouse:
+        mouse.twice((left + right) // 2, (head + foot) // 2)
+
+
 # Whether the person turns to the page for several apps in this very look.
 def turns_away(_):
     return any(leads_to(part, "Several Apps") and act(part) for part in parts())
@@ -800,6 +842,19 @@ creates(False)
 key("Escape")
 gone("Sandboxed AppImage Manager")
 creates(True)
+
+# A double click on that dialog's close button is no yes to the button beneath it. The
+# dialog stands in the middle, so the window's height brings the two together.
+size("700x860")
+key("F10 Up Up Return")
+see("Sandboxed AppImage Manager")
+above, below = max(rests("Close"), key=lambda one: one.y), rests("Create Sandbox")[0]
+size(f"700x{860 + 2 * below.y + below.height - 2 * above.y - above.height}")
+twice("Close", max(rests("Close"), key=lambda one: one.y), rests("Create Sandbox")[0])
+gone("Sandboxed AppImage Manager")
+time.sleep(1)  # More than the yes takes.
+creates(True)
+size()
 press("Back")
 gone("Create Sandbox")
 size("480x860")
@@ -1292,19 +1347,6 @@ for pixels in "480x860", "1180x800":
 see("Select an AppImage")
 
 
-# Where each button `name` lies, once so `many` of them work and none moves any more.
-# Two can lie at the same place.
-def rests(name, many=1):
-    looks = []
-
-    def fits(_):
-        looks.append([box(part) for part in parts() if button(part, name, True)])
-        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
-
-    see("sam-jail-gui", fits, f"{many} × {name} at rest")
-    return looks[-1]
-
-
 # The question of an update can come above another one, which had its half second before.
 # Who gives the upper one a yes by a double click says nothing to the lower one.
 write("stand-in/info.json", replies)
@@ -1317,14 +1359,9 @@ key("space")
 rests("Allow")
 run("rm", "stand-in/late")
 below, above = rests("Allow", 2)
-left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
-head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
-both = f"The two buttons \"Allow\" overlap by no more than 8 pixels, so no double click can meet both: {above}, {below}"
-assert right - left > 8 and foot - head > 8, both
-with Mouse() as mouse:
-    mouse.twice((left + right) // 2, (head + foot) // 2)
-    see('SAM updated "Example"')
-    time.sleep(1)  # More than a second yes takes.
+twice("Allow", above, below)
+see('SAM updated "Example"')
+time.sleep(1)  # More than a second yes takes.
 see("Allow", lambda part: button(part, "Allow", True))
 press("Cancel")
 gone("A question")
