@@ -16,19 +16,22 @@ words.
   window, `sam-jail-gui`, which shows your apps on the left and the settings
   of the one you choose on the right. `sam-jail help` lists the commands, and
   [docs/json.md](docs/json.md) describes the replies for scripts.
-- Coloured labels in the window say how each app is, for example "Sandboxed",
-  and what it may do, for example "Full network". Amber and red ones deserve a
-  second look. At the top of an app's page they stay in sight while the rest
-  scrolls, beside "Launch" and the red bin that removes the app.
+- Coloured labels in the window say how each app is, for example "Sandboxed". In
+  the Permission Manager they also say what it may do, for example "Full network".
+  Amber and red ones deserve a second look.
 - The window finds your apps by their name, their ID or their file, and shows
   all, the sandboxed ones alone, or those without a sandbox. While something is
   hidden, it says so, and whether SAM warns about one of those.
 - An AppImage without a sandbox opens on a page of its own. It says all that the
   app may do and how risky these settings are, and you change them there before
   you press "Create Sandbox". Without that, SAM keeps nothing of the app.
-- The settings of an app have the short names and the groups of the earlier SAM
-  again, such as "Network access" and "Passwords & keyring". The page of an app
-  begins with how risky they are together, what raises that, and what your
+- The page of an app is one list with a line for each setting: a sign for how it
+  stands, its name, its switch right beside that, and a few words, in amber or red
+  where it is risky. A click on a line explains the setting. The lines stand
+  in four areas, such as "Goes out", which fold and say how many are on there. Above
+  the list one sentence names the riskiest settings first.
+- The settings of an app have the short names of the earlier SAM again, such as
+  "Network access" and "Passwords & keyring". The page of an app begins with what your
   computer lacks for the app. Then comes SAM's advice, whose arrow leads to the
   setting. SAM keeps what it proposed for an app when you added it, and says at a
   setting where you chose something else. `sam-jail --json info` has all of that,
@@ -45,8 +48,8 @@ words.
   takes the last change back. Filters leave the apps that have a label or do not,
   run, need a review, or may not start.
   [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
-- A folder that you added to an app now stays in its list when you set it to
-  "No access", so you can switch it on again. The × at the end of its row takes it off
+- A folder that you added to an app now stays in its list when you switch it
+  off, so you can switch it on again. "Remove" at the end of its line takes it off
   the list, and never deletes the folder itself. On the command line,
   `sam-jail set ID folder:PATH=off` keeps it in the list, and `folder:PATH=remove`
   takes it off. A script that uses `off` still takes the folder away from the app.

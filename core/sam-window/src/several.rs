@@ -6,7 +6,7 @@
 // One call of sam-jail tells the labels of all apps, and their rows are built only
 // where something in that changed: to choose an app only sets check marks. A second
 // call tells all of the right side, about the chosen apps alone, whether that is one
-// or fifty. It is the page of an app (Main::settings), but with a row for each value
+// or fifty. It has the settings in groups (Main::settings), with a row for each value
 // that a setting has among them. The page compares no apps and rates nothing: that
 // these are two rows, and how risky each is, comes from sam-jail.
 
@@ -594,7 +594,7 @@ impl Several {
             // SAM knows nothing of what a broken app may do.
             Ok(all) if all.rows.is_empty() => {}
             Ok(mut all) => {
-                ask::overview(&shown, &all, None);
+                ask::overview(&shown, &all);
                 several(&mut all, chosen.len());
                 // The rows of one app name none, and it may no longer be the chosen one
                 // once a dialog closes.
@@ -611,9 +611,10 @@ impl Several {
                         row.set_sensitive(false);
                     }
                 };
-                changed = (self.main).settings(&shown, &all, &[], &last, &set, &waits);
-                let ids = self.ids(false);
-                changed = changed.or((self.main).block(&shown, &ids, &last.0, &set, &waits));
+                changed = (self.main).settings(&shown, &all, &last, &set, &waits);
+                let [block, like] = (self.main).block(&self.ids(false), &set, &waits);
+                ask::alone(&shown, &block);
+                changed = changed.or((last.0 == "like").then_some(like));
             }
         }
         // A grey row cannot have the keyboard.

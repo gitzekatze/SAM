@@ -1,17 +1,17 @@
 // The person's own presets: sets of permissions that they saved under a name. A page
 // lists them, above what is open, as the check of this computer does. "+" there makes
-// an empty one, a click opens one as a page of settings, the same rows as on the page of
-// an app, and a bin deletes it. The block "My Presets" on the page of an app saves its
-// settings as a preset, and applies one, also to a new app and to several.
+// an empty one, a click opens one as a page with the same list of settings as the page of
+// an app (panel.rs), and a bin deletes it. The block "My Presets" on the page of an app
+// saves its settings as a preset, and applies one, also to a new app and to several.
 //
 // sam-jail keeps the presets, and says what each one holds and how risky that is. It
 // also refuses a name, and asks before a preset is replaced, deleted or applied.
 
-use crate::app::{Set, Sheet};
+use crate::app::{Last, Set, Sheet};
 use crate::call::{sam, Failed, Preset, Presets};
 use crate::left::sign;
 use crate::window::{page, Main};
-use crate::{ask, head};
+use crate::{ask, head, panel};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -84,12 +84,8 @@ impl Main {
         }
         let mut now = now.map(|now| now.presets).map_err(|e| e.why);
         for one in now.iter_mut().flatten() {
-            let all = &mut one.settings;
-            if all.risk.is_empty() {
-                all.raises = "Nothing is on".into();
-            }
             // A preset is no app, which could miss something.
-            all.rows.iter_mut().for_each(|row| row.hint.clear());
+            (one.settings.rows.iter_mut()).for_each(|row| row.hint.clear());
         }
         if *self.shelf.all.borrow() != now {
             let names: Vec<_> = (now.iter().flatten())
@@ -117,23 +113,19 @@ impl Main {
         }
     }
 
-    // Adds the block "My Presets" to the page `shown` of the apps `ids`: the field that
-    // saves the settings of one app, and the list to apply a preset from, which does
-    // `set`, once there is a preset. `each` gets that list. This gives the list where a
-    // preset was applied `last`.
+    // The block "My Presets" for the page of the apps `ids`: the field that saves the
+    // settings of one app, and the list to apply a preset from, which does `set`, once
+    // there is a preset. `each` gets that list, and so does who asks for the block.
     pub fn block(
         self: &Rc<Self>,
-        shown: &adw::PreferencesPage,
         ids: &[String],
-        last: &str,
         set: &Set,
         each: &dyn Fn(&gtk::Widget),
-    ) -> Option<gtk::Widget> {
+    ) -> [gtk::Widget; 2] {
         let group = ask::leads(
             "My Presets",
             "A preset is a set of permissions under a name.",
         );
-        shown.add(&group);
         let row = ask::choice(
             "Apply one of your presets",
             "It replaces the settings that a preset can hold.",
@@ -181,7 +173,7 @@ impl Main {
         group.add(&row);
         let row = row.upcast();
         each(&row);
-        (last == "like").then_some(row)
+        [group.upcast(), row]
     }
 }
 
@@ -225,10 +217,10 @@ async fn tells(main: &Main, e: &Failed) {
     }
 }
 
-// Has sam-jail change or delete a preset by `args`, on the page `sheet`, where the row
-// `last` then gets the keyboard's focus.
-fn change(main: &Rc<Main>, sheet: &Rc<Sheet>, last: &str, args: Vec<String>) {
-    sheet.last.replace((last.to_owned(), vec![]));
+// Has sam-jail change or delete a preset by `args`, on the page `sheet`, where `last`
+// then gets the keyboard's focus.
+fn change(main: &Rc<Main>, sheet: &Rc<Sheet>, last: Last, args: Vec<String>) {
+    sheet.last.replace(last);
     let done = sheet.runs::<IgnoredAny>(args);
     let (main, sheet) = (main.clone(), sheet.clone());
     glib::spawn_future_local(async move {
@@ -288,7 +280,8 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         let (main, sheet) = (main.clone(), sheet.clone());
         bin.connect_clicked(move |_| {
             let preset = format!("preset:{name}");
-            change(&main, &sheet, &name, vec!["remove".into(), preset]);
+            let last = (name.clone(), vec![]);
+            change(&main, &sheet, last, vec!["remove".into(), preset]);
         });
     }
     for row in &rows {
@@ -311,6 +304,7 @@ fn opens(main: &Rc<Main>, name: &str) {
     // By then it may have another risk.
     all.last.replace((name.into(), vec![]));
     all.again.set(true);
+    one.opens.borrow_mut().clear();
     one.page.set_title(name);
     one.content.set_child(gtk::Widget::NONE);
     one.greys();
@@ -328,23 +322,33 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         main.pages.pop();
         return;
     };
-    let shown = adw::PreferencesPage::new();
-    shown.add(&ask::leads(
+    let page = panel::Page::new();
+    page.add(&ask::leads(
         "",
         "What you change here changes no app. An app has it once you apply the preset again.",
     ));
-    let top = ask::overview(&shown, &one.settings, None).0;
     let set: Set = Rc::new(clone!(
         #[strong]
         main,
         #[strong]
         sheet,
-        move |key: &str, _: &[String], value: &str| {
+        move |key: &str, part: &[String], value: &str| {
             let to = [format!("preset:{name}"), format!("{key}={value}")];
-            change(&main, &sheet, key, [&["set".into()], &to[..]].concat());
+            let last = (key.to_owned(), part.to_vec());
+            change(&main, &sheet, last, [&["set".into()], &to[..]].concat());
         }
     ));
-    let last = sheet.place();
-    let changed = main.settings(&shown, &one.settings, &[], &last, &set, &|_| {});
-    sheet.shows(&shown, changed, Some(top));
+    let list = panel::List {
+        main,
+        settings: &one.settings,
+        notes: &[],
+        ids: None,
+        asks: None,
+        opens: &sheet.opens,
+        last: &sheet.place(),
+        set: &set,
+        each: &|_| {},
+    };
+    let shown = list.shows(&page);
+    sheet.shows(&page.bin, shown.changed, Some(shown.top));
 }

@@ -9,6 +9,7 @@ use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
 use crate::left::{sign, Left};
 use crate::new::NewPage;
+use crate::panel::Marks;
 use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::{ask, pages, ID};
@@ -63,6 +64,8 @@ pub struct Main {
     pub warns: Cell<&'static str>,
     // The app page that is open, to read it anew.
     pub open: RefCell<Option<Rc<AppPage>>>,
+    // The areas that the person folded, the same for each app.
+    pub folds: Marks,
     pub shelf: Shelf,
     // A read is under way; somebody asked for one.
     reads: Cell<bool>,
@@ -92,7 +95,7 @@ pub fn bar(title: &str, says: &str) -> adw::HeaderBar {
 
 // What holds `all`: where that has not the height it would like, it scrolls, and
 // squeezes no part.
-pub fn scrolls(all: &gtk::Box) -> gtk::ScrolledWindow {
+pub fn scrolls(all: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     let all = gtk::Viewport::builder()
         .child(all)
         .vscroll_policy(gtk::ScrollablePolicy::Natural)
@@ -101,6 +104,14 @@ pub fn scrolls(all: &gtk::Box) -> gtk::ScrolledWindow {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&all)
         .build()
+}
+
+// Holds where there is a width of `most` pixels or less, also as larger text counts them.
+pub fn narrow(most: f64) -> adw::Breakpoint {
+    use adw::{BreakpointCondition as When, LengthUnit::*};
+    let width = adw::BreakpointConditionLengthType::MaxWidth;
+    let most = |unit| When::new_length(width, most, unit);
+    adw::Breakpoint::new(When::new_or(most(Sp), most(Px)))
 }
 
 // The bar `banner` above `shown`.
@@ -213,8 +224,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .sidebar(&page("SAM", &place, &header))
         .content(&adw::NavigationPage::new(&pages, "App"))
         .min_sidebar_width(340.0)
-        .max_sidebar_width(460.0)
-        .sidebar_width_fraction(0.38)
+        .max_sidebar_width(340.0)
         .build();
     let whole = adw::NavigationView::new();
     whole.add(&adw::NavigationPage::new(&split, "SAM"));
@@ -236,14 +246,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
     // fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};
     for (most, filters, name) in [(720.0, Horizontal, ""), (340.0, Vertical, "sam-tight")] {
-        let most = |unit| {
-            let width = adw::BreakpointConditionLengthType::MaxWidth;
-            adw::BreakpointCondition::new_length(width, most, unit)
-        };
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_or(
-            most(adw::LengthUnit::Sp),
-            most(adw::LengthUnit::Px),
-        ));
+        let narrow = narrow(most);
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         narrow.add_setter(&left.three, "orientation", Some(&filters.to_value()));
         narrow.add_setter(&toasts, "name", Some(&name.to_value()));
@@ -272,6 +275,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         checks: Cell::default(),
         warns: Cell::default(),
         open: RefCell::default(),
+        folds: Marks::default(),
         shelf: Shelf::new(),
         reads: Cell::default(),
         asked: Cell::default(),

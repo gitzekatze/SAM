@@ -3,7 +3,7 @@
 # through the accessibility interface, as a screen reader finds them, and pressed
 # there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
-import collections, glob, json, os, socket, struct, subprocess, sys, time
+import collections, glob, json, os, re, socket, struct, subprocess, sys, time
 import gi
 
 gi.require_version("Atspi", "2.0")
@@ -305,9 +305,31 @@ def box(part):
     return Box(*part.do("Component", "GetExtents", "(u)", int(Atspi.CoordType.WINDOW))[0])
 
 
-# Goes to the part `name` with the Tab key.
+# Goes to the part `name` with the Tab key, and in the list of settings with the arrow keys.
 def go(name):
-    walk(lambda part: name in part.get_name(), lambda part: "Tab", f"go to {name}")
+    walk(lambda part: name in part.get_name(), leads(lambda row: name in row.get_name()), f"go to {name}")
+
+
+# The line of the list of settings that the part is, or lies in, if it does.
+def line_of(part):
+    while part and not (part.get_role_name() == "list item" and part.parent.get_name() in AREAS):
+        part = part.parent
+    return part
+
+
+# What gives the key that leads on from a part to the `wanted` line. Tab goes through one
+# line, and then to the next area, whose lines the arrow keys go through. So who is past what
+# they want in the line itself goes to the next one, and back.
+def leads(wanted):
+    def by(part):
+        here = line_of(part)
+        rows = here.parent.inside if here else []
+        there = next((at for at, row in enumerate(rows) if wanted(row)), None)
+        if there is None or part is rows[there]:
+            return "Tab"
+        return "Down" if rows.index(here) < there or here is rows[there] is not rows[-1] else "Up"
+
+    return by
 
 
 # Presses the key that `by` gives for the part with the focus, if it gives one, until
@@ -383,11 +405,18 @@ def write(file, text):
         to.write(text)
 
 
-# Whether the part is a switch or a list that stands at `state`.
+# Whether the part is a switch or a list that stands at `state`. The switch of a folder, in
+# the list of settings, stands at what the app may do there, which the line has beside it.
 def stands(part, state):
     if part.get_role_name() == "switch":
-        return state == ("On" if has(part, "CHECKED") else "Off")
+        return state in ((ways(line_of(part)) or ["On"]) if has(part, "CHECKED") else ["Off"])
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
+
+
+# What the app may do in the folder of the line `row`, of which one is chosen.
+def ways(row):
+    inside = parts(row) if row else []
+    return [one.get_name() for one in inside if one.get_role_name() == "radio button" and has(one, "CHECKED")]
 
 
 # The keyboard comes to the part `name`, which stands at `state`, if it has one. The bin
@@ -417,10 +446,160 @@ def sets(part, row):
     return would and told and labelled == risky
 
 
-# The page of the app `id` shows what the real sam-jail says of it: first how risky
-# all of it is together, then SAM's advice, and then each thing the app may do, in
-# SAM's groups and their order.
-def page(id):
+# Whether the setting `row` of sam-jail's is on. A start option has no choices, and is on
+# where it has a text, also "off".
+def is_on(row):
+    return row["value"] != "off" if row["choices"] else row["value"] != ""
+
+
+# How risky it is, from 0 for "Harmless" to 3, or -1 where it is off.
+def risk(row):
+    return RATINGS.index(rated(row["rating"])) if is_on(row) and row["rating"] in RATED else -1
+
+
+RATINGS = "Harmless", "Some access", "Think twice", "Dangerous"
+RATED = [rating.lower().replace(" ", "-") for rating in RATINGS]
+
+
+# What the sentence above the list says of the reply `info`: what is risky, by its rating,
+# or else what is riskiest; below that all else that is on, but for the usual, and where
+# nothing is. A folder in the home begins with "~".
+def sentence(info):
+    rows, worst = info["rows"], max(map(risk, info["rows"]))
+    title = lambda row: re.sub(f"^{re.escape(GLib.get_home_dir())}(?=/)", "~", row["title"])
+    named = [at for at in (3, 2, 1) if (at > 1 or at == worst) and any(risk(row) == at for row in rows)]
+    says = [f"{RATINGS[at]}: {', '.join(title(row) for row in rows if risk(row) == at)}" for at in named]
+    none = "Nothing is on" if worst < 0 else "Nothing that is on raises the risk"
+    also = [title(row) for row in rows if gives(row) and row["label"] and risk(row) not in named]
+    on = {row["area"] for row in rows if gives(row)}
+    shut = [area["title"] for area in areas(info) if area["title"] not in on and not area["reached"]]
+    below = [f"{leads}: {', '.join(what)}." for leads, what in (("Also", also), ("All off", shut)) if what]
+    return "Risk of these settings: " + ". ".join(says or [f"Harmless: {none}"]), "\n".join(below)
+
+
+# Whether the setting `row` gives the app something: a folder that SAM refuses does not.
+def gives(row):
+    return is_on(row) and row["rating"] != "refused"
+
+
+# The areas of the reply `info`, and those that only its rows name.
+def areas(info):
+    known = [area["title"] for area in info["areas"]]
+    more = {row["area"]: "" for row in info["rows"] if row["area"] not in ["", *known]}
+    return info["areas"] + [{"title": title, "reached": ""} for title in more]
+
+
+# What the heading of `area` says of its `rows`. What almost every app has does not count,
+# and an area that a setting of another one reaches is not all off. At the end it has the
+# meaning of the sign that it shows once it is folded: of the one that gives the app the
+# most, also of what reaches in, unless that is no more than "on".
+def heading(area, rows):
+    on = [row for row in rows if row["area"] == area["title"] and gives(row)]
+    usual = [row for row in on if row["choices"] and not row["label"]]
+    count, reached = len(on) - len(usual), area["reached"]
+    says = [f"{count} on and the usual" if usual else f"{count} on"] if count else ["only the usual"] * bool(usual)
+    says += [f"reached by {reached}"] * (reached != "" and not count)
+    stand = [sign(row) for row in rows if row["area"] == area["title"] or row["title"] in reached.split(", ")]
+    order = "Off", REFUSED, "On, only reads", "On", UNKNOWN, "On, Think twice", "On, Dangerous"
+    worst = max(stand, key=order.index, default="Off").removeprefix("On, ")
+    return ", ".join([area["title"], *(says or ["all off"]), *[worst] * (worst not in ("Off", "On"))])
+
+
+# Whether the part is the line of the setting `row`, and stands as SAM has it: its switch,
+# and beside that of a folder what the app may do there, only while it is on. What is risky
+# has its few words in sight in any window, and so has a folder that SAM refuses why, also
+# while it is off, and a value that the window does not know. A screen reader hears the same
+# of each line, and SAM's full sentence. A folder of the person's own is called by the last
+# part of its path there, as the path itself follows.
+def line(part, row):
+    inside, says = parts(part), part.get_description()
+    if part.get_role_name() != "list item" or part.get_name() != row["title"]:
+        return False
+    names = [one.get_name() for one in inside]
+    own, no = row["key"].startswith("folder:/"), unknown(row)
+    turns = [has(one, "CHECKED") for one in inside if one.get_role_name() == "switch"]
+    both = [choice for choice in row["choices"][1:] if len(row["choices"]) > 2 and is_on(row) and not no]
+    must = [row["reached"], row["short"] * (risk(row) > 1)]
+    must += [f"{REFUSED}: {row['words']}"] * (row["rating"] == "refused") + [f"{UNKNOWN} \"{row['value']}\"."] * no
+    return (
+        (row["title"].rstrip("/").split("/")[-1] if own else row["title"]) in names
+        and all(one in says for one in must + [row[key] for key in ("line", "short", "proposal", "words")])
+        and ("Would let the app " in says) == (bool(row["choices"]) and not is_on(row) and row["rating"] in RATED)
+        and all(one in ["", *names] for one in must)
+        and turns == [is_on(row)] * (bool(row["choices"]) and not no)
+        and ways(part) == [choice["title"] for choice in both if choice["value"] == row["value"]]
+        and all(choice["title"] in names for choice in both)
+    )
+
+
+# Whether the setting `row` has a value that is none of its choices.
+def unknown(row):
+    return row["choices"] != [] and row["value"] not in [one["value"] for one in row["choices"]]
+
+
+# What the sign of the setting `row` means. A folder that is off, but that the app comes to
+# through another one, stands as that one.
+def sign(row):
+    if row["rating"] == "refused" and is_on(row):
+        return REFUSED
+    stands = row if is_on(row) else row["through"]
+    if not stands["value"]:
+        return "Off"
+    if stands["rating"] in RATED[2:]:
+        return f"On, {rated(stands['rating'])}"
+    if unknown(row):
+        return UNKNOWN
+    return "On, only reads" if row["choices"] and stands["value"] == "read-only" else "On"
+
+
+REFUSED, UNKNOWN = "SAM refuses this folder", "The window does not know SAM's answer"
+SIGNS = "Off", "On", "On, only reads", "On, Think twice", "On, Dangerous", REFUSED, UNKNOWN
+
+
+# The page of the app `id` shows what the real sam-jail says of it, or the reply `info`, as
+# one list: the sentence with the riskiest first, then a line for each setting, in SAM's
+# areas and their order, then what each sign means that is there, and what the app may
+# always do.
+def page(id, info=None):
+    info = info or sam("info", id)
+    rows = info["rows"]
+    wanted = [(info["says"], lambda part: True)]
+    if rows:
+        says, below = sentence(info)
+        wanted += [(says, lambda part: part.get_name() == says and part.get_description() == below)]
+        heads = [heading(area, rows) for area in areas(info)]
+        plain = lambda row: row["title"].replace("_", "") if row["key"] == "folder:" else row["title"]
+        order = {area["title"]: [plain(row) for row in rows if row["area"] == area["title"]] for area in areas(info)}
+        always = [row["words"] for row in rows if not row["area"] and not row["choices"]]
+
+        def whole(_):
+            said = [part.get_name() for part in parts()]
+            lists = [part for part in parts() if part.get_role_name() == "list" and part.get_name() in order]
+            shown = [[one.get_name() for one in parts(part) if one.get_role_name() == "list item"] for part in lists]
+            return shown == [*order.values()] and [name for name in said if name in heads] == heads
+
+        wanted += [("sam-jail-gui", whole), (f"Always: the app may {'; '.join(always)}.", lambda part: True)]
+        stand = {sign(row) for row in rows if row["area"] and row["key"] != "folder:"}
+        legend = [says for says in SIGNS if says in stand]
+        only = lambda _: [name for name in map(Part.get_name, parts()) if name in SIGNS] == legend
+        wanted += [("sam-jail-gui", only)]
+    for row in rows:
+        wanted += [(row[key], lambda part: True) for key in ("hint", "lacks") if row[key]]
+        if row["area"] and row["key"] != "folder:":
+            wanted += [(row["title"], lambda part, row=row: line(part, row))]
+        elif row["choices"]:
+            wanted += [(row["title"], lambda part, row=row: sets(part, row))]
+    see_all(wanted)
+    named()
+
+
+AREAS = "Goes out", "Sees and hears you", "Your files and passwords", "Your computer"
+
+
+# The settings of the app `id`, chosen alone in the Permission Manager, are what the real
+# sam-jail says of it: first how risky all of it is together, then SAM's advice, and then
+# each thing the app may do, in SAM's groups and their order.
+def alone(id):
     info = sam("info", id)
     rows, groups = info["rows"], {group["title"]: group["line"] for group in info["groups"]}
     heads = [title for title in groups if any(row["group"] == title for row in rows)]
@@ -453,10 +632,11 @@ def page(id):
     named()
 
 
-# Presses the button `by`, and gives the dialog `title` for a file the path
-# `path`.
+# Presses the button `by`, or the line of that name in the list of settings, and gives the
+# dialog `title` for a file the path `path`.
 def choose(by, title, path):
-    press(by)
+    acts = "button", "list item"
+    see(by, lambda part: part.get_name() == by and part.get_role_name() in acts and has(part, "SENSITIVE") and act(part))
     see(title, lambda part: part.get_name() == title)
     still()
     run("wtype", path)
@@ -570,9 +750,11 @@ def a_label(text, says):
     return text, lambda p: p.get_role_name() == "label" and p.get_name() == text and says in p.get_description()
 
 
-# A line of the colour `code` is on the screen.
-def paints(code):
-    see("sam-jail-gui", lambda _: bytes.fromhex(code) * 20 in run("grim", "-t", "ppm", "-"))
+# A line of the colour `code`, `wide` pixels long, is on the screen, or in the part `name`.
+def paints(code, wide=20, name=""):
+    where = lambda part: ["-g", "{},{} {}x{}".format(*box(part))] if name else []
+    fits = lambda part: bytes.fromhex(code) * wide in run("grim", "-t", "ppm", *where(part), "-")
+    see(name or "sam-jail-gui", fits, f"the colour {code} {name}".strip())
 
 
 # In a narrow window, the way back from a page leads to the row of its app.
@@ -592,33 +774,36 @@ def widen(narrow):
     gone("Select an AppImage")
 
 
-# The page of an app that SAM does not have yet shows at its top all of `may`, the
-# riskiest first: a line for each risky thing, in SAM's words, and one for all of
-# each other rating. Gives the names of all these things.
+# The page of an app that SAM does not have yet names at its top all of `may` by its rating,
+# the riskiest first. Each risky thing stands in the list in SAM's words. Gives the names of
+# all these things.
 def first(may):
-    ratings = ["Dangerous", "Think twice", "Some access", "Harmless"]
-    known = {one["words"]: ratings.index(one["rating"].replace("-", " ").capitalize()) for one in may}
+    known = {rated(one["rating"]) for one in may}
+    risky = [f"{rated(one['rating'])}: {one['words']}" for one in may if one["rating"] in RATED[2:]]
+    things = []
 
-    def fits(_):
-        rows = [part for part in parts() if part.get_role_name() == "list item"]
-        rows = [(part.get_name().split(": ")[0], part.get_description()) for part in rows]
-        order = [ratings.index(rating) for rating, _ in rows if rating in ratings]
-        said = [says for rating, says in rows if rating in ratings]
-        risky = all(any(words in says for says in said) for words, rating in known.items() if rating < 2)
-        once = order.count(2) < 2 and order.count(3) < 2
-        return order == sorted(order) and set(order) == set(known.values()) and risky and once
+    def fits(part):
+        if part.get_role_name() != "list item":
+            return False  # The label in the head of the page.
+        said = [one.split(": ") for one in part.get_name().split(": ", 1)[1].split(". ")]
+        things[:] = [thing for _, names in said for thing in names.split(", ")]
+        order = [rating for rating in reversed(RATINGS) if rating in known]
+        return [rating for rating, _ in said] == order and {*risky} <= {one.get_name() for one in parts()}
 
-    see("sam-jail-gui", fits)
-    rows = [part for part in parts() if part.get_role_name() == "list item"]
-    rows = [(*part.get_name().split(": "), part.get_description()) for part in rows]
-    things = [says[0].split(", ") for rating, *says in rows if rating in ratings]
-    return [thing for line in things for thing in line]
+    see("Risk of these settings: ", fits)
+    return things
 
 
-# Goes to the setting `name` with the Tab key. At the top of a new app's page a
-# line that is not the setting names the same thing.
+# Goes to what changes the setting `name`, and not to the line that it stands in.
 def to(name):
-    walk(lambda part: part.get_name() == name, lambda part: "Tab", f"go to the setting {name}")
+    there = lambda part: part.get_name() == name and part.get_role_name() != "list item"
+    walk(there, leads(lambda row: row.get_name() == name), f"go to the setting {name}")
+
+
+# Goes to the line of the setting `name`, where Enter explains it.
+def line_at(name):
+    there = lambda part: part.get_name() == name and line_of(part) is part
+    walk(there, leads(lambda row: row.get_name() == name), f"go to the line {name}")
 
 
 # Turns the switch `name` with the keyboard, which stays there, now at `state`.

@@ -40,3 +40,24 @@ button.sam-trash {
   min-height: 44px;
 }
 button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }
+.sam-dim { opacity: 0.75; }
+.sam-sign { min-width: 1.15em; min-height: 1.15em; }
+.sam-says { padding: 10px 12px; }
+.sam-list list { background: none; }
+.sam-list row { padding: 0; }
+.sam-band, .sam-list expander-widget > box > title {
+  min-height: 32px;
+  padding: 0 12px;
+  background-color: rgba(128, 128, 128, 0.1);
+}
+.sam-line { min-height: 30px; padding: 0 12px; }
+.sam-switch { padding: 0 10px; }
+.sam-ways { min-width: 13.5em; }
+#sam-below { padding: 0 0 6px 3.4em; }
+#sam-below .sam-ways, #sam-tiny .sam-ways { min-width: 0; }
+.sam-ways toggle-group, .sam-remove { font-size: 0.82em; }
+.sam-ways toggle-group { ---group-padding: 2px; }
+.sam-ways toggle { min-height: 24px; }
+.sam-remove { min-height: 24px; padding: 0 9px; font-weight: normal; }
+.sam-text { padding: 2px 14px 11px 4.2em; }
+#sam-tiny { padding: 0 14px 8px; }

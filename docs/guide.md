@@ -60,15 +60,15 @@ your file manager.
 
 1. SAM unpacks the file in a sealed box, which takes some seconds, and opens its
    page. Nothing of the app has run by then.
-2. Read the *Overview* at the top of the page. It names all that the app may do.
+2. Read the sentence at the top of the page. It names all that the app may do.
    The riskiest comes first, and the label above the app's name says how risky
    the settings are as a whole.
-3. Change what you do not agree with, further down on the page. SAM judges the
-   settings anew after each change.
+3. Change what you do not agree with, in the list below. SAM judges the settings
+   anew after each change.
 4. Press *Create Sandbox*. SAM stores exactly the settings that the page shows,
    and the app's own page opens. The button works once you have come past
    everything rated *Think twice* or *Dangerous*. In a small window, scroll down
-   for that. For something *Dangerous*, also turn on the switch below the list.
+   for that. For something *Dangerous*, also turn on the switch above the list.
 
 To add nothing, go back or pick something else. SAM then forgets what you
 changed, and keeps nothing of the file. One that you chose, dropped or opened
@@ -233,24 +233,35 @@ without asking" takes these questions away.
 
 **In the window:** click the app on the left. On the right you see:
 
-- **Overview:** how risky the settings of this app are together, and which of
-  them raises that. *What raises the risk* opens a list of all that is on and
-  more than harmless. If your computer lacks something that the app needs, such
-  as PipeWire for sound or a folder that you allowed, SAM says so here.
+- **What is missing:** if your computer lacks something that the app needs, such
+  as PipeWire for sound or a folder that you allowed, SAM says so first.
 - **Advice:** what SAM noticed about the app, such as something that it may miss.
   Click a line with an arrow to go to its setting. That alone changes nothing.
-- **The settings,** in groups: a switch or a list for each, and what it is for.
-  A setting that is on and rated *Think twice* or *Dangerous* has a label that
-  says so. "SAM recommends" stands where you allowed more than SAM proposed for
-  the app, and "SAM proposed" where you allowed less. Rest the mouse on a setting
-  to read all that it gives the app. *Add a Folder…* adds a folder, at first for
-  reading only. With *No access* it stays in the list, and you can switch it on
-  again. The × at the end of its row takes it off the list. That never deletes the
-  folder itself.
+- **One sentence** that names the riskiest settings that are on. Below it stands what
+  else is on, and where nothing is on at all. It may leave out what SAM gives almost
+  every app, *Sandboxes of its own*, and *Files you open with the app*, also at *Read &
+  write*. The list shows these, too.
+- **The list of settings,** a line for each: a sign for how it stands, its name, its
+  switch, and a few words, in amber or red for what is rated *Think twice* or
+  *Dangerous*. Before you create a sandbox, such a setting has SAM's whole sentence
+  there. What the signs mean stands below the list. Click a line to read more: what the
+  app can do with the setting, what is missing without it, and how risky it is. "SAM
+  recommends" stands there where you allowed more than SAM proposed for the app, and
+  "SAM proposed" where you allowed less.
 - **Always:** what every app may do, whatever you set.
 
-Coloured labels at the top of the page show at a glance how the app is and what
-it may do now. In a low window only the first of them stays.
+The list has four areas: *Goes out*, *Sees and hears you*, *Your files and passwords*
+and *Your computer*. Click the title of one to fold it. It says how many settings are on
+there, or "all off". Where none is on there, but a setting of another area reaches in, it
+names that one instead.
+
+A folder has two choices beside its switch while it is on, *Read-only* and *Read &
+write*. *Add a Folder…* adds one, at first for reading only. Switched off, it stays in the
+list, and you can switch it on again. *Remove* at the end of its line takes it off the
+list, where a narrow window shows an ×. That never deletes the folder itself.
+
+*Permission Manager*, above the list of your apps, shows all sandboxed apps at once.
+Coloured labels show at a glance how each app is and what it may do now:
 
 - **Green** stands for an app that runs in its sandbox.
 - **Grey** is ordinary. A label with only an outline stands for something that
@@ -261,10 +272,9 @@ it may do now. In a low window only the first of them stays.
   runs without a part of its protection.
 
 What every app with a window may do has no label, and neither do a few settings
-of little risk. The list below shows everything.
+of little risk. The page of the app shows everything.
 
-*Permission Manager*, above the list of your apps, shows all sandboxed apps at once
-with these labels. Search them, and check the ones that you want to look at:
+Search the apps, and check the ones that you want to look at:
 
 - The buttons *Running*, *Needs review* and *May not start* each leave the apps in
   the list of which that is true. An app may not start where it failed at once the
@@ -272,8 +282,8 @@ with these labels. Search them, and check the ones that you want to look at:
 - Click a label above the list to see only the apps that have it, once more for only
   those that do not, and a third time for all. Apps of which SAM cannot tell what they
   may do are hidden meanwhile.
-- **One app** has the same settings there as on its own page, and you change them
-  in the same way. *Open App Page* leads to that page.
+- **One app** has the same settings there as on its own page, but in groups, with a
+  list to choose from where that page has a switch and two choices. *Open App Page* leads to that page.
 - **Several apps** stand side by side: each permission has a row for each value that
   it has among them, for example "No network for 2 of the 3 selected apps". A change
   there is one of all apps in that row. The arrow at its end shows each of them, to
