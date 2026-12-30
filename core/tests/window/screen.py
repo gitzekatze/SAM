@@ -219,10 +219,11 @@ def parts(*top):
     return found
 
 
-# Presses the key `letter` with Ctrl.
-def ctrl(letter):
+# Presses the key `letter` with Ctrl, and with the keys `more`.
+def ctrl(letter, *more):
     still()
-    run("wtype", "-M", "ctrl", "-k", letter, "-m", "ctrl")
+    down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
+    run("wtype", *down, "-k", letter, *up)
 
 
 # Waits for a part whose name holds `text` and that `fits`. `step` is what the log
@@ -292,6 +293,36 @@ def press(name):
 # Does what a click on the part does.
 def act(part):
     return part.do("Action", "DoAction", "(i)", 0)[0]
+
+
+# Whether the part leads to the page `name` of the two that the window has.
+def leads_to(part, name):
+    return part.get_name() == name and part.get_role_name() in ("page tab", "toggle button", "radio button")
+
+
+# Turns to that page.
+def view(name):
+    see(name, lambda part: leads_to(part, name) and act(part), f"turn to {name}")
+
+
+# The button `name` in the bar, "Undo" or "Redo", says that its next step is about `what`.
+# Without that it is grey.
+def step(name, what=""):
+    keys = {"Undo": "Ctrl+Z", "Redo": "Ctrl+Shift+Z"}[name]
+    says = f"{name}: {what} ({keys})" if what else f"Nothing to {name.lower()}"
+    see(name, lambda part: button(part, name, what != "") and part.get_description() == says, says)
+
+
+# Whether the part is the button that takes a change back in the message about it: that has
+# no description, as the one in the bar has.
+def offers(part):
+    return button(part, "Undo", True) and not part.get_description()
+
+
+# The last message says `text`, and offers to take that back, or does not.
+def message(text, back=True):
+    see(text)
+    see("sam-jail-gui", lambda _: any(map(offers, parts())) == back, f"{text}: Undo {back}")
 
 
 # Answers a question or a message with a key, once its button `name` has the
@@ -567,7 +598,7 @@ def page(id):
 AREAS = "Goes out", "Sees and hears you", "Your files and passwords", "Your computer"
 
 
-# The settings of the app `id`, chosen alone in the Permission Manager, are what the real
+# The settings of the app `id`, chosen alone on the page "Several Apps", are what the real
 # sam-jail says of it: first how risky all of it is together, then SAM's advice, and then
 # each thing the app may do, in SAM's groups and their order.
 def alone(id):
@@ -675,9 +706,9 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it, but the settings in the
-# Permission Manager may be, whose own list has a name. The rows above it of where
-# SAM looks each have a button of their own.
+# nothing else. No page of an app is open beside it, but the settings of several
+# apps may be, whose own list has a name. The rows above it of where SAM looks each
+# have a button of their own.
 def lists(*rows):
     def fits(_):
         own = [part for part in parts() if (part.get_role_name(), part.get_name()) == ("list", "Sandboxed apps")]

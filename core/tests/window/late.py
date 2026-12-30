@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
-    key, label, line_at, line_of, lines, listed, low, named, none, on, paints, parts, pick, press, run, see, see_all,
-    since, size, stands, to, top, widen, write, wrong,
+    key, label, line_at, line_of, lines, listed, low, message, named, none, on, paints, parts, pick, press, run, see,
+    see_all, since, size, stands, step, to, top, view, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -91,7 +91,7 @@ run("grim", "large-text.png")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 
-# So has the Permission Manager, here with fifty apps, of which it hears all by one
+# So has the page for several apps, here fifty, of which it hears all by one
 # call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
 # settings, once something is chosen, and from there the way back leads to the list,
 # with the choice kept. One of the apps runs, and one is damaged. The IDs stand in the
@@ -129,7 +129,8 @@ def works(on):
 
 key("F5")
 see("", lambda part: listed(part, ids[-1]), "fifty apps")
-press("Permission Manager")
+view("Several Apps")
+ctrl("f")
 at("Search apps")
 see("Change Them", lambda part: button(part, "Change Them", False))
 go("Select all 50 apps")
@@ -140,10 +141,7 @@ run("grim", "large-text-manager.png")
 press("Change Them")
 see("50 Apps Selected")
 assert calls() == [["info", *ids]] * 2, calls()  # The labels, and then the settings.
-# The keyboard comes along, and F10 does nothing here, as this page has no menu.
-at(f"SAM leaves these out until you close them: {ids[1]}")
-key("F10")
-time.sleep(1)  # More than a menu takes to open.
+# The keyboard comes along.
 at(f"SAM leaves these out until you close them: {ids[1]}")
 see("SAM cannot read it", lambda part: ids[2] in part.get_description())
 see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
@@ -304,7 +302,8 @@ key("Escape")
 see("Select all 50 apps")
 
 # The message that takes a change back goes once the person changes something else, also
-# on an app's own page: that would be undone, too.
+# on an app's own page: its button would take that back, and not what it names. A question
+# that got a no is no step.
 on(ids[0], "Tab")
 key("Return")
 see("1 app selected")
@@ -321,12 +320,15 @@ answer("Close", "Return")
 press("Open App Page")
 top("<b> & _x")  # Until then the keyboard is on the same row of the page before it.
 to("X11 / XWayland")
-see("Undo")
+its = f'X11 / XWayland for "Example of {ids[0]}"'
+message(f'SAM changed "Example of {ids[0]}": X11 / XWayland')
+step("Undo", its)
 key("space")
 see("A question")
 time.sleep(1)  # More than the message takes to go, and less than it would stay.
-none("Undo")
+none("SAM changed")
 answer("Cancel", "Escape")
+step("Undo", its)
 key("Escape")
 see("AppImages found")
 gone("Risk of these settings")
@@ -468,6 +470,11 @@ gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
 see("You ended SAM's look before it was done.")
+view("Several Apps")  # Who turns to a page has SAM look anew.
+see("SAM has no list of your apps yet")
+view("One App")
+press("Cancel")
+see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
@@ -662,6 +669,25 @@ answer("Cancel", "Escape")
 run("rm", "stand-in/fails")
 back("appimage-example-1")
 
+# A question that comes while the person looks at the page for several apps waits on the
+# other one, and leaves the keyboard here.
+size()
+run("touch", "stand-in/slow")
+run("stand-in/sam-jail-gui", "new")
+to("Network access")
+key("space")
+view("Several Apps")
+ctrl("f")
+at("Search apps")
+run("rm", "stand-in/slow")
+time.sleep(1)  # More than SAM's answer takes, and the toolkit to place the keyboard.
+at("Search apps")
+view("One App")
+see("Think twice: Network access, X11 / XWayland")
+key("Escape")
+gone("Create Sandbox")
+size("480x860")
+
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
 # are.
 run("touch", "stand-in/slow")
@@ -679,14 +705,14 @@ none("Launch")
 # A change that makes another setting risky, too, leads to the top of the page. It
 # does so beneath a message, after which the keyboard is there. A preset is a change
 # like any other, and the keyboard stays where the person applied it.
-for message in False, True:
+for beneath in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
     to("Network access")
-    if message:
+    if beneath:
         run("touch", "stand-in/slow")
     key("space")
-    if message:
+    if beneath:
         run("stand-in/sam-jail-gui", "second")
         see("SAM Did Not Take the File")
         run("rm", "stand-in/slow")
@@ -753,6 +779,36 @@ see("SAM Has Something to Say About")
 answer("Close", "Return")
 at("X11 / XWayland", "Off")
 gone("Said after")
+
+# To take that back is a change like any other: sam-jail gets the words that it gave for
+# it, and those for what has to stand still, and asks. Where it fails, the step stays. Nor
+# does a second one begin while SAM works on the first.
+its = 'X11 / XWayland for "Example"'
+back_to, still_is = ([ids[0], f"desktop.x11={value}"] for value in ("off", "true"))
+step("Undo", its)
+run("touch", "stand-in/fails", "stand-in/slow")
+asked = len(calls())
+press("Undo")
+press("Allow")
+gone("A question")
+press("Undo")
+run("rm", "stand-in/slow")
+see("It failed")
+answer("Close", "Return")
+run("rm", "stand-in/fails")
+assert calls()[asked:] == [["set", *back_to, "--where", *still_is]], calls()[asked:]
+step("Undo", its)
+
+# A start option is no step, as its old text may be a password: the message offers nothing,
+# and the bar goes on naming the step before.
+write("stand-in/key", "variable:TOKEN")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+message('SAM changed "Example": X11 / XWayland', back=False)
+step("Undo", its)
+run("rm", "stand-in/key")
 
 # Enter and Escape mean no. What SAM said before a question stands with it, after
 # what it is about, and the last line above the list, once.
@@ -897,17 +953,19 @@ time.sleep(1)  # More than a page takes to come.
 see("New preset")
 gone("Said after")  # The app's page. The toolkit still tells of a page that another one replaced.
 
-# So does the page beneath the Permission Manager, which was open before that yes.
+# So does who turned to the other page before that yes, and the page that was open on this
+# one.
 gone('SAM updated "Example"')
 run("touch", "stand-in/late")
 press(update)
-press("Permission Manager")
-at("Search apps")
+view("Several Apps")
+see("Search apps")
 run("rm", "stand-in/late")
 press("Allow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
-press("Back to the AppImages")
+see("Search apps")
+view("One App")
 see("New preset")
 key("Escape")
 see("Said after")

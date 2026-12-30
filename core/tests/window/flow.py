@@ -3,14 +3,15 @@
 # behind it: the check of this computer, and apps that it adds, starts, changes,
 # updates and removes. flow.sh runs it, in the folder it works in, and at the same
 # time late.py, the other half.
-import glob, os, subprocess, sys, time
+import contextlib, glob, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
     act, agree, alone, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first,
-    go, gone, has, key, label, line_at, line_of, lines, listed, lists, low, named, none, nothing, on, page, paints,
-    parts, pick, press, run, sam, see, size, stands, still, to, top, turn, walk, ways, widen, write,
+    go, gone, has, key, label, leads_to, line_at, line_of, lines, listed, lists, low, message, named, none, nothing,
+    offers, on, page, paints, parts, pick, press, run, sam, see, size, stands, step, still, to, top, turn, view, walk,
+    ways, widen, write,
 )
 
 from gi.repository import GLib
@@ -20,12 +21,17 @@ from gi.repository import GLib
 # goes along to the page: else Escape would not lead back from it. The button to
 # press first is in SAM's green, whatever accent the desktop has.
 gui = subprocess.Popen(["sam-jail-gui"])
-see("Sandboxed AppImage Manager")
 see("No AppImages Found")
 see("Select an AppImage")
 paints("26a269")
+step("Undo")
+step("Redo")
 named()
 run("grim", "empty.png")
+key("F10 Up Up Return")
+see("Sandboxed AppImage Manager")
+key("Escape")
+gone("Sandboxed AppImage Manager")
 key("F10 Up Up Up Return")
 see("Apps Can Run Here")
 for point in sam("doctor")["points"]:
@@ -165,7 +171,8 @@ see("Select an AppImage")
 # keyboard stays on the switch, but goes to the top where another setting gets risky
 # by the change: without the network, "Open the file manager" is a way to it.
 # Something Dangerous needs a switch of its own first, anew after each change.
-# Nothing of all that is stored without a yes. No area folds there.
+# Nothing of all that is stored without a yes. No area folds there. Undo and Redo work
+# there, too, by steps of that page alone.
 run("sam-jail-gui", "asks.AppImage")
 risky = "Risk of these settings: Think twice: "
 at(f"{risky}Network access")
@@ -178,6 +185,24 @@ time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at(risky)
 see(risky, lambda part: {"X11 / XWayland", "Open the file manager"} <= {*part.get_name()[len(risky) :].split(". ")[0].split(", ")})
 creates(True)
+its = "the new app's settings"
+for by, state, then in ("Undo", "On", "Redo"), ("Redo", "Off", "Undo"):
+    step(by, its)
+    press(by)
+    see("Network access", lambda part, state=state: part.get_role_name() == "switch" and stands(part, state))
+    step(by)
+    step(then, its)
+creates(True)
+
+# To look at the page for several apps meanwhile is no answer. The button that adds an app
+# says that this one waits, and leads back to it.
+view("Several Apps")
+see("No Sandboxed Apps Yet")
+see(single, lambda part: button(part, single, True) and '"asks.AppImage" still waits for your yes' in part.get_description())
+run("grim", "waits.png")
+press(single)
+creates(True)
+see("Network access", lambda part: part.get_role_name() == "switch" and stands(part, "Off"))
 turn("X11 / XWayland", "Off")
 turn("Open links without asking", "On")
 label("Risk of these settings: Dangerous")
@@ -207,6 +232,9 @@ assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
 nothing()
+step("Undo")
+step("Redo")
+see(single, lambda part: button(part, single, True) and "waits" not in part.get_description())
 
 # After "Create Sandbox" SAM stores what the page showed, and the app's own page
 # opens. The sentence at the top left out nothing that is on.
@@ -265,9 +293,11 @@ key("Down")
 at("Sees and hears you, ")
 
 # The head of the page stays while the rest scrolls. A screen reader hears at once what it
-# shows, with SAM's own name for the app. The list beside the page has its label too.
+# shows, with SAM's own name for the app, which stands there, too, as the app chooses the
+# other. The list beside the page has its label too.
 label("Sandboxed")
-see("asks", lambda part: part.get_role_name() != "list item" and "Sandboxed" in lines(part))
+for says in "Sandboxed", "appimage-asks-1":
+    see("asks", lambda part, says=says: part.get_role_name() != "list item" and says in lines(part))
 for says in "appimage-asks-1\n/", "\nSandboxed":
     see("asks", lambda part, says=says: part.get_role_name() != "list item" and says in part.get_description())
 go("Show the Log")
@@ -379,13 +409,47 @@ for way, by, stored in ("Read & write", "Right", "read-write"), ("Read-only", "L
     see("Documents", lambda part, way=way: part.get_role_name() == "switch" and stands(part, way))
     assert f'documents = "{stored}"' in open(settings).read()
 
+# Each change was a step, which its message takes back, and so do the button and its keys.
+# But SAM takes back only what still stands as the step left it: here another program gave
+# the folder a new value. SAM says so, leaves that, and forgets the step. The one before
+# it still holds, as that value is the one that it gave.
+folder = 'Documents for "calm"'
+message('SAM changed "calm": Documents')
+step("Undo", folder)
+step("Redo")
+run("sam-jail", "set", "appimage-calm-1", "files.user_folders.documents=read-write")
+key("F5")
+see("Documents", lambda part: stands(part, "Read & write"))
+press("Undo")
+see('What was changed since stays as it is: "Documents"')
+run("grim", "changed-since.png")
+answer("Close", "Return")
+see("Documents", lambda part: stands(part, "Read & write"))
+for by, keys, says, state in (
+    ("Undo", [], "Undone", "Read-only"),
+    ("Redo", ["shift"], "Done again", "Read & write"),
+    ("Undo", [], "Undone", "Read-only"),
+):
+    step(by, folder)
+    ctrl("z", *keys)
+    message(f"{says}: {folder}", back=False)
+    time.sleep(1)  # More than SAM takes to build the page anew.
+    at(state)
+    see("Documents", lambda part, state=state: part.get_role_name() == "switch" and stands(part, state))
+run("grim", "undone.png")
+
 # A switch that gives something risky asks, and goes back after a no. One that
-# takes away never asks.
+# takes away never asks. To take that back would give it again, so SAM asks as before, and
+# after a no the step is still there. The keys do nothing beneath a question.
 to("X11 / XWayland")
 key("space")
 see("With this change, appimage-calm-1 may")
+ctrl("z")
+time.sleep(1)  # More than SAM takes to change something.
 answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
+step("Undo", folder)
+step("Redo", folder)
 key("space")
 press("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
@@ -393,6 +457,29 @@ at("X11 / XWayland", "On")
 key("space")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at("X11 / XWayland", "Off")
+step("Redo")
+for gives, state in (lambda: answer("Cancel", "Escape"), "Off"), (lambda: press("Allow"), "On"):
+    step("Undo", 'X11 / XWayland for "calm"')
+    press("Undo")
+    see("With this change, appimage-calm-1 may")
+    gives()
+    time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+    at("X11 / XWayland", state)
+press("Redo")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at("X11 / XWayland", "Off")
+
+# A text field has an undo of its own, and keeps the keys also where it is empty.
+ctrl("f")
+at("Search AppImages")
+run("wtype", "zzz")
+see("No AppImages Match")
+ctrl("z")
+gone("No AppImages Match")
+ctrl("z")
+time.sleep(1)  # More than SAM takes to change something.
+none("With this change")
+step("Undo", 'X11 / XWayland for "calm"')
 
 # What is Dangerous has a sign in red, which the legend below the list tells of then.
 none("On, Dangerous")
@@ -440,6 +527,14 @@ gone("home/own/in")
 press(removes("home/own"))
 gone("home/own")
 at("Add a Folder…")
+own = f"{GLib.get_current_dir()}/home/own"
+message(f'SAM changed "calm": {own} is off the list')
+press("Undo")
+see(own, lambda part: part.get_name() == own and ways(part) == ["Read-only"])
+step("Redo", f'{own} for "calm"')
+press("Redo")
+gone("home/own")
+at("Add a Folder…")
 assert os.path.isdir("home/own/in")
 page("appimage-calm-1")
 
@@ -478,6 +573,8 @@ assert gui.wait(20) == 0
 gui = subprocess.Popen(["sam-jail-gui"])
 see("Select an AppImage")
 see("appimage-calm-1")
+step("Undo")  # The steps ended with the window.
+step("Redo")
 chosen()
 pick("appimage-calm-1")
 go("Close the App")
@@ -504,7 +601,8 @@ agree("Confirm")
 
 # Only a start finds that the AppImage changed and kept its size. It is refused,
 # and leads on. That, and a newer version under another name, keep what the app
-# saved, and what the switches stored.
+# saved, and what the switches stored. A step before it can be taken back after it.
+turn("Videos", "Read-only")
 run("mkdir", f"{apps}calm-1/home/saved")
 with open(calm, "r+b") as file:
     file.seek(-1, 2)
@@ -521,6 +619,19 @@ gone("without SAM's box")
 run("ls", f"{apps}calm-1/home/saved")
 stored = open(settings).read()
 assert 'documents = "read-only"' in stored and "links_unasked = true" in stored and "x11 = true" not in stored
+
+# Whoever takes it back from the button in the bar stays there, and goes on to the other
+# button where the last step was taken.
+walk(lambda part: part.get_name() == "Undo" and part.get_description(), lambda part: "Tab", "go to Undo")
+videos = 'Videos for "calm"'
+for by, then, has_it in ("Undo", "Redo", False), ("Redo", "Undo", True), ("Undo", "Redo", False):
+    step(by, videos)
+    step(then)
+    key("Return")
+    step(then, videos)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    at(then)
+    assert ('videos = "read-only"' in open(settings).read()) == has_it
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off, but no
 # folder that it could not have anyway.
@@ -572,16 +683,17 @@ see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on 
 see("Launch calm")
 chosen("appimage-calm-1")
 
-# The Permission Manager lies over the whole window, and shows each app that SAM
-# has, with SAM's own name for it and with its labels, which a screen reader hears
-# too. The search comes first. Nothing is chosen yet. The keyboard opens it, as the way
-# back leads to where that was.
-go("Permission Manager")
-key("Return")
-at("Search apps")
+# "Several Apps" is the other page of the window, and shows each app that SAM has, with
+# SAM's own name for it and with its labels, which a screen reader hears too. Nothing is
+# chosen yet. The keyboard stays in the bar, which stands over both pages.
+walk(lambda part: leads_to(part, "Several Apps"), lambda part: "Tab", "go to Several Apps")
+key("space")
 gone("AppImages found")
-see("What your sandboxed apps may access. Select several to change them together.")
 see("Select an app on the left to see what it may access.")
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Several Apps")
+ctrl("f")
+at("Search apps")
 both = "appimage-asks-1", "appimage-calm-1"
 lists(*both)
 see("asks", lambda part: listed(part, both[0]) and "Full network" in lines(part) and "Full network" in part.get_description())
@@ -629,12 +741,24 @@ def comes(title, says, *values):
 
 
 # A change of a row is one of all its apps, which the row names. The keyboard stays
-# there. A message says how many SAM changed, and takes that back.
+# there. A message says how many SAM changed, and takes that back, as the bar does. A new
+# change leaves nothing to make again.
+pictures = "Pictures for 2 apps"
+step("Redo", videos)
 to("Pictures")
 see("Pictures", lambda part: all(id in part.get_description() for id in both))
 key("space Down Return")
 comes("Pictures", "Read-only for all 2", "read-only", "read-only")
-see("SAM changed 2 apps")
+message("SAM changed 2 apps: Pictures")
+step("Undo", pictures)
+step("Redo")
+see("Undo", lambda part: offers(part) and act(part))
+comes("Pictures", "No access for all 2", "off", "off")
+message(f"Undone: {pictures}", back=False)
+step("Undo")
+ctrl("z", "shift")
+comes("Pictures", "Read-only for all 2", "read-only", "read-only")
+step("Redo")
 press("Undo")
 comes("Pictures", "No access for all 2", "off", "off")
 
@@ -678,7 +802,7 @@ see("calm", lambda part: has(part, "FOCUSED") and "Pictures" in part.get_descrip
 run("grim", "manager-unfolded.png")
 key("space Down Return")
 comes("Pictures", "Read-only for 1 of the 2", "off", "read-only")
-see("SAM changed appimage-calm-1")
+see('SAM changed "calm": Pictures')
 press("Undo")
 comes("Pictures", "No access for all 2", "off", "off")
 
@@ -705,6 +829,7 @@ press("Undo")
 see("With this change, appimage-calm-1 may")
 answer("Cancel", "Escape")
 comes("Network access", "for 1 of the 2", "full", "off")
+step("Undo", 'Network access for "calm"')
 
 # The search leaves the choice as it is, also of an app that it hides, which the window
 # says, and "Select all" is about those in sight.
@@ -762,8 +887,9 @@ key("space")
 see("1 app selected")
 
 # A change there is the same as on the app's own page, with SAM's question, and the
-# keyboard stays on its row. The way there leads away from here, and the way back to
-# the button, though the app's own page beside it is built anew after the change.
+# keyboard stays on its row. The app's own page, which is still open on the other side,
+# shows it then. Whoever comes back here finds the same app chosen, and nothing of the
+# search was lost either: Escape ends that alone.
 alone("appimage-calm-1")
 to("Pictures")
 key("space Down Return")
@@ -777,29 +903,55 @@ answer("Cancel", "Escape")
 at("X11 / XWayland", "Off")
 see("calm", lambda part: listed(part, "appimage-calm-1") and "Pictures" in lines(part))
 run("grim", "manager-one.png")
-key("Escape")
+view("One App")
 see("AppImages found")
 page("appimage-calm-1")
-time.sleep(1)  # More than the toolkit takes to place the keyboard.
-at("Permission Manager")
+view("Several Apps")
+alone("appimage-calm-1")
+ctrl("f")
+key("Escape")
+see("1 app selected")
 
 # "Running" leaves the app that runs. A change of both is one of the other then: SAM
-# leaves out what runs, and the message says so, without a box to close.
+# leaves out what runs, and the message says so, without a box to close. To take a change
+# of both back is one of the other, too, and the rest of that step waits until the app is
+# closed.
 run("rm", f"{apps}calm-1/home/fails")
-runs = subprocess.Popen(["sam-jail", "run", "appimage-calm-1"])
-see("sam-jail-gui", lambda _: sam("info", "appimage-calm-1")["running"], "calm runs")
-key("Return")
-at("Search apps")
-press("Running")
-lists("appimage-calm-1")
-press("Running")
+
+
+# The app calm runs, and is alone in the list where "Running" is pressed, until the `with`
+# block ends.
+@contextlib.contextmanager
+def runs():
+    started = subprocess.Popen(["sam-jail", "run", "appimage-calm-1"])
+    see("sam-jail-gui", lambda _: sam("info", "appimage-calm-1")["running"], "calm runs")
+    key("F5")
+    press("Running")
+    lists("appimage-calm-1")
+    press("Running")
+    yield
+    run("sam-jail", "stop", "appimage-calm-1")
+    started.wait(20)
+    key("F5")
+
+
 go("Select all 2 apps")
 key("space")
-to("Videos")
+with runs():
+    to("Videos")
+    key("space Down Return")
+    see('SAM changed "asks": Videos. What is running stays as it was')
+press("Undo")
+comes("Videos", "No access for all 2", "off", "off")
 key("space Down Return")
-see("SAM changed appimage-asks-1. What is running stays as it was")
-run("sam-jail", "stop", "appimage-calm-1")
-runs.wait(20)
+comes("Videos", "Read-only for all 2", "read-only", "read-only")
+with runs():
+    press("Undo")
+    see('Undone: Videos for "asks". What is running stays as it was')
+    step("Undo", 'Videos for "calm"')
+press("Undo")
+see('Undone: Videos for "calm"')
+step("Redo", 'Videos for "calm"')
 ctrl("f")
 on("appimage-asks-1", "Tab")
 key("Return")
@@ -829,10 +981,13 @@ see("Harmless: Nothing is on")
 see("Goes out, all off")
 turn("Videos", "Read-only")  # Which calm lacks, so SAM asks before it gets the preset.
 see("Your files and passwords, 1 on")
+step("Undo")  # A change of a preset is no step, and none of an app is taken back from here.
+step("Redo")
 run("grim", "preset.png")
 key("Escape")
 see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
 key("Escape")
+step("Redo", 'Videos for "calm"')
 
 # The page of an app applies the one that the person chooses there. SAM's question says
 # what the app loses, too. The keyboard stays there.
@@ -845,13 +1000,18 @@ press("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at(applies, "Mine")
 assert values(sam("info", both[1])) == values(sam("presets")["presets"][0])
+step("Undo", 'preset "Mine" for "calm"')
 
 # On the page of a new app the list stays at that preset. SAM judges all anew with it,
-# and stores nothing.
+# and stores nothing. It is one step there, however much it changed.
 run("sam-jail-gui", "asks.AppImage")
 creates(True)
+proposed = first(asked["may"])
 press("Apply the preset")
 see("Network access", lambda part: stands(part, "Off"))
+press("Undo")
+assert first(asked["may"]) == proposed
+step("Undo")
 key("Escape")
 nothing()
 
@@ -872,10 +1032,8 @@ see('SAM saved your preset "Mine"')
 at(field)
 run("grim", "presets-app.png")
 
-# The Permission Manager gives it to several apps, by one question. The keyboard opens
-# it, as before.
-go("Permission Manager")
-key("Return")
+# The page for several apps gives it to all that are chosen there, by one question.
+view("Several Apps")
 go("Select all 2 apps")
 key("space")
 go(applies)
@@ -885,10 +1043,11 @@ see("SAM changed ")
 time.sleep(1)  # More than SAM takes to tell what holds.
 at(applies, "Mine")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))
+to("Pictures")
+key("space Down Return")
+see("SAM changed 2 apps: Pictures")
 
-# The bin deletes one after SAM's question.
-key("Escape")
-at("Permission Manager")
+# The bin deletes one after SAM's question. The menu leads there from the other page.
 key("F10 Up Up Up Up Return")
 at("Mine")
 press('Delete the preset "Mine"')
@@ -978,11 +1137,19 @@ at("Damaged: ")
 see("Launch", lambda part: button(part, "Launch appimage-calm-1", False))
 page("appimage-calm-1")
 
+# To remove an app is no step, and its message offers none. What a step did to it goes with
+# it, and what the same step did to another app stays.
+step("Undo", pictures)
 press("Remove…")
 press("Remove, Delete Its Files")
+message("SAM removed appimage-calm-1", back=False)
 see("Select an AppImage")
 at(single)
 gone("appimage-calm-1")
+step("Undo", 'Pictures for "asks"')
+press("Undo")
+see('Undone: Pictures for "asks"')
+assert values(sam("info", both[0]))["files.user_folders.pictures"] == "off"
 
 # The button, here by its key, for a file that is called like an app SAM has. In
 # the smallest window the sentence about what is risky begins in sight of the button,
@@ -1014,11 +1181,23 @@ key("Escape")
 nothing()
 see("AppImages found")
 
+# A narrow window has no room for its two pages in the bar at the top, so they stand at
+# the bottom, as long as no page is open above the list.
+at_the_foot = lambda part: leads_to(part, "Several Apps") and box(part).y > 294 / 2 and low(part)
+see("Several Apps", at_the_foot)
+run("grim", "narrow-list.png")
+view("Several Apps")
+see("Select all")
+see("One App", lambda part: leads_to(part, "One App") and low(part))
+run("grim", "narrow-several.png")
+view("One App")
+see("AppImages found")
+
 # A narrow window shows the list or an app's page. The page stays open where the
 # window gets wide. Where one of them does not fit, the toolkit prints a warning,
 # and flow.sh fails. The list says the same in both, and no line is wider than the page.
-# SAM's own name for the app is in sight, as the app chooses the other. "Launch" keeps its name, though the toolkit moves the page to another
-# place in the window. Once the person went back, no page is open in a wide window
+# SAM's own name for the app is in sight, as the app chooses the other. "Launch" keeps its
+# name, though the toolkit moves the page to another place in the window. Once the person went back, no page is open in a wide window
 # either; and a page that they open while the last one still slides away stays.
 # Ctrl+F leads nowhere while a question is open.
 pick("appimage-asks-1")
@@ -1033,6 +1212,7 @@ gone("AppImages found")
 beside(False)
 label("Sandboxed")
 label("appimage-asks-1")
+see("sam-jail-gui", lambda _: not any(leads_to(part, "Several Apps") for part in parts()))
 page("appimage-asks-1")
 see("sam-jail-gui", lambda _: all(0 <= one.x <= 360 - one.width for one in switches()), "each switch is in sight")
 run("grim", "narrow.png")
