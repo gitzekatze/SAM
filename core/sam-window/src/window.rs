@@ -442,6 +442,15 @@ impl Main {
                 several.list();
                 several.sheet.again.set(true);
             }
+            // The toolkit gives the keyboard back to what had it on this page, also where a
+            // window that got narrow since does not show that. The Tab key would then lead
+            // nowhere on the page, so the keyboard first leaves that part.
+            if main.keyboard().is_none_or(|at| !at.is_mapped()) {
+                GtkWindowExt::set_focus(&main.window, None::<&gtk::Widget>);
+                if let Some(shown) = main.stack.visible_child() {
+                    shown.child_focus(gtk::DirectionType::TabForward);
+                }
+            }
             main.tells();
             main.refresh();
         });
