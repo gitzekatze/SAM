@@ -55,9 +55,9 @@ SAM: SAM could not keep the whole log of this start in ~/.local/state/sam-jail/l
 4.log
 5.log
 sam-jail: SAM found no X11 display for this app, so it can
-sam-jail: warning: The app has no sound: SAM's sound relay
+sam-jail: The app has no sound: SAM's sound relay could no
 SAM: SAM found no X11 display for this app, so it can open
-SAM: warning: The app has no sound: SAM's sound relay coul
+SAM: The app has no sound: SAM's sound relay could not run
 SAM: exited normally
 cannot open display:
 sam-jail: The app's output says that it could not open a display, and its permissions leave wayland off.

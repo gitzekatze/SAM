@@ -10,6 +10,8 @@ use std::path::Path;
 // desktop's notification service gets it through busctl, as SAM asks the bus
 // elsewhere (names::bus, with the runtime folder `runtime`). It has 5 s for its
 // answer, once the bus lets busctl in; where none comes, nothing comes of it.
+// As the words are arguments of busctl's, other users of the computer may read
+// them meanwhile (docs/security.md).
 pub fn send(runtime: &Path, title: &str, text: &str) {
     let [title, text] = [title, text].map(|t| inspect::clean(t, 600).replace('&', "＆"));
     // The app's name, the notification it replaces (none), the icon, the

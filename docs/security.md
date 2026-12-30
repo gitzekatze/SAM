@@ -1029,6 +1029,13 @@ out of the reader's list.
   also one that looks like SAM's, and can change or close SAM's own. So a
   notification helps you to read, but protects nothing. This also concerns the
   one that says that a layer of the box is missing.
+- SAM hands the words of its own notifications to `busctl` as arguments. While
+  that runs, which is a moment, or some seconds where the desktop answers late,
+  other users of the computer can read them wherever the system shows everyone
+  the commands of all users, as most systems do. The words are the app's ID and
+  one of these: the host of a web link that the app asks for; why the app did not
+  start or stopped right after it, which may name a folder or a file; or which
+  protection a running app lacks.
 - A mail link can name a file to attach. SAM passes the link on unchanged; what
   your mail program does with it, and whether it shows it, is up to that
   program.
@@ -1169,6 +1176,9 @@ nothing where the app itself ends within a second of that and without an error.
   safely.
 - A program that calls `/usr/bin/bwrap` by its full path does not reach the
   service, and gets no sandbox.
+- An app has at most 16 rooms at once. A program that asks for one more waits
+  until another ends. The log of the start says so the first time that all 16
+  places are taken.
 
 *Proven by:* `a_room_shows_what_the_app_may_have_and_ends_with_whoever_asked_for_it`, `a_request_gets_only_what_a_room_may_have_and_each_other_one_is_refused`, `a_room_starts_its_program_behind_every_layer_or_ends_with_1`, `a_second_box_shows_the_apps_view_and_never_holds_the_app_up`, `the_room_service_answers_each_request_and_outlives_what_an_app_sends`, `a_fenced_box_builds_rooms_and_reaches_no_abstract_socket_outside`, `rooms-a-room-with-everything-holds-no-more-than-its-box`, `rooms-a-room-holds-no-more-than-its-box-on-the-full-network`, `rooms-a-room-that-cannot-be-built-fails-and-never-runs`, `the_real_picture_loader_opens_each_picture_in_a_room`.
 
