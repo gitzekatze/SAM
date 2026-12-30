@@ -343,8 +343,8 @@ Desktop services | proposal | SAM proposed: On
 Input method | proposal | SAM proposed: On
 
 0
-Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
+Wayland | lacks | SAM found no Wayland display for this app, so it can open no window
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
 0
 X11 / XWayland | lacks | SAM found no X11 display for this app, so it can open no window through X11
@@ -2144,7 +2144,7 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with the variable "A=b", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "C=off", which can weaken the app's own protections or send its data elsewhere
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-    Launch arguments:[Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
+    Launch arguments: [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
     A: [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
     B: [Think twice] start with the variable "B=two  \"words\"", which can weaken the app's own protections or send its data elsewhere
 {"data": {"app": "appimage-app-1"}, "ok": true}

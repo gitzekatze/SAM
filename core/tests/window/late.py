@@ -623,9 +623,10 @@ gone("Said after")
 # label for its rating, still has room for the × at its end.
 many = json.loads(replies)
 rows = many["data"]["rows"]
-rows += [{**rows[1], "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
+[usual] = [row for row in rows if row["title"] == "Documents"]
+rows += [{**usual, "key": f"files.{n}", "title": f"Folder {n}", "label": f"In the head {n}"} for n in range(22)]
 own = {"key": "folder:/home/u/Photos", "title": "/home/u/Photos", "value": "read-write", "rating": "think-twice"}
-rows.append({**rows[1], **own, "label": ""})
+rows.append({**usual, **own, "label": ""})
 write("stand-in/info.json", json.dumps(many))
 size("1400x600")
 key("F5")
