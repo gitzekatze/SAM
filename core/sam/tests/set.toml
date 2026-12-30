@@ -163,6 +163,7 @@ Name=Example
 add; mkdir Applications Documents; cp App.AppImage Applications/App-2.AppImage; cp App.AppImage Other.AppImage
 { "$0" add Other.AppImage --yes; "$0" remove appimage-other-1 --keep-data; } >said 2>&1
 "$0" set group:Mine $app; echo secret >$presets/Broken.group
+printf 'format = 1\n[apps.%s]\nformat = 1\n' $app >$presets/Mine.group
 python3 - "$0" $app <<'END'
 import json, subprocess, sys
 
@@ -3058,7 +3059,9 @@ def keys(of):
         return set().union(*map(keys, of))
     if not isinstance(of, dict):
         return set()
-    deep = (keys(value) for name, value in of.items() if name not in ("entry", "facts", "points"))
+    # The changes of a group have the IDs of its apps in place of fields.
+    whole = "entry", "facts", "points", "changes"
+    deep = (keys(value) for name, value in of.items() if name not in whole)
     return set(of).union(*deep)
 
 def reply(*args):

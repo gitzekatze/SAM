@@ -462,21 +462,25 @@ and variables, as these can hold a password. No app changes by that.
   as long as they are chosen, and its name stands above the table.
 - **After a change of these apps** the group says how many settings differ from what you
   saved. The change works already. *Keep It* has the group remember the settings as they
-  are now.
+  are now. *Go Back…* sets the apps as they were when you saved the group. SAM first
+  shows what they get and lose by that, and asks. Launch arguments and variables stay.
 - **The cross** deletes a group, after a question. Its apps stay as they are.
-- *Undo* also takes back that you saved or deleted a group, and *Keep It*.
+- *Undo* also takes back that you saved or deleted a group, *Keep It* and *Go Back…*.
 
 **On the command line:**
 
 ```sh
 sam-jail set group:Office appimage-example-1 appimage-other-1
 sam-jail presets
+sam-jail set appimage-example-1 appimage-other-1 like=group:Office
 sam-jail remove group:Office
 ```
 
 - The first line saves two apps as a group. If you have a group with this name already,
   the new one takes its place, without a question.
 - `presets` shows each group with its apps, after your presets.
+- The third line sets the apps back as you saved them there, and always asks. Name one
+  app or several. SAM leaves out each that has no change since.
 - The last line deletes the group, after a question. Its apps stay as they are.
 - A name follows the same rules as that of a preset, and a preset and a group may have
   the same one.

@@ -1372,8 +1372,9 @@ where a file or a link changed in the meantime.
 
 **SAM does not ask when you save apps as a group,** also over one with this name, as no
 app changes by that. A group's file holds the settings of its apps, but no launch
-argument and no variable, and SAM reads it as it reads a preset. An app that you remove
-with its files leaves every group.
+argument and no variable, and SAM reads it as it reads a preset. Before SAM sets apps
+back as you saved them in a group, it always asks, and judges the file for each app as
+for any other change. An app that you remove with its files leaves every group.
 
 **Other users of the computer** can read the words of each change while SAM makes it, as
 every program's arguments stand in its command. So they see which app gets what, with

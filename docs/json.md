@@ -174,12 +174,16 @@ window or for people, and may change or go at any time.
   stays in the list, switched off. This always needs the person's yes, also where it only
   takes something away. `ok` is false where SAM has no proposal for the app, and where
   nothing is other than proposed. Of several apps, such a one is in `left_out`.
+- `set` with `like=group:NAME` does the same with what each of the apps had when the
+  person saved it in this group. `ok` is false where the app is in no group of that name,
+  where SAM cannot use the group, and where all is as saved.
 - `groups` lists the person's groups of apps by name, for SAM's own window. `apps`
-  are the IDs of a group's apps, and `changes` is how many of their settings are
-  others now than when the person saved it. `says` tells why SAM cannot use a group,
-  and is empty for any other. `set` with `group:NAME` and the IDs of apps saves these
-  with their settings, unasked, also over a group with this name. `remove group:NAME`
-  deletes one, and a script needs `--yes` for that. No app changes by either. Both give
+  are the IDs of a group's apps, and `changes` holds how many settings are others now
+  than when the person saved it, by the ID of each app that has any, so it is empty
+  where all is as saved. `says` tells why SAM cannot use a group, and is empty for any
+  other. `set` with `group:NAME` and the IDs of apps saves these with their settings,
+  unasked, also over a group with this name. `remove group:NAME` deletes one, and a
+  script needs `--yes` for that. No app changes by either. Both give
   `group`, its name, `apps` and `left_out`, which are empty, and `undo` and `redo` as
   above, or two empty lists where nothing changed. After `group:NAME` these two hold
   the group as a text: TOML with the settings of each app, but no start option. Others
