@@ -128,9 +128,8 @@ words.
   on, and with neither can an app control your mouse and keyboard. Sharing the
   screen needs [WirePlumber](docs/permissions.md#wireplumber) before 0.5.15 or
   from 0.5.20 on, as the versions between would open your microphone with it.
-- On Ubuntu, SAM now says of "Sandboxes of its own" that the system closes this part
-  of its core to the app outside SAM.
-  [What you trust](docs/trust.md#ubuntus-rule-for-sam) explains it.
+- On Ubuntu, SAM now says of "Sandboxes of its own" that the system refuses this to an
+  app without SAM. [What you trust](docs/trust.md#ubuntus-rule-for-sam) explains it.
 - An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
   permission, for example an editor that starts compilers. It can change nothing
   there, but reach a program that listens there. The permission is rated "Think

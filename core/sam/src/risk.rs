@@ -33,7 +33,7 @@
 // computer's virtual machines, also without the network. The filter refuses
 // the same calls there, and no file of the person's is in reach by that alone,
 // so it is "Some access", as nested sandboxes are, which also put more of the
-// kernel in reach. Where this computer closes that part to the app outside SAM
+// kernel in reach. Where this computer refuses that to the app without SAM
 // (closed()), the words of nested sandboxes say so, and the rating stays.
 
 use crate::permissions::{
@@ -77,11 +77,11 @@ fn systems(place: &str) -> bool {
     lies_in(&["/root", "/var"]) && !lies_in(&["/var/home", "/var/mnt", "/var/srv"])
 }
 
-// Whether the kernel closes user namespaces to each program that no rule of AppArmor
-// names, by its own setting, as Ubuntu has it. No other setting counts: one that closes
-// them to all leaves SAM no box either. Where there is none, or SAM cannot read it, SAM
-// does not know, and says nothing of it.
-fn closed() -> bool {
+// Whether the kernel gives each program that no rule of AppArmor names no rights in a
+// user namespace, by its own setting, as Ubuntu has it. No other setting counts: one that
+// closes them to all leaves SAM no box either. Where there is none, or SAM cannot read it,
+// SAM does not know, and says nothing of it.
+pub(crate) fn closed() -> bool {
     let set = fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
     set.is_ok_and(|set| set.trim() != "0")
 }
@@ -295,7 +295,7 @@ impl Permissions {
                 match closed() {
                     true => {
                         "build sandboxes, with more of the kernel in reach, which this system \
-                         closes to it outside SAM"
+                         refuses an app without SAM"
                     }
                     false => "build sandboxes, with more of the kernel in reach",
                 },

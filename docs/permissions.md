@@ -437,9 +437,9 @@ Snap installed, or that lie in `/opt` or in your home, are not in it.
 - **Good to know:** More of the system's core is within the app's reach with it. So
   leave it as SAM proposed it, unless the app does not work.
 
-Ubuntu closes this part of its core to an app that you start without SAM. SAM says so
-there, in its words for this permission. [What you
-trust](trust.md#ubuntus-rule-for-sam) explains it.
+Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, the
+few words beside the setting are "Browsers usually need this. Without SAM, this system
+refuses it".
 
 ### Launch arguments and variables
 
