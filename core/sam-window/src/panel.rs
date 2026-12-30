@@ -215,13 +215,14 @@ fn worst<'a>(rows: impl IntoIterator<Item = &'a Row>) -> Sign {
 }
 
 // The titles of `rows`, in one line. A folder in the home begins with "~" there, as its
-// line has it (Row::short).
+// line has it (Row::short), in quotes where more follows it there.
 fn titles<'a>(rows: impl IntoIterator<Item = &'a Row>) -> String {
     let title = |one: &Row| {
+        let line = one.short.trim_start_matches('"');
         let mut ends = one.title.match_indices('/');
         let short = ends.find_map(|(at, _)| {
             let path = format!("~{}", &one.title[at..]);
-            one.short.starts_with(&path).then_some(path)
+            line.starts_with(&path).then_some(path)
         });
         short.unwrap_or_else(|| one.title.clone())
     };
