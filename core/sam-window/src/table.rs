@@ -457,12 +457,16 @@ impl Table<'_> {
     // does not.
     fn whole(&self, list: &gtk::ListBox, page: &Page, columns: &Columns) -> gtk::Box {
         let head = |app: &App| {
-            let name = label(&app.name, &["caption"]);
-            name.set_justify(gtk::Justification::Center);
-            name.set_xalign(0.5);
-            name.set_lines(2);
-            name.set_ellipsize(EllipsizeMode::End);
-            name.set_max_width_chars(1);
+            // It has the room of two lines, however long the name is. A label would ask for
+            // one, and in that for more width than the cells below.
+            let name = gtk::Inscription::builder()
+                .text(&app.name)
+                .min_lines(2)
+                .text_overflow(gtk::InscriptionOverflow::EllipsizeEnd)
+                .xalign(0.5)
+                .yalign(0.0)
+                .css_classes(["caption"])
+                .build();
             let both = column(4);
             both.append(&self.main.small(&app.icon));
             both.append(&name);
