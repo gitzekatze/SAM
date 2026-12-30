@@ -611,22 +611,38 @@ impl AppPage {
         let runs = |says: &String| warn(says, "While the app runs");
         let mut seen: Vec<_> = now.warns.iter().map(runs).collect();
         seen.extend(info.others.iter().map(|says| warn(says, "")));
+        let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
+        let ways = ways.build();
+        let mut top: Option<gtk::Widget> = None;
         if !says.is_empty() {
-            let row = warn(&says, "");
+            let row = match app.removed && app.state == "add-again" {
+                true => ask::hint(&says, ""), // The person chose that, so it is no warning.
+                false => warn(&says, ""),
+            };
             if let Some(way) = way(&app.state) {
                 let to = app.state.clone();
                 let way = self.button(way, "", move |app| app.leads(&to));
                 self.waits(&way);
-                row.add_suffix(&way);
+                // It stands below the sentence, as a narrow window would cut it off beside it.
+                way.set_halign(gtk::Align::Start);
+                let group = ask::group("");
+                group.add(&row);
+                page.add(&group);
+                match app.removed {
+                    true => ways.append(&way),
+                    false => page.add(&way),
+                }
+                top = Some(row.upcast());
+            } else {
+                seen.insert(0, row);
             }
-            seen.insert(0, row);
         }
         let group = ask::group("");
         if !seen.is_empty() {
             page.add(&group);
         }
         seen.iter().for_each(|row| group.add(row));
-        let mut top: Option<gtk::Widget> = seen.into_iter().next().map(Cast::upcast);
+        top = top.or(seen.into_iter().next().map(Cast::upcast));
         let set: Set = Rc::new(clone!(
             #[weak(rename_to = app)]
             self,
@@ -647,8 +663,6 @@ impl AppPage {
             let (first, _) = list.shows(&page);
             top = top.or(Some(first));
         }
-        let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
-        let ways = ways.build();
         if !app.removed {
             ways.append(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
         }
