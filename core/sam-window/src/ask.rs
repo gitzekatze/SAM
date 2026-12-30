@@ -10,7 +10,6 @@
 #![expect(clippy::disallowed_types)]
 
 use crate::call::{Grant, Question, Row};
-use crate::look;
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::path::Path;
@@ -169,9 +168,8 @@ pub fn risk(rating: &str) -> usize {
 
 // Has the `row` of something that an app may do say all of it: a screen reader
 // hears `full` after what the row shows, unless that holds it already, and the
-// mouse finds it there. Where the `rating` is not empty, it stands as a label
-// before what changes the setting.
-pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::Widget {
+// mouse finds it there.
+pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str) -> gtk::Widget {
     let row = row.upcast_ref::<adw::ActionRow>();
     let mut says = row.subtitle().unwrap_or_default().to_string();
     if !says.contains(full) {
@@ -179,21 +177,7 @@ pub fn whole(row: &impl IsA<adw::ActionRow>, full: &str, rating: &str) -> gtk::W
     }
     row.set_tooltip_text(Some(full));
     row.update_property(&[gtk::accessible::Property::Description(says.trim())]);
-    if !rating.is_empty() {
-        ahead(row, &look::overall("", rating));
-    }
     row.clone().upcast()
-}
-
-// Puts `part` before what changes the setting of `row`: the toolkit puts it last,
-// after the switch or the list.
-pub fn ahead(row: &impl IsA<gtk::Widget>, part: &impl IsA<gtk::Widget>) {
-    if let Some(row) = row.dynamic_cast_ref::<adw::ActionRow>() {
-        row.add_suffix(part);
-    }
-    if let Some(end) = part.parent() {
-        part.insert_after(&end, gtk::Widget::NONE);
-    }
 }
 
 // The row of something that a person has to see before anything else.
@@ -208,7 +192,7 @@ pub fn arrow(one: &Row, leads: impl Fn() + 'static) -> gtk::Widget {
     hint.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     hint.set_activatable(true);
     hint.connect_activated(move |_| leads());
-    whole(&hint, &format!("Go to \"{}\"", one.title), "")
+    whole(&hint, &format!("Go to \"{}\"", one.title))
 }
 
 // A line for something that an app may do, by its rating and SAM's words. What is risky

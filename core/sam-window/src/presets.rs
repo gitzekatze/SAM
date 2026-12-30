@@ -11,7 +11,7 @@ use crate::app::{Last, Set, Sheet};
 use crate::call::{sam, Failed, Preset, Presets};
 use crate::left::sign;
 use crate::window::{bar, page, Main};
-use crate::{ask, head, panel};
+use crate::{ask, head, look, panel};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
@@ -269,9 +269,12 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         let deletes = format!("Delete the preset {name:?}");
         let bin = head::bin(&deletes, &deletes);
         bin.set_valign(gtk::Align::Center);
+        if !risk.is_empty() {
+            row.add_suffix(&look::overall("", risk));
+        }
         row.add_suffix(&bin);
         row.set_activatable(usable);
-        rows.push(ask::whole(&row, &ask::rated(risk), risk));
+        rows.push(ask::whole(&row, &ask::rated(risk)));
         let (to, called) = (main.clone(), name.clone());
         row.connect_activated(move |_| opens(&to, &called));
         let (main, sheet) = (main.clone(), sheet.clone());
