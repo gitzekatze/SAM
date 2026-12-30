@@ -168,7 +168,7 @@ impl NewPage {
         self.show(button, may, &page, &notes);
         given.future().await;
         self.head.does.set_sensitive(false);
-        self.content.set_sensitive(false);
+        self.main.greys(&self.content);
         grey(self.head.does.upcast_ref());
         grey(self.content.upcast_ref());
         self.answer.take()
@@ -252,6 +252,8 @@ impl NewPage {
         let changed = find(&shown, &last);
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
+        // The fields of the start options were on the page before, and grey (starts.rs).
+        grey(self.content.upcast_ref());
         // What is risky by the change itself stands in the line that was changed, so it
         // is enough to come past that one.
         let seen = self.seen.borrow();

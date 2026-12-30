@@ -569,6 +569,16 @@ impl Main {
         gtk::prelude::GtkWindowExt::focus(&self.window)
     }
 
+    // Turns `content` grey, until it is shown anew. The keyboard leaves it first: the
+    // toolkit tells nothing to a text field that is grey already, so its cursor would
+    // blink on, of which the toolkit warns.
+    pub fn greys(&self, content: &adw::Bin) {
+        if content.focus_child().is_some() {
+            GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
+        }
+        content.set_sensitive(false);
+    }
+
     // Whether the keyboard is on the left, or in the bar. What changes on the right by
     // itself leaves it there.
     pub fn aside(&self) -> bool {

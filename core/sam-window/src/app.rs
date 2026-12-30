@@ -193,14 +193,9 @@ impl Sheet {
         })
     }
 
-    // Turns the page grey, until it is shown anew. The keyboard leaves it first: the
-    // toolkit tells nothing to a text field that is grey already, so its cursor would
-    // blink on, of which the toolkit warns.
+    // Turns the page grey, until it is shown anew.
     pub fn greys(&self) {
-        if self.content.focus_child().is_some() {
-            gtk::prelude::GtkWindowExt::set_focus(&self.main.window, gtk::Widget::NONE);
-        }
-        self.content.set_sensitive(false);
+        self.main.greys(&self.content);
     }
 
     // Shows `shown` as the page's settings, and gives what was changed `last` there, if
@@ -318,6 +313,11 @@ impl AppPage {
                 // Hidden, it would still tell a screen reader its title.
                 let title = if running { "The app runs" } else { "" };
                 let had = self.main.keyboard();
+                // It leaves the field of a start option before that is grey (Main::greys()).
+                let types = had.as_ref().is_some_and(|had| had.is::<gtk::Text>());
+                if running && types && self.sheet.of(had.clone()).0 == starts::KEY {
+                    gtk::prelude::GtkWindowExt::set_focus(&self.main.window, gtk::Widget::NONE);
+                }
                 self.banner.set_property("title", title);
                 self.banner.set_property("revealed", running);
                 // It was on a part that is grey now, and would be nowhere: it goes to the
