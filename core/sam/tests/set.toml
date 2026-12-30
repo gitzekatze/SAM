@@ -413,7 +413,8 @@ END
 reached() { "$0" --json info "$@" | python3 areas.py reached; }
 mkdir -p .config bin over; ln -s over Music; echo 'XDG_DOCUMENTS_DIR="$HOME/Papers"' >.config/user-dirs.dirs
 add; add Two; ask yes true "folder:$PWD/bin=read-write" >/dev/null; "$0" --json info $app | python3 areas.py
-for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked; do
+for key in desktop.x11 desktop.ssh_agent files.all_of_usr desktop.links_unasked \
+    desktop.dbus desktop.media_keys; do
     ask yes true $key=true >/dev/null; reached $app; reached $two $app; ask no true $key=off >/dev/null
 done
 reached $app; ask yes true desktop.x11=true desktop.ssh_agent=true files.all_of_usr=true >/dev/null; reached $app
@@ -464,6 +465,10 @@ Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwor
 Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
 Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
 Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
+Goes out: Desktop services
+Goes out: Desktop services
+Goes out: Media controls
+Goes out: Media controls
 
 Goes out: X11 / XWayland, All of /usr | Sees and hears you: SSH agent, All of /usr | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
 ''']

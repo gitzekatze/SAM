@@ -409,10 +409,24 @@ see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and plac
 key("Escape")
 gone("Create Sandbox")
 see("AppImages found")
+
+# Something risky that stands in no area has no line to come past, so nobody can say yes
+# to it unseen: the button waits for good.
+lost = json.loads(replies)
+lost["rows"].append({**lost["rows"][1], "area": "", "key": "later", "title": "Later", "value": "true"})
+write("stand-in/new.json", json.dumps(lost))
+run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
+at("Think twice: ")
+line_at("Add a Folder…")
+time.sleep(2)  # More than the button takes else.
+creates(False)
+key("Escape")
+gone("Create Sandbox")
+see("AppImages found")
 write("stand-in/new.json", replies)
 
-# So has the page of an app whose settings are each on, Dangerous, and have all that SAM
-# can say of one. A piece of advice brings the setting that it speaks of into sight. A
+# All has room, too, on the page of an app whose settings are each on, Dangerous, and have
+# all that SAM can say of one. A piece of advice brings the setting that it speaks of into sight. A
 # start option is on, whatever its text
 # says, also "off". SAM's own name for an app can be one word as long as SAM allows: the
 # head of the page has all of it, and gets no wider by it.
