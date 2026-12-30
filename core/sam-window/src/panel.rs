@@ -627,11 +627,8 @@ impl List<'_> {
         let now = one.now().map_or("", |choice| &choice.title);
         let (says, shown) = (one.says(), few.iter().map(|(says, _)| &says[..]));
         let all = iter::once(now).chain(shown);
-        let mark = if one.changed {
-            Sign::Changed.says()
-        } else {
-            ""
-        };
+        let mark = Some(Sign::Changed.says()).filter(|_| one.changed);
+        let mark = mark.unwrap_or_default();
         let all = said(all.chain([&one.short[..], &one.line, &says, mark, &one.proposal]));
 
         let [turns, ways, remove] = [
@@ -953,10 +950,8 @@ fn name(one: &Row, columns: &Columns) -> gtk::Box {
 // The explanation `more` (explains) below a line: each text right of what it is about, or
 // in a narrow page below that. What the person changed has the pen in front, too.
 pub fn opened(more: &[(String, String)], columns: &Columns) -> gtk::Box {
-    let (all, leads) = (
-        column(4),
-        gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-    );
+    let all = column(4);
+    let leads = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     all.set_css_classes(&["caption", "sam-text"]);
     columns.below(TINY, &all, "name", "sam-tiny");
     for (name, says) in more {
