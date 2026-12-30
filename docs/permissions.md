@@ -311,8 +311,8 @@ says which and why.
 | `desktop.input_method` | Input method | Typing in Chinese, Japanese and others | Harmless |
 | `files.all_of_usr` | All of /usr | The programs in /usr, only for reading | Think twice |
 | `engine.nested_sandboxes` | Sandboxes of its own | Browsers usually need this to start | Some access |
-| `launch.arguments` | Launch arguments | Options and variables for each start | Think twice |
-| `variable:NAME` | The variable's name | Options and variables for each start | Think twice |
+| `launch.arguments` | Launch arguments | Options for each start | Think twice |
+| `variable:NAME` | The variable's name | Variables for each start | Think twice |
 
 ### Wayland
 

@@ -9,7 +9,7 @@ use serde_json::Value;
 // The key of a setting; its few words; and three texts that say more than these: what
 // the app can do with it, what is missing without it, and what is good to know. The
 // few words of a folder are empty here, as they are its path (apps.rs). FOLDER stands
-// for each folder that a person added, and ARGUMENTS for all start options.
+// for each folder that a person added, and VARIABLE for each variable.
 type Words = [&'static str; 5];
 
 // The areas of an app's page: the title of each; the keys of the settings that stand in
@@ -293,14 +293,17 @@ pub(crate) const AREAS: [Area; 4] = [
             ],
             [
                 ARGUMENTS,
-                "Options and variables for each start",
-                "The app gets your text at each start. An option changes what it does, such as \
-                 --disable-gpu. A variable is a small setting, such as QT_SCALE_FACTOR=1.5 for \
-                 larger windows.",
-                "The app starts with its usual settings.",
-                "They do not open the sandbox, but they can weaken the app's own protection or \
-                 send its data elsewhere. If a website tells you to set one, find out first what \
-                 it does. Write no password in the options.",
+                "Options for each start",
+                STARTS[0],
+                STARTS[1],
+                STARTS[2],
+            ],
+            [
+                VARIABLE,
+                "Variables for each start",
+                STARTS[0],
+                STARTS[1],
+                STARTS[2],
             ],
         ],
     ),
@@ -311,13 +314,22 @@ const LEVELS: &str = "Read-only: the app can open and copy every file in it, als
 const UNSEEN: &str = "The app does not see this folder, unless it lies in another one that is on. \
                       While \"Files you open with the app\" is on, you can still hand the app a \
                       single file from here, with \"Open With\" in your file manager.";
+const STARTS: [&str; 3] = [
+    "The app gets your text at each start. An option changes what it does, such as \
+     --disable-gpu. A variable is a small setting, such as QT_SCALE_FACTOR=1.5 for larger \
+     windows.",
+    "The app starts with its usual settings.",
+    "They do not open the sandbox, but they can weaken the app's own protection or send its \
+     data elsewhere. If a website tells you to set one, find out first what it does. Write no \
+     password in the options.",
+];
 
 // Where the row with the key `key` stands among all, its area, and its words. None for
 // what is no permission, such as HIDE and what the app may always do (apps.rs).
 pub(crate) fn of(key: &Value) -> Option<(usize, &'static str, Words)> {
     let key = match key.as_str()? {
         key if key.starts_with("folder:/") => FOLDER,
-        key if key.starts_with(VARIABLE) => ARGUMENTS,
+        key if key.starts_with(VARIABLE) => VARIABLE,
         key => key,
     };
     let all = AREAS.iter();

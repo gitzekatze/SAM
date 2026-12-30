@@ -433,9 +433,9 @@ in Your computer
 - desktop.input_method | Typing in Chinese, Japanese and others
 - files.all_of_usr | The programs in /usr, only for reading
 - engine.nested_sandboxes | Browsers usually need this to start
-- launch.arguments | no choice | Options and variables for each start
-- variable:B | no choice | Options and variables for each start
-- variable: | no choice | Options and variables for each start
+- launch.arguments | no choice | Options for each start
+- variable:B | no choice | Variables for each start
+- variable: | no choice | Variables for each start
 in no area
 - menu.hide_others
 - Its AppImage | no choice
@@ -1270,6 +1270,8 @@ for row in json.load(sys.stdin)["data"]["rows"]:
         head = "Other folders"
     elif key.startswith(("launch.", "variable:")):
         head = "Launch arguments and variables"
+        if f" | {row['short']} | " not in text:
+            print(f"{key} lacks: {row['short']}")
     wanted = [f"# {head} - **With it:** {more['with']} - **Without it:** {more['without']} - **",
               f" - **{know}:** {more['know']} "]
     if head == title:
