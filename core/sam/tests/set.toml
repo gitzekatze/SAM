@@ -1688,19 +1688,22 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 
 # Each row says when SAM asks before it gives that, and what `set` does then is the same:
 # for one app, and for two at once, SAM asks "nothing", or is content with a "y", or wants
-# "more" than that. Each setting is tried alone, and so are a start option, a folder, and
-# one that leads to another place. A line stands for all settings of which both are the
-# same, and names the first. The second part has the rows of a preset, by which the apps get
-# each setting there.
+# "more" than that. Each setting is tried alone, with the value that its row has, or with the
+# first one where it is off, and so are a start option, a folder, and one that leads to
+# another place, as Documents does here, too. A line stands for all settings of which both
+# are the same, and names the first. The second part has the rows of a preset, by which the
+# apps get each setting there.
 when = ['''
 format = 1
+files.user_folders.documents = "read-write"
 launch.variables.B = "b"
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
-add; add Two; mkdir own there; ln -s there link
+mkdir own there docs; ln -s there link; ln -s docs Documents; add; add Two
 ask yes true $two "folder:$PWD/own=listed" "folder:$PWD/link=listed" >/dev/null
+"$0" --json info $app >page; ask yes true $two files.user_folders.documents=off variable:B= >/dev/null
 cat >when.py <<'END'
 import json, subprocess, sys
 
@@ -1714,8 +1717,8 @@ preset = data.get("presets")
 for row in (preset[0] if preset else data)["rows"]:
     if row["key"] and row["rating"]:
         key, does = row["key"], []
-        off, on = [one["value"] for one in row["choices"][:2]] or ["", "new"]
-        change = f"{key}={on}"
+        off, first = [one["value"] for one in row["choices"][:2]] or ["", ""]
+        change = f"{key}={first if row['value'] == off else row['value']}"
         if preset:
             says("ask.py", sam, "preset:Each", "no", "true", change)
             change = "like=preset:Each"
@@ -1729,23 +1732,23 @@ for row in (preset[0] if preset else data)["rows"]:
 for (asks, one, two), key in told.items():
     print(f"{key} | {one} | {two} | {asks}")
 END
-"$0" --json info $app | python3 when.py "$0" $app $two; each $app $two
+python3 when.py "$0" $app $two <page; each $app $two
 echo; preset Each no true; preset Each no true "folder:$PWD/own=listed" "folder:$PWD/link=listed"
 "$0" --json presets | python3 when.py "$0" $app $two; held Each; each $app $two
 ''', '''
 network.access | y | y | SAM asks you before it gives it.
 desktop.links_unasked | more | more | SAM asks you, and a simple yes is not enough.
-desktop.sound | nothing | nothing | SAM gives it to an app of yours without a question, but for a folder that leads to another place.
-files.user_folders.documents | nothing | nothing | SAM gives it to an app of yours without a question.
-folder:{root}/when/link | y | y | SAM gives it to an app of yours without a question, but for a folder that leads to another place.
+desktop.sound | nothing | nothing | SAM gives it to an app of yours without a question.
+folder:{root}/when/link | y | y | SAM gives it to an app of yours without a question, unless it leads to another place.
+folder:{root}/when/own | nothing | nothing | SAM gives it to an app of yours without a question, unless it leads to another place.
 engine.nested_sandboxes | nothing | y | SAM gives it to an app of yours without a question, but asks before several get it.
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 
 {"data": {"preset": "Each"}, "ok": true}
 {"data": {"preset": "Each"}, "ok": true}
-network.access | y | y | SAM asks you before it gives it.
-desktop.links_unasked | more | more | SAM asks you, and a simple yes is not enough.
+network.access | y | y | SAM asks you before a preset gives it.
+desktop.links_unasked | more | more | SAM asks you before a preset gives it, and a simple yes is not enough.
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
