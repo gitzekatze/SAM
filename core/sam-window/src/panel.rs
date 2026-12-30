@@ -480,10 +480,18 @@ impl List<'_> {
         let last = one.title.rsplit('/').find(|part| !part.is_empty());
         let last = last.filter(|_| path.is_some());
         let title = label(last.unwrap_or(&one.title), &[]);
-        title.set_ellipsize(pango::EllipsizeMode::End);
-        title.set_lines(1);
-        title.set_max_width_chars(27);
         title.set_tooltip_text(Some(&format!("{}\n{}", one.title, one.line)));
+        // It keeps the width of its column, whatever stands behind the switch, and only a
+        // longer one than SAM has itself is cut. In a narrow page it has three lines.
+        title.set_wrap(false);
+        if title.label().chars().count() > 27 {
+            title.set_ellipsize(pango::EllipsizeMode::End);
+            title.set_width_chars(27);
+            title.set_max_width_chars(27);
+        }
+        columns.below(NARROW, &title, "width-chars", -1);
+        columns.below(NARROW, &title, "ellipsize", pango::EllipsizeMode::End);
+        columns.below(NARROW, &title, "wrap", true);
         columns.below(NARROW, &title, "lines", 3);
         if !on(one) {
             title.add_css_class("sam-dim");
@@ -524,6 +532,7 @@ impl List<'_> {
             let ways = adw::Bin::builder().css_classes(["sam-ways"]).build();
             if at > Some(0) {
                 let both = adw::ToggleGroup::builder()
+                    .can_shrink(false)
                     .halign(gtk::Align::Start)
                     .build();
                 for way in &one.choices[1..] {
@@ -558,13 +567,7 @@ impl List<'_> {
         };
         let few = if unknown.is_empty() { few } else { &unknown };
         let folds = one.choices.len() > 2;
-        // They ask for no room, so that a name has the width of its column whatever they
-        // say, and take all that is left.
-        let adds = |says: &str, style: &str| {
-            let label = label(says, &["caption", style]);
-            label.set_max_width_chars(1);
-            words.append(&label);
-        };
+        let adds = |says: &str, style: &str| words.append(&label(says, &["caption", style]));
         // Before a yes what is risky has SAM's whole sentence in sight.
         let asks = self.asks.is_some() && risk.is_some();
         if !asks || folds {
