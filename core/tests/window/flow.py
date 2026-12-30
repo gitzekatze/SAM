@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 from screen import (
     BACK, MARK, act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key, label,
     line_at, line_of, lines, listed, marked, message, named, none, nothing, on, page, paints, parts, passes, pick, press,
-    removes, run, sam, see, size, stands, step, switches, to, top, turn, view, walk, ways, write,
+    removes, run, sam, see, size, stands, step, switches, table, to, top, turn, view, walk, ways, write,
 )
 
 from gi.repository import GLib
@@ -231,6 +231,17 @@ see("open any address", lambda part: part.get_role_name() == "label" and part.ge
 choose("Add a Folder…", "Add a Folder", "~/link")
 see("home/link", lambda part: part.get_name().endswith("/link") and any(", which leads to " in line for line in lines(part)))
 see(" ~/link", lambda part: part.get_name().startswith("Risk of these settings: "))
+
+# So it does where the person gives the app a start option. That is no step: Undo takes back
+# what they changed before it.
+line_at("Start options")
+key("Return Tab")
+run("wtype", "--", "--kiosk")
+press("Store…")
+see("Start options", lambda part: "1 set" in lines(part) and '"--kiosk"' in part.get_description())
+press("Undo")
+gone("home/link")
+see("1 set")
 assert sam("list")["apps"] == []
 key("Escape")
 see("Select an AppImage")
@@ -596,6 +607,84 @@ press("Undo")
 agree("Allow")
 see(BACK)
 page("appimage-calm-1")
+
+# The start options of an app are one line, with a field for the arguments and two for each
+# variable, the last two for a new one. SAM asks each time, with each new text whole. Any user
+# of the computer can read the commands of all programs, and there is none of it. Whatever the
+# person typed is still there after a no, and where SAM refuses it.
+starts, secret = "Start options", "s3cret text"
+
+
+# The fields hold `texts`, in this order.
+def holds(*texts):
+    names, text = ("Launch arguments", "Name", "Value"), ("Text", "GetText", "(ii)", 0, -1)
+    fields = lambda: [part for part in parts() if part.get_name() in names and part.get_role_name() != "label"]
+    see("sam-jail-gui", lambda _: [part.do(*text)[0] for part in fields()] == [*texts], f"the fields hold {texts}")
+
+
+# Types what `texts` has for the fields at their places, in place of what they hold.
+def types(texts):
+    line_at(starts)
+    for place in range(max(texts) + 1):
+        key("Tab")
+        if place in texts:
+            run("wtype", "--", texts[place]) if texts[place] else key("BackSpace")
+
+
+line_at(starts)
+key("Return")
+holds("", "", "")
+proxy, pasted = "--proxy=a b", f"TOKEN={secret}"
+for texts, then, *held in (
+    ({0: proxy, 1: "TOKEN", 2: secret}, "Cancel", proxy, "TOKEN", secret),
+    ({1: pasted, 2: ""}, "Close", proxy, pasted, ""),
+    ({1: "TOKEN", 2: secret}, "Allow", proxy, "TOKEN", secret, "", ""),
+    ({3: "LANG", 4: "de"}, "Allow", proxy, "LANG", "de", "TOKEN", secret, "", ""),
+    # Two variables can swap their names, but not have the same one.
+    ({1: "TOKEN"}, "Two variables have the same name", proxy, "TOKEN", "de", "TOKEN", secret, "", ""),
+    ({3: "LANG"}, "Allow", proxy, "LANG", secret, "TOKEN", "de", "", ""),
+    # To take one away needs no question, so the message says which are gone.
+    ({0: "", 2: ""}, "Start options. Taken away: launch arguments, LANG", "", "TOKEN", "de", "", ""),
+    ({0: ""}, "Nothing to store", "", "TOKEN", "de", "", ""),
+):
+    types(texts)
+    press("Store…")
+    if then == "Cancel":
+        see(f'"{proxy}"')
+        see(f'"{pasted}"')
+        said = run("sh", "-c", "cat /proc/[0-9]*/cmdline 2>/dev/null; true")
+        assert b"\0set\0appimage-calm-1\0-\0" in said and secret.encode() not in said, said
+        run("grim", "starts-question.png")
+    if then == "Close":
+        see("the name of a variable")
+        none(secret)
+    see(then, lambda part, then=then: " " in then or button(part, then, True) and act(part))
+    holds(*held)
+    if then == "Allow":
+        message(f'SAM changed "calm": {starts}', back=False)
+        run("grim", "starts.png")
+page("appimage-calm-1")
+
+# The table says only how many there are, also where it explains them.
+view("Several Apps")
+on("appimage-calm-1", "Tab")
+key("Return")
+table("appimage-calm-1")
+line_at(starts)
+key("Return")
+see(starts, lambda part: has(part, "EXPANDED") and "TOKEN" not in part.get_description())
+view("One App")
+
+# While the app runs the fields are grey, also the one with the keyboard, which goes to the
+# line then. They keep what the person typed.
+types({3: "LC_ALL"})
+press("Launch calm")
+see("Store…", lambda part: button(part, "Store…", False))
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+see(starts, lambda part: line_of(part) is part and has(part, "FOCUSED"))
+press("Close the App")
+gone("The app runs")
+holds("", "TOKEN", "de", "LC_ALL", "")
 
 # The app runs on without the window, which finds it again, and closes it. As
 # it starts, the person reads on undisturbed where they are; but nothing can be

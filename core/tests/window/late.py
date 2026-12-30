@@ -604,9 +604,9 @@ write("stand-in/new.json", replies)
 
 # All has room, too, on the page of an app whose settings are each on, Dangerous, and have
 # all that SAM can say of one. A piece of advice brings the setting that it speaks of into sight. A
-# start option is on, whatever its text
-# says, also "off". SAM's own name for an app can be one word as long as SAM allows: the
-# head of the page has all of it, and gets no wider by it.
+# start option is on, whatever its text says, also "off", and the fields for them fit, too.
+# SAM's own name for an app can be one word as long as SAM allows: the head of the page has
+# all of it, and gets no wider by it.
 word = f"appimage-{'w' * 64}-1"
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
@@ -615,16 +615,17 @@ for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
         row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
-start = {"key": "variable:LANG", "title": "LANG", "value": "off", "rating": "think-twice", "words": "start with it"}
-start.update(area="Your computer", short="A start option")
-most["data"]["rows"].insert(-1, {**most["data"]["rows"][-1], **start})
+start = {**most["data"]["rows"][-1], "area": "Your computer", "rating": "think-twice", "words": "start with it"}
+for name, value in ("launch.arguments", "off"), ("variable:LANG", "de"), ("variable:", ""):
+    most["data"]["rows"].insert(-1, {**start, "key": name, "value": value})
 write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
-see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
+says = "Think twice: start with it; start with it"
+see("Start options", lambda part: "2 set" in lines(part) and says in part.get_description())
 see("No server for Documents")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
@@ -634,6 +635,10 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     see(name, lambda part: line_of(part) is part and has(part, "FOCUSED"))
     see(name, lambda part, on=state: part.get_role_name() == "switch" and stands(part, on) and in_sight(part))
 run("grim", "large-text-advice.png")
+line_at("Start options")
+key("Return")
+see("Store…", lambda part: button(part, "Store…", True) and places())
+run("grim", "large-text-starts.png")
 key("Escape")
 see("AppImages found")
 gone("Risk of these settings")
