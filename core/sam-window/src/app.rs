@@ -14,7 +14,7 @@
 // window started it, whatever else SAM says of that start stands there too,
 // until that very start has ended, and all of it at once.
 
-use crate::call::{in_terminal, said, sam, until, App, Ended, Failed, Info, Row, Settings};
+use crate::call::{in_terminal, said, sam, until, Ended, Failed, Info};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
 use crate::undo::title;
@@ -60,8 +60,8 @@ pub struct Sheet {
     pub opens: Marks,
 }
 
-// A permission by its key, and which of its rows or parts it was: on the page of several
-// the apps of that row, and on that of one the part of its line (panel.rs), if any.
+// A permission by its key, and which part of its line it was, if any (panel.rs): in the
+// table of several apps that can be the ID of an app (table.rs).
 pub type Last = (String, Vec<String>);
 
 // What sam-jail says of the app; what SAM said of its start, the last first,
@@ -160,6 +160,17 @@ pub fn open(main: &Rc<Main>, id: &str) {
     main.refresh();
 }
 
+// The same, with the line of the setting `key` open and the keyboard on it.
+pub fn open_at(main: &Rc<Main>, id: &str, key: &str) {
+    open(main, id);
+    if let Some(now) = &*main.open.borrow() {
+        now.sheet.last.replace((key.into(), vec![]));
+        now.sheet.again.set(true);
+        panel::mark(&now.sheet.opens, key, true);
+    }
+    main.refresh();
+}
+
 impl Sheet {
     pub fn new(main: &Rc<Main>, page: &adw::NavigationPage, content: &adw::Bin) -> Rc<Sheet> {
         content.connect_sensitive_notify(|content| grey(content.upcast_ref()));
@@ -224,7 +235,7 @@ impl Sheet {
     // gives the one that has it now, so that a read which nobody asked for leaves the
     // keyboard there. It is empty where there is none. Only the row of a setting, or a
     // part of its line, or the row of the presets to apply has a name of two lines
-    // (Main::whose(), panel.rs, Main::block()).
+    // (panel.rs, table.rs, Main::block()).
     pub fn place(&self) -> Last {
         let last = self.last.take();
         if !last.0.is_empty() {
@@ -608,8 +619,8 @@ impl AppPage {
     }
 }
 
-// What a person does to set a permission, by its key, to a value: of the apps that its
-// row names, or else by the part of its line (Last).
+// What a person does to set a permission, by its key, to a value, with the part of its
+// line that they used (Last).
 pub type Set = Rc<dyn Fn(&str, &[String], &str)>;
 
 impl Main {
@@ -641,192 +652,6 @@ impl Main {
             main.changes.set(main.changes.get() - 1);
             sheet.inspect(|sheet| sheet.changes.set(false));
             done
-        }
-    }
-
-    // Adds what the apps may do to the page `shown` of several (several.rs): the rows of
-    // `settings` in SAM's groups, each of which does `set`; `each` gets those that can be
-    // changed. Above them stands SAM's advice: the hint of each row. `last` is what was
-    // changed last, if anything: gives its row, of several apps that of the first one,
-    // as each may have another value by now, or else the first row of that setting.
-    pub fn settings(
-        self: &Rc<Self>,
-        shown: &adw::PreferencesPage,
-        settings: &Settings,
-        (last, apps): &Last,
-        set: &Set,
-        each: &dyn Fn(&gtk::Widget),
-    ) -> Option<gtk::Widget> {
-        let one = settings.rows.iter().all(|row| row.apps.is_empty());
-        let of = if one { " about this app" } else { "" };
-        let says =
-            format!("What SAM noticed{of}. An arrow leads to the setting, and changes nothing.");
-        let advice = ask::leads("Advice", &says);
-        if settings.rows.iter().any(|one| !one.hint.is_empty()) {
-            shown.add(&advice);
-        }
-        let (mut title, mut group, mut changed) = ("", ask::group(""), None);
-        for one in settings.grouped() {
-            if one.group != title {
-                title = &one.group;
-                let about = settings.groups.iter().find(|about| about.title == title);
-                group = ask::leads(title, about.map_or("", |about| &about.line));
-                shown.add(&group);
-            }
-            let row = self.permission(one, set.clone());
-            group.add(&row);
-            self.whose(&row, one, set);
-            if !one.key.is_empty() {
-                each(&row);
-            }
-            if !one.hint.is_empty() {
-                let to = row.clone();
-                let hint = ask::arrow(one, move || focus(&to));
-                each(&hint);
-                advice.add(&hint);
-            }
-            // A folder that is gone, or never came, leaves its place to the
-            // button that adds one.
-            let folder = one.key == "folder:" && last.starts_with("folder:");
-            let same = !last.is_empty() && one.key == *last;
-            let first = apps.first().is_none_or(|app| one.apps.contains(app));
-            if same && first || changed.is_none() && (same || folder) {
-                changed = Some(row);
-            }
-        }
-        changed
-    }
-
-    // Shows by icons whose setting the `row` of several apps is, and keeps it grey where
-    // they all run. A narrow window has no room for that, nor has a row with a list and
-    // a label for its rating; there, too, the row's description names them. Where they
-    // are more than one, an arrow shows a row for each, to change it alone. They are
-    // built only then, as fifty apps have over a thousand. The row's name is the IDs of
-    // its apps and, in the next line, its key, to find it again (Sheet::place()).
-    fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
-        row.set_widget_name(&format!("{}\n{}", one.apps.join(" "), one.key));
-        let apps = self
-            .several()
-            .map_or(vec![], |several| several.apps(&one.apps));
-        if apps.is_empty() {
-            return;
-        }
-        row.set_sensitive(apps.iter().any(|app| !app.running));
-        let icons = gtk::Box::builder().spacing(2).build();
-        for app in apps.iter().take(3) {
-            let icon = self.small(&app.icon);
-            icon.set_tooltip_text(Some(&app.app));
-            icons.append(&icon);
-        }
-        if apps.len() > 3 {
-            icons.append(&gtk::Label::new(Some(&format!("+{}", apps.len() - 3))));
-        }
-        // Only a switch has the value "true".
-        if !one.risky() || one.value == "true" {
-            let wide = self.split.bind_property("collapsed", &icons, "visible");
-            wide.invert_boolean().sync_create().build();
-            ask::ahead(row, &icons);
-        }
-        if apps.len() < 2 {
-            return;
-        }
-        let says = format!("Change one app alone: {}, {}", one.title, one.line);
-        let (main, one, set) = (self.clone(), one.clone(), set.clone());
-        let alone = move |app: &App| {
-            let one = Row {
-                title: app.name.clone(),
-                line: app.app.clone(),
-                words: one.title.clone(),
-                rating: String::new(),
-                proposal: String::new(),
-                apps: vec![app.app.clone()],
-                ..one.clone()
-            };
-            let row = main.permission(&one, set.clone());
-            main.whose(&row, &one, &set);
-            row
-        };
-        ask::unfolds(row, &says, move || apps.iter().map(&alone).collect());
-    }
-
-    // The row of one permission: a line where it cannot be changed, a switch
-    // where it is on or off, else a list. It has a label for its rating only where
-    // something risky is on. The key "folder:" is the button for one folder more. A
-    // folder that the person added has a button at the end of its row, which takes it
-    // off the list, whether it is on or off. Where the app still reaches one that is
-    // off, the row says so.
-    pub fn permission(self: &Rc<Self>, one: &Row, set: Set) -> gtk::Widget {
-        let full = format!("{}\n{}", one.says(), one.apps.join(", "));
-        let full = full.trim().to_owned();
-        let line = match &one.rating[..] {
-            "refused" => &full,
-            _ => &one.line,
-        };
-        let mut about = vec![&line[..], &one.reached, &one.proposal];
-        about.retain(|says| !says.is_empty());
-        let about = &about.join("\n");
-        let risk = if one.risky() { &one.rating } else { "" };
-        let (key, apps, choices) = (one.key.clone(), one.apps.clone(), &one.choices);
-        let values: Vec<_> = choices.iter().map(|c| c.value.clone()).collect();
-        if key == "folder:" {
-            let button = ask::button(&one.title, "");
-            button.set_valign(gtk::Align::Center);
-            button.set_margin_top(12);
-            let main = self.clone();
-            button.connect_clicked(move |_| {
-                let set = set.clone();
-                folder(&main, move |_, at| {
-                    set(&format!("folder:{at}"), &[], "read-only")
-                });
-            });
-            button.upcast()
-        } else if choices.is_empty() {
-            ask::whole(&ask::row(&one.title, about), &full, risk)
-        } else if let Some(now) = values.iter().position(|v| *v == one.value) {
-            if values == ["off", "true"] {
-                let row = ask::switch(&one.title, about, now == 1);
-                row.connect_active_notify(move |row| {
-                    set(&key, &apps, &values[usize::from(row.is_active())]);
-                });
-                ask::whole(&row, &full, risk)
-            } else {
-                let titles: Vec<_> = choices.iter().map(|c| &c.title[..]).collect();
-                let row = ask::choice(&one.title, about, &titles, now);
-                // By its key, as the title can be the name of one of several apps.
-                if let Some(folder) = key.strip_prefix("folder:") {
-                    // The row of several apps and that of one alone stand together.
-                    let of = if apps.is_empty() { "" } else { " of " };
-                    let says = format!(
-                        "Remove the folder {folder:?} from the list{of}{}. The folder itself is \
-                         not deleted from your disk.",
-                        apps.join(", ")
-                    );
-                    // A sign, as at the AppImage locations: beside a long value and a
-                    // label a narrow window has no room for a word.
-                    let remove = gtk::Button::builder()
-                        .icon_name("window-close-symbolic")
-                        .tooltip_text(&says)
-                        .css_classes(["flat", "circular"])
-                        .valign(gtk::Align::Center)
-                        .build();
-                    ask::call(&remove, &says);
-                    let (key, apps, set) = (key.clone(), apps.clone(), set.clone());
-                    let main = self.clone();
-                    remove.connect_clicked(move |_| {
-                        // The second click of a double click would remove the next one.
-                        ask::calm(&main.toasts);
-                        set(&key, &apps, "remove");
-                    });
-                    row.add_suffix(&remove);
-                }
-                row.connect_selected_notify(move |row| {
-                    set(&key, &apps, &values[row.selected() as usize]);
-                });
-                ask::whole(&row, &full, risk)
-            }
-        } else {
-            let why = format!("The window does not know SAM's answer \"{}\".", one.value);
-            ask::row(&one.title, &why).upcast()
         }
     }
 }

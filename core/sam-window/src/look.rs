@@ -1,5 +1,5 @@
 // SAM's own look: its green, whatever accent the desktop has, and the coloured
-// labels that say at a glance how an app is and what it may do.
+// labels that say at a glance how an app is.
 //
 // sam.css holds the styles. One colour has one meaning everywhere: grey is
 // ordinary, green protected, amber "Think twice" or in need of a look, and red
@@ -11,7 +11,6 @@
 // read as the first.
 
 use crate::ask::{rated, risk};
-use crate::call::Row;
 use adw::prelude::*;
 use adw::{gdk, gtk};
 
@@ -24,14 +23,14 @@ pub fn load() {
     }
 }
 
-// A label of the class `kind`, in the colour `tone`, or grey without one. Its
-// tooltip has it whole where the room is too narrow for it.
-fn label(kind: &str, says: &str, tone: &str) -> gtk::Label {
+// A label in the colour `tone`, or grey without one. Its tooltip has it whole where the
+// room is too narrow for it.
+fn label(says: &str, tone: &str) -> gtk::Label {
     let label = gtk::Label::builder()
         .label(says)
         .tooltip_text(says)
         .valign(gtk::Align::Center)
-        .css_classes([kind])
+        .css_classes(["sam-badge"])
         .build();
     if !tone.is_empty() {
         label.add_css_class(tone);
@@ -54,7 +53,7 @@ pub fn state(state: &str) -> gtk::Label {
         // SAM's word, if this window does not know it.
         _ => (state, "sam-warn"),
     };
-    label("sam-badge", says, tone)
+    label(says, tone)
 }
 
 // The colour of each step of ask::risk().
@@ -65,58 +64,10 @@ const TONES: [&str; 4] = ["", "", "sam-warn", "sam-bad"];
 // but only where one line has no room.
 pub fn overall(of: &str, rating: &str) -> gtk::Label {
     let says = format!("{of}{}", rated(rating));
-    let label = label("sam-badge", &says, TONES[risk(rating)]);
+    let label = label(&says, TONES[risk(rating)]);
     label.set_wrap(true);
     label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
     label
-}
-
-// A word of SAM's for a glance at what an app may do, all that it `says` of it, how
-// risky that is (ask::risk), and whether it is only `part` of what it could be, as
-// the app may only read there.
-pub struct Tag {
-    pub word: String,
-    says: String,
-    risk: usize,
-    part: bool,
-}
-
-// Each word that SAM has for what the app may do, in the order of `rows`. Rows of
-// the same word share it, and the riskiest counts.
-pub fn words<'a>(rows: impl IntoIterator<Item = &'a Row>) -> Vec<Tag> {
-    let mut all: Vec<Tag> = vec![];
-    for row in rows.into_iter().filter(|row| !row.label.is_empty()) {
-        let risk = risk(&row.rating);
-        let says = format!("{}: {}", rated(&row.rating), row.words);
-        match all.iter_mut().find(|one| one.word == row.label) {
-            Some(one) => {
-                one.risk = risk.max(one.risk);
-                one.says += &format!("\n{says}");
-            }
-            None => all.push(Tag {
-                word: row.label.clone(),
-                says,
-                risk,
-                // A start option with this very text is no folder.
-                part: row.value == "read-only" && !row.choices.is_empty(),
-            }),
-        }
-    }
-    all
-}
-
-// A label for each of them. An outline alone is for what the app may only read.
-pub fn tags(all: &[Tag]) -> Vec<gtk::Label> {
-    let tag = |one: &Tag| {
-        let tag = label("sam-tag", &one.word, TONES[one.risk]);
-        if one.part {
-            tag.add_css_class("sam-part");
-        }
-        tag.set_tooltip_text(Some(&one.says));
-        tag.update_property(&[gtk::accessible::Property::Description(&one.says)]);
-        tag
-    };
-    all.iter().map(tag).collect()
 }
 
 // Room for labels, which go on in the next line where one is full. A label is

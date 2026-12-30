@@ -3,35 +3,22 @@
   --accent-fg-color: #ffffff;
   --accent-color: var(--success-color);
 }
-.sam-badge, .sam-tag {
-  padding: 1px 8px;
+.sam-badge {
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 0.8em;
-  font-weight: 600;
+  font-weight: 700;
   border: 1px solid rgba(128, 128, 128, 0.6);
   background-color: rgba(128, 128, 128, 0.32);
 }
-.sam-badge { font-weight: 700; padding: 2px 9px; }
 .sam-good { background-color: rgba(38, 162, 105, 0.28); border-color: rgb(38, 162, 105); }
 .sam-warn { background-color: rgba(229, 165, 10, 0.32); border-color: rgb(200, 140, 0); }
 .sam-bad { background-color: rgba(224, 27, 36, 0.3); border-color: rgb(214, 40, 57); }
-.sam-part { background-color: transparent; }
 .sam-square { min-width: 40px; min-height: 40px; padding: 2px; }
-.sam-several > .sidebar-pane { background-color: transparent; box-shadow: none; }
-.sam-several > .content-pane { background-color: var(--sidebar-bg-color); }
 row listview label { min-width: 7em; }
-.sam-several row button label { min-width: 9em; }
 #sam-tight row label { min-width: 0; }
 dialog .labels label { font-weight: bold; opacity: 1; }
 button.sam-leads { margin: 6px 12px; }
-row.sam-alone { padding-left: 24px; }
-button.sam-filter { padding: 2px; min-height: 0; }
-.sam-has .sam-tag { border-width: 2px; }
-.sam-not .sam-tag {
-  background-color: transparent;
-  border-style: dashed;
-  text-decoration-line: line-through;
-}
 .warning .subtitle, .error .subtitle { opacity: 1; }
 button.sam-trash {
   color: rgb(214, 40, 57);
@@ -61,3 +48,46 @@ button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }
 .sam-remove { min-height: 24px; padding: 0 9px; font-weight: normal; }
 .sam-text { padding: 2px 14px 11px 4.2em; }
 #sam-tiny { padding: 0 14px 8px; }
+.sam-heads { padding: 6px 0 4px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+.sam-area { background-color: rgba(128, 128, 128, 0.1); }
+.sam-name { min-width: 14.5em; min-height: 30px; padding: 0 8px 0 12px; }
+.sam-every { min-width: 10.5em; padding: 0 4px 0 12px; }
+#sam-slim.sam-name { min-width: 8em; }
+#sam-slim.sam-every { min-width: 5em; padding: 2px 4px; }
+.sam-cell, .sam-cell > button, .sam-head {
+  min-width: 3.4em;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.sam-odd .sam-sign, .sam-frame {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.sam-frame { min-width: 0.6em; min-height: 0.6em; margin: 0 6px; }
+.sam-way > button { min-height: 24px; padding: 0 4px; font-size: 0.82em; font-weight: normal; }
+.sam-turn { padding: 0; }
+.sam-turn > check {
+  -gtk-icon-source: none;
+  -gtk-icon-size: 20px;
+  min-width: 38px;
+  min-height: 20px;
+  padding: 0;
+  margin: 2px 0;
+  border-radius: 999px;
+  box-shadow: none;
+  background-color: rgb(136, 136, 145);
+  background-image: radial-gradient(circle at center, #ffffff 7.5px, transparent 8.5px);
+  background-size: 20px 20px;
+  background-repeat: no-repeat;
+  background-position: left center;
+}
+.sam-turn > check:indeterminate {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 40%, rgb(136, 136, 145));
+  background-position: center;
+}
+.sam-turn > check:checked {
+  background-color: var(--accent-bg-color);
+  background-position: right center;
+}

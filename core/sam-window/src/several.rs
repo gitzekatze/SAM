@@ -1,21 +1,20 @@
 // "Several Apps", the window's other page, for the permissions of several apps. On the
-// left stand all apps that SAM has, each with a check mark, its labels and how it is,
-// below a search and "Select all"; on the right what the chosen ones may do. A narrow
-// window shows the list first, with a button that leads on. The page stays as it is while
-// the person is at the other one, and is read anew as they come back.
+// left stand all apps that SAM has, each with a check mark and how it is, below a search
+// and "Select all"; on the right a table with what the chosen ones may do (table.rs). A
+// narrow window shows the list first, with a button that leads on. The page stays as it is
+// while the person is at the other one, and is read anew as they come back.
 //
-// One call of sam-jail tells the labels of all apps, and their rows are built only
-// where something in that changed: to choose an app only sets check marks. A second
-// call tells all of the right side, about the chosen apps alone, whether that is one
-// or fifty. It has the settings in groups (Main::settings), with a row for each value
-// that a setting has among them. The page compares no apps and rates nothing: that
-// these are two rows, and how risky each is, comes from sam-jail.
+// One call of sam-jail tells what all apps may do, and the page shows of that what is about
+// the chosen ones. So to choose an app asks nothing, and the search finds an app also by
+// what it may do. The page rates nothing: how risky each row is comes from sam-jail.
 
-use crate::app::{self, Set, Sheet};
-use crate::call::{sam, App, Settings};
+use crate::app::{Set, Sheet};
+use crate::call::{sam, App, Row, Settings};
 use crate::left::{boxed, column, search, text};
-use crate::list::{icon, row};
-use crate::look::{room, state, tags, words, Tag};
+use crate::list::row;
+use crate::look::{room, state};
+use crate::panel::{gives, Page};
+use crate::table::{Does, Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
 use crate::{ask, ID};
@@ -25,23 +24,21 @@ use glib::clone;
 use gtk::accessible::Property;
 use gtk::{CheckButton, ListBoxRow};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 pub struct Several {
     main: Rc<Main>,
     pub split: adw::NavigationSplitView,
     pub seeks: gtk::SearchEntry,
-    // The buttons that leave the apps which are so (Line::is), and those for each
-    // label. The labels of these that are on: whether an app has it, or must not.
+    // The buttons that leave the apps which are so (Line::is).
     are: [gtk::ToggleButton; 3],
-    marks: adw::WrapBox,
-    wants: RefCell<BTreeMap<String, bool>>,
     // "Select all", which is about the apps in sight, and its text; how many are
-    // chosen; and the button that leads to their settings in a narrow window.
+    // chosen, and the button that chooses none; and the one that leads to their settings
+    // in a narrow window.
     every: CheckButton,
     all: gtk::Label,
     count: gtk::Label,
+    clear: gtk::Button,
     leads: gtk::Button,
     list: gtk::ListBox,
     rows: RefCell<Vec<Line>>,
@@ -50,27 +47,26 @@ pub struct Several {
     last: RefCell<String>,
     sets: Cell<bool>,
     pub sheet: Rc<Sheet>,
-    // What sam-jail said of all apps, and what ends the read about the chosen ones.
-    info: RefCell<Option<Settings>>,
-    stop: RefCell<gio::Cancellable>,
+    // What sam-jail said of all apps, or why it did not, once it was asked; and how the
+    // person left the table.
+    info: RefCell<Option<Result<Settings, String>>>,
+    place: Rc<Place>,
 }
 
 // The row of an app, whose ID is the row's name, with what the list says of it, and
-// what it is found by: whether it runs, needs a review or may not start; the words of
-// its labels, unless SAM cannot tell what it may do; and the words that the search
-// finds.
+// what it is found by: whether it runs, needs a review or may not start; and the words
+// that the search finds.
 struct Line {
     app: App,
     row: ListBoxRow,
     check: CheckButton,
     is: [bool; 3],
-    tags: Option<Vec<String>>,
     words: String,
 }
 
 // Makes the page, and puts it beside the other one.
 pub fn new(main: &Rc<Main>) -> Rc<Several> {
-    let seeks = search("Search apps");
+    let seeks = search("Search apps or permissions");
     let three = room(&[]);
     three.set_justify(adw::JustifyMode::Fill);
     three.set_justify_last_line(true);
@@ -92,34 +88,31 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         three.append(&one);
         one
     });
-    let marks = room(&[]);
     let all = text("", &[]);
     let every = CheckButton::builder().child(&all).build();
     let count = text("", &["caption", "dim-label"]);
-    count.set_xalign(1.0);
+    let clear = ask::button("C_lear", "Clear the selection");
     let line = gtk::Box::builder().spacing(8).build();
-    line.append(&every);
     line.append(&count);
+    line.append(&clear);
     let list = boxed("Sandboxed apps");
     let left = column(6, 12);
     left.append(&seeks);
     left.append(&three);
-    left.append(&marks);
+    left.append(&every);
     left.append(&line);
     left.append(&list);
     let leads = ask::button("Change _Them", "");
     leads.set_css_classes(&["pill", "suggested-action", "sam-leads"]);
     let side = adw::ToolbarView::builder().content(&scrolls(&left)).build();
     side.add_bottom_bar(&leads);
-    let content = adw::Bin::builder().width_request(300).build();
+    let content = adw::Bin::new();
     let page = page("Settings", &content, &bar());
     let split = adw::NavigationSplitView::builder()
-        .css_classes(["sam-several"])
         .sidebar(&adw::NavigationPage::new(&side, "Sandboxed apps"))
         .content(&page)
-        .min_sidebar_width(340.0)
-        .max_sidebar_width(10000.0)
-        .sidebar_width_fraction(2.0 / 3.0)
+        .min_sidebar_width(280.0)
+        .max_sidebar_width(280.0)
         .build();
     main.split
         .bind_property("collapsed", &split, "collapsed")
@@ -137,11 +130,10 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         split,
         seeks,
         are,
-        marks,
-        wants: RefCell::default(),
         every,
         all,
         count,
+        clear,
         leads,
         list,
         rows: RefCell::default(),
@@ -149,7 +141,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         sets: Cell::default(),
         sheet: Sheet::new(main, &page, &content),
         info: RefCell::default(),
-        stop: RefCell::default(),
+        place: Rc::default(),
     });
     several.answers();
     several
@@ -184,13 +176,22 @@ impl Several {
             #[weak(rename_to = several)]
             self,
             move |every| {
-                if !several.sets.replace(true) {
-                    let rows = several.rows.borrow();
-                    let shown = rows.iter().filter(|line| line.row.get_visible());
-                    shown.for_each(|line| line.check.set_active(every.is_active()));
-                    drop(rows);
-                    several.chooses();
+                if !several.sets.get() {
+                    let on = every.is_active();
+                    several.chooses(|line| match line.row.get_visible() {
+                        true => on,
+                        false => line.check.is_active(),
+                    });
                 }
+            }
+        ));
+        self.clear.connect_clicked(clone!(
+            #[weak(rename_to = several)]
+            self,
+            move |_| {
+                // The button is grey after that, and cannot keep the keyboard.
+                several.seeks.grab_focus();
+                several.chooses(|_| false);
             }
         ));
         // A click on a row, or Enter, chooses its app alone, with Ctrl turns it beside
@@ -257,16 +258,6 @@ impl Several {
             .collect()
     }
 
-    // What the list says of the apps `ids`.
-    pub fn apps(&self, ids: &[String]) -> Vec<App> {
-        let rows = self.rows.borrow();
-        rows.iter()
-            .map(|line| &line.app)
-            .filter(|app| ids.contains(&app.app))
-            .cloned()
-            .collect()
-    }
-
     // The person chose the app of the row `at`, `alone` or beside the others, or took
     // it out, as `on` says; without that it turns. With Shift all in sight from the
     // last one to it get the same.
@@ -276,36 +267,30 @@ impl Several {
         let to = at.index() as usize;
         let on = on.unwrap_or(!rows[to].check.is_active());
         let last = rows.iter().position(|line| line.row.widget_name() == last);
+        drop(rows);
         let range = last.filter(|_| self.holds(gdk::ModifierType::SHIFT_MASK));
         let from = range.unwrap_or(to);
-        self.sets.set(true);
-        for (at, line) in rows.iter().enumerate() {
-            let within = (from.min(to)..=from.max(to)).contains(&at) && line.row.get_visible();
-            if within || alone {
-                line.check.set_active(within && on);
-            }
-        }
-        drop(rows);
-        self.chooses();
-    }
-
-    // Shows what is chosen now. The settings of before are grey until then, and no
-    // answer about them comes any more. Where the person ends a read that takes long,
-    // the page is read once more, as it would stay grey.
-    fn chooses(self: &Rc<Self>) {
-        self.tells();
-        self.sheet.last.take();
-        self.sheet.greys();
-        let several = self.clone();
-        let (stop, ends) = self.main.late("SAM still looks at your apps…");
-        self.stop.replace(stop.clone()).cancel();
-        glib::spawn_future_local(async move {
-            several.show(&stop).await;
-            if ends() && *several.stop.borrow() == stop {
-                several.sheet.again.set(true);
-                several.main.refresh();
+        let range = from.min(to)..=from.max(to);
+        self.chooses(|line| {
+            match range.contains(&(line.row.index() as usize)) && line.row.get_visible() {
+                true => on,
+                false => !alone && line.check.is_active(),
             }
         });
+    }
+
+    // Has the apps chosen that are so, and shows what they may do.
+    fn chooses(self: &Rc<Self>, is: impl Fn(&Line) -> bool) {
+        self.sets.set(true);
+        for line in &*self.rows.borrow() {
+            line.check.set_active(is(line));
+        }
+        self.tells();
+        self.sheet.last.take();
+        // After a change that is under way all is read and shown anew.
+        if !self.sheet.changes.get() {
+            self.show();
+        }
     }
 
     // Says how many apps are chosen, and how many of these no longer stand in sight, as a
@@ -329,7 +314,7 @@ impl Several {
         self.every.update_property(&[Property::Label(&says)]);
         self.all.set_label(&says);
         let mut says = match chosen {
-            0 => String::new(),
+            0 => "No app selected".into(),
             1 => "1 app selected".into(),
             _ => format!("{chosen} apps selected"),
         };
@@ -338,95 +323,49 @@ impl Several {
         }
         if self.count.label() != says {
             self.count.set_label(&says);
-            let hears = if chosen == 0 {
-                "No app selected"
-            } else {
-                &says
-            };
             let calm = gtk::AccessibleAnnouncementPriority::Medium;
-            self.list.announce(hears, calm);
+            self.list.announce(&says, calm);
         }
+        self.clear.set_sensitive(chosen > 0);
         self.leads.set_sensitive(chosen > 0);
     }
 
     // Leaves the apps in sight that the search finds and that pass each filter.
     fn seek(&self) {
         let seeks = self.seeks.text().trim().to_lowercase();
-        let wants = self.wants.borrow();
         for line in &*self.rows.borrow() {
             let mut are = self.are.iter().zip(line.is);
-            let has = |tags: &Vec<String>| wants.iter().all(|(tag, on)| tags.contains(tag) == *on);
-            let fits = are.all(|(one, is)| is || !one.is_active())
-                && (wants.is_empty() || line.tags.as_ref().is_some_and(has));
+            let fits = are.all(|(one, is)| is || !one.is_active());
             line.row.set_visible(fits && line.words.contains(&seeks));
         }
         self.tells();
     }
 
-    // Builds a button for each label `all` that some app has. Pressed, it leaves the
-    // apps that have it; once more, the others; and then all again. One that is on
-    // stays so, and the one that has the keyboard's focus keeps it.
-    fn filters(self: &Rc<Self>, all: &[Tag]) {
-        let at = self.marks.focus_child().map(|one| one.widget_name());
-        while let Some(old) = self.marks.first_child() {
-            self.marks.remove(&old);
-        }
-        let mut wants = self.wants.borrow_mut();
-        wants.retain(|word, _| all.iter().any(|tag| tag.word == *word));
-        for (tag, label) in all.iter().zip(tags(all)) {
-            label.set_tooltip_text(None);
-            label.remove_css_class("sam-part");
-            let one = gtk::Button::builder().child(&label).build();
-            let word = tag.word.clone();
-            one.set_widget_name(&word);
-            turned(&one, &label, &word, wants.get(&word));
-            self.marks.append(&one);
-            if at.as_ref().is_some_and(|at| *at == word) {
-                focus(&one);
-            }
-            one.connect_clicked(clone!(
-                #[weak(rename_to = several)]
-                self,
-                move |one| {
-                    let mut wants = several.wants.borrow_mut();
-                    match wants.remove(&word) {
-                        None => wants.insert(word.clone(), true),
-                        Some(true) => wants.insert(word.clone(), false),
-                        Some(false) => None,
-                    };
-                    turned(one, &label, &word, wants.get(&word));
-                    drop(wants);
-                    several.seek();
-                }
-            ));
-        }
-    }
-
-    // What sam-jail says of the apps `ids`.
-    async fn asks(&self, ids: &[String], stop: &gio::Cancellable) -> Result<Settings, String> {
-        let args = [&["info".into()], ids].concat();
-        (sam(&self.main.window, &args, stop).await).map_err(|e| e.why)
-    }
-
-    // Reads the labels of all apps, and shows everything anew where something
-    // changed, or was not shown to its end. `stop` ends the read. Where SAM can show
-    // none of them, their rows say how each is.
+    // Reads what all apps may do, and shows everything anew where something changed, or
+    // was not shown to its end. `stop` ends the read. Where SAM can show none of them,
+    // their rows say how each is.
     pub async fn read(self: &Rc<Self>, stop: &gio::Cancellable) {
         let ids = self.ids(true);
-        let info = match ids.is_empty() {
-            true => None,
-            false => self.asks(&ids, stop).await.ok(),
-        };
+        let mut info = None;
+        if !ids.is_empty() {
+            let args = [&["info".into()], &ids[..]].concat();
+            let all = sam::<Settings>(&self.main.window, &args, stop).await;
+            info = Some(all.map_err(|e| e.why));
+        }
         // A change makes this answer an old one, and is read after it.
         if stop.is_cancelled() || self.main.asked.get() || self.sheet.changes.get() {
             return;
         }
+        // Where SAM has one app alone, the rows name none.
+        if let (Some(Ok(info)), [_]) = (&mut info, &ids[..]) {
+            info.rows
+                .iter_mut()
+                .for_each(|row| row.apps.clone_from(&ids));
+        }
         if self.sheet.again.get() || *self.info.borrow() != info {
-            // Until the page shows it (Sheet::shows()).
-            self.sheet.again.set(true);
             self.info.replace(info);
             self.list();
-            self.show(stop).await;
+            self.show();
         }
     }
 
@@ -443,14 +382,12 @@ impl Several {
         self.list.remove_all();
         let mut rows = vec![];
         for app in &shown.apps {
-            // Where SAM has one app alone, the rows name none.
-            let own = info.iter().flat_map(|info| &info.rows);
-            let mut own = own.filter(|row| row.apps.is_empty() || row.apps.contains(&app.app));
-            let has = words(own.clone());
-            let known = own.next().is_some();
-            let plain = match known && has.is_empty() {
-                true => "Only a window, nothing else",
-                false => "",
+            let all = info.iter().flatten().flat_map(|info| &info.rows);
+            let own: Vec<_> = all.filter(|row| row.apps.contains(&app.app)).collect();
+            let has = own.iter().filter(|row| gives(row));
+            let plain = match own.is_empty() || has.clone().any(|row| !row.usual) {
+                true => "",
+                false => "Only the usual",
             };
             let id = if app.app == app.name { "" } else { &app.app };
             let mut is = vec![];
@@ -461,7 +398,7 @@ impl Several {
                 is.push(state(app.is()));
             }
             let (about, cut) = (format!("{id}\n{plain}"), gtk::pango::EllipsizeMode::End);
-            let (row, all, _) = row(&app.icon, &app.name, cut, about.trim(), &is, &tags(&has));
+            let (row, all, _) = row(&app.icon, &app.name, cut, about.trim(), &is);
             let check = CheckButton::builder()
                 .active(chosen.contains(&app.app))
                 .valign(gtk::Align::Center)
@@ -488,13 +425,14 @@ impl Several {
             }
             let state = &app.state[..];
             let fails = app.failed || matches!(state, "broken" | "add-again");
+            let mut words = vec![&app.name[..], &app.app, &app.shown];
+            words.extend(has.map(|row| &row.title[..]));
             rows.push(Line {
                 app: app.clone(),
                 row,
                 check,
                 is: [app.running, state == "review", fails],
-                tags: known.then(|| has.into_iter().map(|tag| tag.word).collect()),
-                words: format!("{}\n{}\n{}", app.name, app.app, app.shown).to_lowercase(),
+                words: words.join("\n").to_lowercase(),
             });
         }
         let says = "Create a sandbox for an AppImage first. Its permissions then appear here.";
@@ -502,94 +440,110 @@ impl Several {
             true => none("No Sandboxed Apps Yet", says, ID),
             false => none(
                 "No Apps Match",
-                "Try another search, or click a label again to change or turn off its filter.",
+                "Try another search, or turn a filter off.",
                 "system-search-symbolic",
             ),
         };
         self.list.set_placeholder(Some(&none));
         self.rows.replace(rows);
-        self.filters(&words(info.iter().flat_map(|info| &info.rows)));
         self.seek();
     }
 
-    // Shows the settings of the chosen apps, however many there are, above them how
-    // risky all of these are together, and what SAM leaves out. `stop` ends the read.
-    async fn show(self: &Rc<Self>, stop: &gio::Cancellable) {
-        let chosen = self.ids(false);
-        if chosen.is_empty() {
-            let says = "Select an app on the left to see what it may access. Select several \
-                        apps to change a permission for all of them at once.";
-            return (self.sheet).shows(&none("Several Apps", says, ID), None, None);
-        }
-        let info = self.asks(&chosen, stop).await;
-        // What the person did meanwhile shows what holds then, and so does the next
-        // read, where somebody asked for it.
-        if stop.is_cancelled() || self.sheet.changes.get() || self.ids(false) != chosen {
-            return;
-        }
-        if self.main.asked.get() {
-            return self.sheet.again.set(true);
-        }
-        let last = self.sheet.place();
-        let shown = adw::PreferencesPage::new();
-        let apps = self.apps(&chosen);
-        match &apps[..] {
-            [app] => ask::alone(&shown, &self.leads(app)),
-            _ => {
-                let says = "Each row shows one permission and the setting that the apps in that \
-                            row have. If the selected apps have different settings for a \
-                            permission, that permission gets one row for each setting. The control \
-                            at the end of a row changes every app in that row; to change one app \
-                            on its own, unfold the row with the arrow. Undo in the bar above takes \
-                            a change back. SAM asks before several apps get something risky, and \
-                            names every app.";
-                shown.add(&ask::leads(&format!("{} Apps Selected", apps.len()), says));
+    // Shows the settings of the chosen apps, however many there are, and above them what
+    // SAM leaves out.
+    fn show(self: &Rc<Self>) {
+        let (chosen, info) = (self.ids(false), self.info.borrow());
+        let bare = |title: &str, says: &str| {
+            (self.sheet).shows(&none(title, says, ID), None, None);
+        };
+        let info = match &*info {
+            _ if chosen.is_empty() => {
+                let says = "Select an app on the left to see what it may access. Select several \
+                            to compare them, and to change them together.";
+                return bare("Several Apps", says);
             }
+            None => {
+                bare("SAM Looks at Your Apps…", "");
+                return self.sheet.again.set(true);
+            }
+            Some(Err(why)) => return bare("SAM Cannot Show the Settings", why),
+            Some(Ok(info)) => of(info, &chosen),
+        };
+        let last = self.sheet.place();
+        let rows = self.rows.borrow();
+        let mut apps: Vec<App> = vec![];
+        for line in rows.iter().filter(|line| line.check.is_active()) {
+            let mut app = line.app.clone();
+            if rows.iter().filter(|one| one.app.name == app.name).count() > 1 {
+                app.name = format!("{} ({})", app.name, app.app);
+            }
+            apps.push(app);
         }
-        let warns = |says: &str, about: &str| {
-            ask::alone(
-                &shown,
-                &ask::signed("dialog-warning-symbolic", &[], says, about),
-            );
+        drop(rows);
+        let page = Page::wide(888.max(400 + 88 * apps.len() as i32));
+        let warns = ask::group("");
+        let warn = |says: &str, about: &str| {
+            warns.add(&ask::signed("dialog-warning-symbolic", &[], says, about));
         };
         let runs = apps.iter().filter(|app| app.running);
-        let runs: Vec<_> = runs.map(|app| &app.app[..]).collect();
+        let runs: Vec<_> = runs.map(|app| &app.name[..]).collect();
         if !runs.is_empty() {
             let runs = runs.join(", ");
-            let says = format!("SAM leaves these out until you close them: {runs}");
-            warns(&says, "");
+            warn(
+                &format!("SAM leaves these out until you close them: {runs}"),
+                "",
+            );
         }
-        for app in apps.iter().filter(|app| !app.says.is_empty()) {
-            warns(&app.says, &format!("{}, {}", app.name, app.app));
+        // SAM knows nothing of what a broken app may do, for example: it has no column.
+        let known = |app: &App| info.rows.iter().any(|row| row.apps.contains(&app.app));
+        for app in &apps {
+            let says = match &app.says[..] {
+                "" if known(app) => continue,
+                "" => "SAM cannot tell what this app may do",
+                says => says,
+            };
+            warn(says, &format!("{}, {}", app.name, app.app));
         }
-        let mut changed = None;
-        match info {
-            Err(why) => warns(&why, ""),
-            // SAM knows nothing of what a broken app may do.
-            Ok(all) if all.rows.is_empty() => {}
-            Ok(mut all) => {
-                ask::overview(&shown, &all);
-                several(&mut all, chosen.len());
-                // The rows of one app name none, and it may no longer be the chosen one
-                // once a dialog closes.
-                let set: Set = Rc::new(clone!(
-                    #[weak(rename_to = several)]
-                    self,
-                    move |key: &str, apps: &[String], value: &str| {
-                        let apps = if apps.is_empty() { &chosen } else { apps };
-                        several.set(key, apps, value);
-                    }
-                ));
-                let waits = |row: &gtk::Widget| {
-                    if runs.len() == apps.len() {
-                        row.set_sensitive(false);
-                    }
-                };
-                changed = (self.main).settings(&shown, &all, &last, &set, &waits);
-                let [block, like] = (self.main).block(&self.ids(false), &set, &waits);
-                ask::alone(&shown, &block);
-                changed = changed.or((last.0 == "like").then_some(like));
-            }
+        if !runs.is_empty() || apps.iter().any(|app| !app.says.is_empty() || !known(app)) {
+            page.add(&warns);
+        }
+        let apps: Vec<_> = apps.iter().filter(|app| known(app)).cloned().collect();
+        let (mut top, mut changed) = (warns.clone().upcast(), None);
+        if !apps.is_empty() {
+            let ids: Vec<_> = apps.iter().map(|app| app.app.clone()).collect();
+            let all = ids.clone();
+            let does: Does = Rc::new(clone!(
+                #[weak(rename_to = several)]
+                self,
+                move |part: &str, key: &str, apps: &[String], value: &str| {
+                    let apps = if apps.is_empty() { &all } else { apps };
+                    several.set(part, key, apps, value);
+                }
+            ));
+            let only = clone!(
+                #[weak(rename_to = several)]
+                self,
+                move |ids: &[String]| several.chooses(|line| ids.contains(&line.app.app))
+            );
+            let table = Table {
+                main: &self.main,
+                apps: &apps,
+                settings: &info,
+                place: &self.place,
+                opens: &self.sheet.opens,
+                last: &last,
+                does: &does,
+                only: Rc::new(only),
+            };
+            (top, changed) = table.shows(&page);
+            let set: Set = Rc::new(move |key: &str, _: &[String], value: &str| {
+                does("", key, &[], value);
+            });
+            let still = apps.iter().all(|app| app.running);
+            let waits = |row: &gtk::Widget| row.set_sensitive(!still);
+            let [block, like] = (self.main).block(&ids, &set, &waits);
+            page.add(&block);
+            changed = changed.or((last.0 == "like").then_some(like));
         }
         // A grey row cannot have the keyboard.
         changed = changed.filter(WidgetExt::get_sensitive);
@@ -611,32 +565,17 @@ impl Several {
         let here = !last.0.is_empty()
             || self.sheet.content.focus_child().is_some()
             || self.split.is_collapsed() && self.split.shows_content();
-        (self.sheet).shows(&shown, changed, here.then(|| shown.clone().upcast()));
+        (self.sheet).shows(&page.bin, changed, here.then_some(top));
     }
 
-    // The row that leads to the page of `app`.
-    fn leads(&self, app: &App) -> impl IsA<gtk::Widget> {
-        let row = ask::row(&app.name, "The same settings as on the app's own page.");
-        row.add_prefix(&icon(&app.icon, 32));
-        let opens = ask::button("Open App _Page", "");
-        opens.set_valign(gtk::Align::Center);
-        opens.set_can_shrink(true);
-        let (main, id) = (self.main.clone(), app.app.clone());
-        opens.connect_clicked(move |_| {
-            main.turns();
-            app::open(&main, &id);
-        });
-        row.add_suffix(&opens);
-        row
-    }
-
-    // Sets one permission of the `apps`, by one question, if any. Its row then gets the
-    // keyboard's focus. SAM itself leaves out the apps that run.
-    fn set(&self, key: &str, apps: &[String], value: &str) {
+    // Sets one permission of the `apps`, by one question, if any. The `part` of its line that
+    // the person used then gets the keyboard's focus. SAM itself leaves out the apps that run.
+    fn set(&self, part: &str, key: &str, apps: &[String], value: &str) {
         let info = self.info.borrow();
-        let about = title(info.as_ref().map_or(&[], |info| &info.rows), key, value);
+        let info = info.as_ref().and_then(|info| info.as_ref().ok());
+        let about = title(info.map_or(&[], |info| &info.rows), key, value);
         let words = [apps, &[format!("{key}={value}")]].concat();
-        self.sheet.last.replace((key.into(), apps.into()));
+        self.sheet.last.replace((key.into(), vec![part.into()]));
         (self.main).alters(Some(self.sheet.clone()), words, about, None);
     }
 }
@@ -649,47 +588,17 @@ fn none(title: &str, says: &str, sign: &str) -> impl IsA<gtk::Widget> {
     none
 }
 
-// Has the button `one` with the `label` for `word` show what it leaves in sight: the
-// apps that have it, where it `wants` that, or the others, or all.
-fn turned(one: &gtk::Button, label: &gtk::Label, word: &str, wants: Option<&bool>) {
-    let (sign, before, after, style) = match wants {
-        None => (
-            "",
-            "Filter: click to show only the apps that have",
-            "",
-            "sam-filter",
-        ),
-        Some(true) => (
-            "✓ ",
-            "Filter on: the list shows only the apps that have",
-            " Click to show only the apps that do not have it.",
-            "sam-has",
-        ),
-        Some(false) => (
-            "✗ ",
-            "Filter on: the list shows only the apps that do not have",
-            " Click to turn this filter off.",
-            "sam-not",
-        ),
-    };
-    label.set_label(&format!("{sign}{word}"));
-    one.set_css_classes(&["flat", "sam-filter", style]);
-    let tip = format!("{before} the permission “{word}”.{after}");
-    one.set_tooltip_text(Some(&tip));
-    one.update_property(&[Property::Label(&tip)]);
-}
-
-// Leaves the settings in `info` that a person sets for several apps at once, and has
-// each row say which value it is about, and for how many of the `all` chosen apps. The
-// rows of one app name no apps, and stay as they are.
-fn several(info: &mut Settings, all: usize) {
-    (info.rows).retain(|row| row.apps.is_empty() || row.scope != "app" && !row.choices.is_empty());
-    for row in info.rows.iter_mut().filter(|row| !row.apps.is_empty()) {
-        let now = row.choices.iter().find(|one| one.value == row.value);
-        let now = now.map_or("", |now| &now.title);
-        row.line = match row.apps.len() {
-            many if many == all => format!("{now} for all {all} selected apps"),
-            many => format!("{now} for {many} of the {all} selected apps"),
-        };
+// What `info` says of the permissions of the apps `ids`. A folder that none of them has in
+// its list has no row.
+fn of(info: &Settings, ids: &[String]) -> Settings {
+    let mut all = info.clone();
+    for row in &mut all.rows {
+        row.apps.retain(|app| ids.contains(app));
     }
+    (all.rows).retain(|row| !row.area.is_empty() && !row.apps.is_empty());
+    let has = |one: &&Row| !one.value.is_empty();
+    let has: Vec<_> = all.rows.iter().filter(has).map(|one| &one.key).collect();
+    let has: Vec<_> = has.into_iter().cloned().collect();
+    (all.rows).retain(|row| !row.key.starts_with("folder:/") || has.contains(&row.key));
+    all
 }
