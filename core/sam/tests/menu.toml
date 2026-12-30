@@ -728,7 +728,9 @@ offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.deskto
 # it without SAM. Turned off, both entries are back, and by the words of `undo`
 # both are hidden again, each with its app's name before what SAM says. Where it is
 # off for the first app already, `undo` names the second alone, and leaves the
-# first as it was. An app that the person removed, with its files kept, is left out.
+# first as it was. That goes back only where the entries are as the change left them,
+# which is in the words of `redo`. An app that the person removed, with its files kept, is
+# left out.
 both = ['''
 format = 1
 ''', '''
@@ -740,12 +742,13 @@ put $menu/one "Exec=$image"; put $menu/other "Exec=$PWD/Two.AppImage"; sums >bef
 off() { "$0" --json set $app $two menu.hide_others=off | tee reply; }
 back() {
     "$0" set $(python3 -c 'import json
-print(*json.load(open("reply"))["data"]["undo"])') >said 2>&1
+data = json.load(open("reply"))["data"]
+print(*data["undo"], "--where", *data["redo"])') >said 2>&1
     brief <said; grep -o '^sam-jail: .*: SAM hid' said
 }
 hidden() { LC_ALL=C ls $menu | grep '[.]sam-appimage'; }
 add | brief; add Two.AppImage | brief; hidden; off; same
-echo; back; hidden; turn off; off; back; hidden
+echo; back; hidden; turn off; off; back; hidden; back
 echo; "$0" remove $two --keep-data 2>&1 | brief; same
 "$0" set $app $two menu.hide_others=true 2>&1 | brief
 ''', '''
@@ -753,7 +756,7 @@ hid one
 hid other
 one.sam-appimage-app-1-0
 other.sam-appimage-two-1-0
-{"data":{"apps":["appimage-app-1","appimage-two-1"],"kept":0,"left_out":[],"running":0,"undo":["appimage-app-1","menu.hide_others=true","appimage-two-1","menu.hide_others=true"]},"ok":true}
+{"data":{"apps":["appimage-app-1","appimage-two-1"],"kept":0,"left_out":[],"redo":["appimage-app-1","menu.hide_others=off","appimage-two-1","menu.hide_others=off"],"running":0,"undo":["appimage-app-1","menu.hide_others=true","appimage-two-1","menu.hide_others=true"]},"ok":true}
 as before
 
 hid one
@@ -764,10 +767,11 @@ sam-jail: appimage-two-1: SAM hid
 one.sam-appimage-app-1-0
 other.sam-appimage-two-1-0
 SAM changed the settings of appimage-app-1
-{"data":{"apps":["appimage-app-1","appimage-two-1"],"kept":0,"left_out":[],"running":0,"undo":["appimage-two-1","menu.hide_others=true"]},"ok":true}
+{"data":{"apps":["appimage-app-1","appimage-two-1"],"kept":0,"left_out":[],"redo":["appimage-two-1","menu.hide_others=off"],"running":0,"undo":["appimage-two-1","menu.hide_others=true"]},"ok":true}
 hid other
 SAM changed the settings of appimage-two-1
 other.sam-appimage-two-1-0
+sam-jail: What was changed since stays as it is: "Hide other menu entries for this AppImage"
 
 back other
 SAM removed the app appimage-two-1 and kept what it saved

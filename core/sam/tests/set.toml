@@ -9,7 +9,10 @@
 # ends with SAM's exit code. The buttons stand in brackets, the second yes last. A
 # question that says it deletes, but should not, or the other way, shows that too. What takes the change of one app back, ask.py shows
 # only where `undo` is in its environment. `back` asks for the change that the last line of the
-# file `reply` names in `undo`. `stored` shows what is on in the permissions file,
+# file `reply` names in `undo`. `does` makes a change for `turn` to take back: that asks
+# for the same, but only where all still is as `redo` in that line says, and keeps the new
+# reply, unless SAM changed nothing. So the next one makes the change again. `other`
+# makes one that neither knows of. `stored` shows what is on in the permissions file,
 # or with "all" each key, `each` what is on for each app that it names, and `led`
 # where the granted folders led when the person confirmed them.
 #
@@ -37,6 +40,16 @@ back() {
 print(*json.load(sys.stdin)["data"]["undo"])')
     first=$1; shift; python3 ask.py "$0" $first $answer true "$@"
 }
+does() { undo=1 redo=1 python3 ask.py "$0" $app yes true "$@" | tee reply; }
+turn() {
+    answer=$1
+    set -- $(tail -n 1 reply | python3 -c 'import json, sys
+data = json.load(sys.stdin)["data"]
+print(*data["undo"], "--where", *data["redo"])')
+    first=$1; shift; undo=1 redo=1 python3 ask.py "$0" $first $answer true "$@" | tee new
+    ! tail -n 1 new | grep -q '"ok": true' || mv new reply
+}
+other() { python3 ask.py "$0" $app yes true "$@" >said || cat said; }
 stored() { python3 stored.py $at/permissions.toml $1; }
 each() { for one in "$@"; do python3 stored.py $apps/$one/permissions.toml; done; }
 led() { grep ^granted $at/record.toml; }
@@ -59,6 +72,8 @@ for line in sam.stdout:
         data = said.get("data") or {}
         for more in ("apps", "left_out", "undo") if "app" in data and "undo" not in os.environ else ():
             data.pop(more, None)
+        if "redo" not in os.environ:
+            data.pop("redo", None)
         for more in "kept", "running":
             data.get(more) or data.pop(more, None)
         print(json.dumps(said, sort_keys=True))
@@ -781,6 +796,163 @@ folder:{root}/listed/b | off |  | refused | place rule 2: the extra folder "{roo
 "ok":true
 ''']
 
+# An undo, and the redo after it: `set` with the words of `undo` and, behind --where,
+# those of `redo`, whose reply holds both again. What gives something risky back asks,
+# and after a no it can be asked again. A setting that somebody changed meanwhile stays
+# as it is, by name, and SAM judges the rest alone: the file manager comes back without a
+# question where the network is on again by then, and only with one where that is off by
+# then. Where nothing is left to take back, the answer says so, and nothing is stored.
+undone = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does network.access=full; turn no; turn no; turn yes; stored
+echo; other desktop.show_in_folder=true; does network.access=off desktop.show_in_folder=off; turn no
+other network.access=full; turn no; stored
+echo; does desktop.show_in_folder=off; other network.access=off; turn no
+other desktop.show_in_folder=true; turn yes; stored
+''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "network.access=full"], "undo": ["appimage-app-1", "network.access=off"]}, "ok": true}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "network.access=off"], "undo": ["appimage-app-1", "network.access=full"]}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "network.access=full"], "undo": ["appimage-app-1", "network.access=off"]}, "ok": true}
+format=1 network.access=full
+
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "desktop.show_in_folder=off", "network.access=off"], "undo": ["appimage-app-1", "desktop.show_in_folder=true", "network.access=full"]}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Harmless] open folders in your file manager
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"note": "What was changed since stays as it is: \"Network access\""}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "desktop.show_in_folder=true"], "undo": ["appimage-app-1", "desktop.show_in_folder=off"]}, "ok": true}
+desktop.show_in_folder=True format=1 network.access=full
+
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "desktop.show_in_folder=off"], "undo": ["appimage-app-1", "desktop.show_in_folder=true"]}, "ok": true}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Harmless] open folders in your file manager
+- [Think twice] have your file manager open any address, also on the network
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"Open the file manager\"", "ok": false}
+desktop.show_in_folder=True format=1
+''']
+
+# A folder that the person added is on at a level, off in the list, or not there at all,
+# and an undo tells each of them from the two others. Nobody loses a folder that they
+# added again meanwhile, and none comes back that somebody took off the list.
+gone = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+mkdir a; own="folder:$PWD/a"; add
+since() { does "$own=$1" >/dev/null; other "$own=$2"; echo "$1, then $2"; turn no; stored; }
+since read-only listed; since read-only remove; other "$own=read-only"
+since listed remove; other "$own=read-only"; since listed read-only
+since remove read-only; since remove listed
+does "$own=remove" >/dev/null; turn no; stored
+''', '''
+read-only, then listed
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"{root}/gone/a\"", "ok": false}
+files.folders_off=['{root}/gone/a'] format=1
+read-only, then remove
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"{root}/gone/a\"", "ok": false}
+format=1
+listed, then remove
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"{root}/gone/a\"", "ok": false}
+format=1
+listed, then read-only
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"{root}/gone/a\"", "ok": false}
+files.extra_folders=[{'path': '{root}/gone/a', 'access': 'read-only'}] format=1
+remove, then read-only
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"{root}/gone/a\"", "ok": false}
+files.extra_folders=[{'path': '{root}/gone/a', 'access': 'read-only'}] format=1
+remove, then listed
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"{root}/gone/a\"", "ok": false}
+files.folders_off=['{root}/gone/a'] format=1
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "folder:{root}/gone/a=listed"], "undo": ["appimage-app-1", "folder:{root}/gone/a=remove"]}, "ok": true}
+files.folders_off=['{root}/gone/a'] format=1
+''']
+
+# The undo of a change to three apps leaves out the one whose setting somebody changed
+# meanwhile, by name, and the others go back. Where that holds for each of them, the
+# answer says so; but not where another one is left out for another reason, as that can
+# change.
+others = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; add Three; does $two $three desktop.gpu=true
+python3 ask.py "$0" $two no true desktop.gpu=off >said
+turn no; each $app $two $three; other $three desktop.gpu=true; turn no
+echo "# mine" >>$at/permissions.toml; turn no | grep -o '"data": [a-z]*'; each $app $two $three
+''', '''
+{"data": {"apps": ["appimage-app-1", "appimage-two-1", "appimage-three-1"], "left_out": [], "redo": ["appimage-app-1", "desktop.gpu=true", "appimage-two-1", "desktop.gpu=true", "appimage-three-1", "desktop.gpu=true"], "undo": ["appimage-app-1", "desktop.gpu=off", "appimage-two-1", "desktop.gpu=off", "appimage-three-1", "desktop.gpu=off"]}, "ok": true}
+{"data": {"apps": ["appimage-app-1", "appimage-three-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"GPU acceleration\""], "redo": ["appimage-app-1", "desktop.gpu=off", "appimage-three-1", "desktop.gpu=off"], "undo": ["appimage-app-1", "desktop.gpu=true", "appimage-three-1", "desktop.gpu=true"]}, "ok": true}
+format=1
+format=1
+format=1
+{"data": {"answer": "changed-since"}, "error": "SAM leaves out appimage-app-1: What was changed since stays as it is: \"GPU acceleration\"\nSAM leaves out appimage-three-1: What was changed since stays as it is: \"GPU acceleration\"", "ok": false}
+"data": null
+desktop.gpu=True format=1
+format=1
+desktop.gpu=True format=1
+''']
+
+# The old text of a start option comes back with the question alone, and one that somebody
+# changed since stays. SAM names that one, and says none of its texts, which may be passwords.
+texts = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does variable:A=old >/dev/null; does variable:A=new >/dev/null; turn no; turn yes; stored
+other variable:A=mine; turn yes; stored
+''', '''
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] start with the variable "A=old", which can weaken the app's own protections or send its data elsewhere
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "variable:A=old"], "undo": ["appimage-app-1", "variable:A=new"]}, "ok": true}
+format=1 launch.variables.A=old
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"variable:A\"", "ok": false}
+format=1 launch.variables.A=mine
+''']
+
+# An app that was removed gets nothing back. One that was added since and has the same ID
+# is judged by its own settings: it gets nothing risky without the question, and keeps
+# what it has where that is another value.
+removed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; does network.access=full >/dev/null; does network.access=off >/dev/null
+"$0" remove $app --yes >said 2>&1; turn yes; add; turn no; stored
+other network.access=full; turn yes; stored
+''', '''
+{"data": null, "error": "SAM has no app appimage-app-1", "ok": false}
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+format=1
+{"data": {"answer": "changed-since"}, "error": "What was changed since stays as it is: \"Network access\"", "ok": false}
+format=1 network.access=full
+''']
+
 # A folder that is off gives the app nothing, but one that is on may hold it. Then the
 # app reaches it all the same, and the row says so, on the page and in the list for a
 # person, by the places to which links lead: of a folder that the person added, and of a
@@ -1307,7 +1479,8 @@ add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/per
 
 # Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
 # them for all apps. So SAM asks where two or more get them, also by an undo, but not
-# where one gets them, whether the others have them already or it is the only one named.
+# where one gets them, whether the others have them already or it is the only one named,
+# or the only one left, as somebody gave them to the other one since.
 nested = ['''
 format = 1
 ''', '''
@@ -1317,6 +1490,8 @@ Name=App
 add; add Two; own=engine.nested_sandboxes
 ask no true $two $own=true; ask no true $own=true; ask no true $two $own=true
 ask no true $two $own=off | tee reply; back no
+echo; does $two $own=true >/dev/null; does $two $own=off; turn no
+python3 ask.py "$0" $two no true $own=true >said; turn no
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
@@ -1327,6 +1502,12 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "redo": ["appimage-app-1", "engine.nested_sandboxes=off", "appimage-two-1", "engine.nested_sandboxes=off"], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
+Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
 ''']
 
 # Where one change goes to several apps and takes from one what SAM proposed for it,
@@ -2415,7 +2596,9 @@ uninstall True []
 # would else take away, with `info` for an app named twice, and with a word that
 # could be no app's ID. And so it is with a preset for an app beside another change,
 # an app's settings for another app or a preset's for another preset, a preset beside
-# an app, and a removal of one that says what to do with files, as a preset has none.
+# an app, and a removal of one that says what to do with files, as a preset has none. The
+# words behind --where name the very apps and settings before it, each with a value, or
+# SAM would change what it was to compare first; a preset has none of them.
 # Its version tells the contract's number, as docs/json.md does.
 help = ['''
 format = 1
@@ -2445,7 +2628,18 @@ for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "
     "set $app like=preset:One desktop.gpu=true" "set $app like=preset:One like=preset:Two" \
     "set $app like=$two" "set $app $two like=$app" "set preset:One like=preset:Two" \
     "set preset:One like=$app network.access=off" "set preset:One $app network.access=off" \
-    "remove preset:One --keep-data" "remove preset:One --yes --yes" "lst --help" "add App.AppImage --help"; do
+    "remove preset:One --keep-data" "remove preset:One --yes --yes" "lst --help" "add App.AppImage --help" \
+    "set $app --where $app desktop.gpu=off" "set $app desktop.gpu=true --where" \
+    "set $app desktop.gpu=true --where desktop.gpu=off" "set $app desktop.gpu=true --where $app" \
+    "set $app desktop.gpu=true --where $app desktop.gpu" "set $app desktop.gpu=true --were $app desktop.gpu=off" \
+    "set $app desktop.gpu=true --where $two desktop.gpu=off" \
+    "set $app desktop.gpu=true --where $app desktop.x11=off" \
+    "set $app desktop.gpu=true --where $app desktop.gpu=off desktop.x11=off" \
+    "set $app desktop.gpu=true desktop.x11=off --where $app desktop.gpu=off" \
+    "set $app $two desktop.gpu=true --where $app desktop.gpu=off" \
+    "set $app desktop.gpu=true --where $app desktop.gpu=off --where $app desktop.gpu=off" \
+    "set $app like=preset:One --where $app like=preset:Two" \
+    "set preset:One desktop.gpu=true --where preset:One desktop.gpu=off"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
@@ -2458,7 +2652,7 @@ tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
   add  list  locations  info  set  presets  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     31 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     45 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True

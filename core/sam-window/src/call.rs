@@ -41,13 +41,15 @@ pub struct Question {
 // The page of an app that SAM does not have yet (new.rs), which only the
 // question about such an app has: a sentence with what the app calls itself, the
 // path of its AppImage, what SAM did with it so far, and what it may do. Where SAM
-// refused the last change, `refused` says why, and all else is as before.
+// refused the last change, `refused` says why, and all else is as before; else `undo` is
+// the answer that takes it back, if it changed anything.
 #[derive(serde::Deserialize)]
 pub struct Page {
     pub calls: String,
     pub shown: String,
     pub says: String,
     pub refused: String,
+    pub undo: Vec<String>,
     #[serde(flatten)]
     pub settings: Settings,
 }
@@ -215,6 +217,7 @@ pub struct Changed {
     #[serde(default)]
     pub kept: usize,
     pub undo: Vec<String>,
+    pub redo: Vec<String>,
 }
 
 // How a start ended: in a few words, why the app failed, if SAM found that,
@@ -381,12 +384,12 @@ pub async fn sam<T: DeserializeOwned>(
 }
 
 // Shows the `notes` of the command `args`, if there are any. Their title names what
-// the command is about, if that is one thing alone.
+// the command is about, if that is one thing alone. Behind --where the same app stands again.
 pub async fn said(parent: &impl IsA<gtk::Widget>, args: &[&OsStr], notes: &[String]) {
     if notes.is_empty() {
         return;
     }
-    let mut about = args[1..].iter();
+    let mut about = args[1..].iter().take_while(|arg| **arg != "--where");
     let next = |arg: &&&OsStr| !arg.to_string_lossy().contains('=');
     let title = match (about.next(), about.find(next)) {
         (Some(of), None) => {

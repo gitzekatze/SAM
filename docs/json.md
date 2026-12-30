@@ -35,6 +35,7 @@ fields and codes do not change it, so skip what you do not know.
 | `refused-place` | A place rule refuses this folder, or this file by this path: `error` says why |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
+| `changed-since` | None of the settings still has the value that `set` was to find there (`--where`). SAM changed nothing |
 | `other-checksum` | The AppImage is not the one that `--checksum` names |
 | `needs-self-unpack` | Only the AppImage's own code could unpack it: `--allow-self-unpack` allows that |
 | `over-limit` | Unpacking took more room, files, memory or time than SAM allows |
@@ -52,7 +53,7 @@ window or for people, and may change or go at any time.
 | Command | Promised | Not promised |
 |---|---|---|
 | `add` | `app`, `name` | `copy`, `entry`, `facts`, `icon`, `other_entries`, `other_entries_all`, `read_only`, `unpacked_by` |
-| `set` | `app`, `apps`, `left_out`, `undo` | `kept`, `running` |
+| `set` | `app`, `apps`, `left_out`, `undo`, `redo` | `kept`, `running` |
 | `review` | `app` | |
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
@@ -119,7 +120,13 @@ window or for people, and may change or go at any time.
   they can read the arguments of any command. After `like=preset:NAME` it holds no
   start option, as a preset changes none. For a folder it can hold `remove`, or
   `listed`, which puts a folder back on the list, switched off.
-- `set` for several apps gives no `app`, but the same three lists as for one app.
+- `redo` holds the same settings with their new values, a variable's too. `set` with the words
+  of `undo`, then `--where` and those of `redo` takes back only what still has these
+  values. A setting that somebody changed since stays as it is, and SAM names it in a
+  line on stderr, or in `left_out` where nothing else is left for one of several apps.
+  With the two lists the other way round, `set` makes the change again. Behind `--where`
+  stand the same apps and settings as before it, or the answer is `usage`.
+- `set` for several apps gives no `app`, but the same four lists as for one app.
   `apps`: the IDs of the apps that SAM changed, at least one, or `ok` is false.
   `left_out`: a sentence for each other app, whose words may change. SAM either
   changed nothing in that app, also where the person chose to change only the others,
@@ -131,7 +138,9 @@ window or for people, and may change or go at any time.
   of them the person chose to leave as they are. `undo`: the words that take the
   change back. Hand them to `set` as they are, each as one argument. SAM judges that
   like any other change, so it may ask again. The list is empty where every app had
-  the same values before. The same change for several apps needs the person's yes
+  the same values before. `redo`: the words that make it again. An app that SAM must
+  review first, as it could not store all of the change, is not in it, but `undo` can
+  name that app all the same. The same change for several apps needs the person's yes
   also where it takes from one what SAM proposed for it, so a script gets the answer
   `needs-yes` then.
 - `info` for several apps is for SAM's own window, so nothing of that reply is
@@ -228,4 +237,7 @@ something of it changed in between, SAM confirms nothing and answers the same
 way again, with what is there now.
 
 `--ask` in place of `--json` is how SAM's window asks the person. It is not
-promised.
+promised. There the question about a new app has a `page`, on which the person may
+change the settings before their yes. After such a change its `undo` is the answer that
+takes the change back: a list of keys, each with its value behind it. SAM judges that
+answer like any other change and asks anew, so it gives nothing without a yes.

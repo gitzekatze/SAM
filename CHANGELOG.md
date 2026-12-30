@@ -16,8 +16,8 @@ words.
   window, `sam-jail-gui`, which shows your apps on the left and the settings
   of the one you choose on the right. `sam-jail help` lists the commands, and
   [docs/json.md](docs/json.md) describes the replies for scripts.
-- Coloured labels in the window say how each app is, for example "Sandboxed". In
-  the Permission Manager they also say what it may do, for example "Full network".
+- Coloured labels in the window say how each app is, for example "Sandboxed". Under
+  "Several Apps" they also say what it may do, for example "Full network".
   Amber and red ones deserve a second look.
 - The window finds your apps by their name, their ID or their file, and shows
   all, the sandboxed ones alone, or those without a sandbox. While something is
@@ -42,12 +42,18 @@ words.
   Do not go back to an older copy of this new SAM after that. It calls each
   app that this one added or updated, or whose files it keeps, broken and advises
   to remove it, which deletes what the app saved.
-- The window has its Permission Manager again: a page with all your sandboxed apps
-  and the labels for what each may do. Choose one app to change its settings, or
-  several to compare them and to change them together, by one question. *Undo*
-  takes the last change back. Filters leave the apps that have a label or do not,
-  run, need a review, or may not start.
-  [The guide](docs/guide.md#see-and-change-what-an-app-may-do) says how.
+- The Permission Manager is back as "Several Apps", the second page of the window
+  beside "One App": all your sandboxed apps and the labels for what each may do.
+  Choose one app to change its settings, or several to compare them and to change them
+  together, by one question. Filters leave the apps that have a label or do not, run,
+  need a review, or may not start.
+  [The guide](docs/guide.md#several-apps-at-once) says how.
+- *Undo* and *Redo* at the top of the window, or Ctrl+Z and Ctrl+Shift+Z, take the
+  changes of your apps' settings back and make them again, one by one. SAM asks again
+  before that gives an app something risky, and leaves what was changed in another way
+  since then. For scripts, the reply of `sam-jail set` has the words for both, and
+  `--where` changes only what still has the values that you name.
+  [The guide](docs/guide.md#undo-and-redo) says what it does not take back.
 - A folder that you added to an app now stays in its list when you switch it
   off, so you can switch it on again. "Remove" at the end of its line takes it off
   the list, and never deletes the folder itself. On the command line,
@@ -58,8 +64,8 @@ words.
   this new SAM can read neither the settings of an app with a folder that is off nor
   a preset with one.
 - You can save the settings of an app as a preset with a name of your own, and
-  give them to other apps: under "My Presets" on an app's page and in the Permission
-  Manager. The page of a new app applies a preset, too. "My Presets" in the menu shows
+  give them to other apps: under "My Presets" on an app's page and under "Several
+  Apps". The page of a new app applies a preset, too. "My Presets" in the menu shows
   them all, where you make, change and delete them. On the command line it is
   `sam-jail set preset:NAME like=ID`, then `sam-jail set ID like=preset:NAME`. SAM
   asks before a preset gives an app anything new, and says what it takes from the app.

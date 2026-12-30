@@ -1,15 +1,15 @@
 #!/usr/bin/python3 -I
-# The other half of the steps in SAM's window (flow.py): in a copy of it beside
-# stand-in.sh, for answers that are late or wrong, and with large text. flow.sh runs
+# The steps that the real sam-jail (flow.py, several.py) cannot show: in a copy of SAM's
+# window beside stand-in.sh, for answers that are late or wrong, and with large text. flow.sh runs
 # it, in the folder it works in.
 import json, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
-    key, label, line_at, line_of, lines, listed, low, named, none, on, page, paints, parts, pick, press, run, see,
-    see_all, since, size, stands, to, top, widen, write, wrong,
+    Mouse, act, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has,
+    in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts,
+    pick, press, run, see, see_all, since, size, stands, step, to, top, view, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -91,7 +91,7 @@ run("grim", "large-text.png")
 go("Update appimage-example-1 by Example-2.AppImage")
 run("grim", "large-text-end.png")
 
-# So has the Permission Manager, here with fifty apps, of which it hears all by one
+# So has the page for several apps, here fifty, of which it hears all by one
 # call of sam-jail. A narrow window shows the list first. "Change Them" leads to the
 # settings, once something is chosen, and from there the way back leads to the list,
 # with the choice kept. One of the apps runs, and one is damaged. The IDs stand in the
@@ -129,7 +129,8 @@ def works(on):
 
 key("F5")
 see("", lambda part: listed(part, ids[-1]), "fifty apps")
-press("Permission Manager")
+view("Several Apps")
+ctrl("f")
 at("Search apps")
 see("Change Them", lambda part: button(part, "Change Them", False))
 go("Select all 50 apps")
@@ -140,10 +141,7 @@ run("grim", "large-text-manager.png")
 press("Change Them")
 see("50 Apps Selected")
 assert calls() == [["info", *ids]] * 2, calls()  # The labels, and then the settings.
-# The keyboard comes along, and F10 does nothing here, as this page has no menu.
-at(f"SAM leaves these out until you close them: {ids[1]}")
-key("F10")
-time.sleep(1)  # More than a menu takes to open.
+# The keyboard comes along.
 at(f"SAM leaves these out until you close them: {ids[1]}")
 see("SAM cannot read it", lambda part: ids[2] in part.get_description())
 see("X11 / XWayland", lambda part: "Off for 20 of the 50 selected apps" in part.get_description())
@@ -304,7 +302,8 @@ key("Escape")
 see("Select all 50 apps")
 
 # The message that takes a change back goes once the person changes something else, also
-# on an app's own page: that would be undone, too.
+# on an app's own page: its button would take that back, and not what it names. A question
+# that got a no is no step.
 on(ids[0], "Tab")
 key("Return")
 see("1 app selected")
@@ -321,12 +320,38 @@ answer("Close", "Return")
 press("Open App Page")
 top("<b> & _x")  # Until then the keyboard is on the same row of the page before it.
 to("X11 / XWayland")
-see("Undo")
+its = f'X11 / XWayland for "Example of {ids[0]}"'
+message(f'SAM changed "Example of {ids[0]}": X11 / XWayland')
+step("Undo", its)
 key("space")
 see("A question")
 time.sleep(1)  # More than the message takes to go, and less than it would stay.
-none("Undo")
+none("SAM changed")
 answer("Cancel", "Escape")
+step("Undo", its)
+
+# It goes, too, once SAM has the app that it names no more: its button would take back the
+# change before, in another app. As here the two call themselves the same, SAM's own names
+# tell them apart, for as long as both are there.
+other = many["data"]["apps"][3]
+other["name"] = f"Example of {ids[0]}"
+write("stand-in/list.json", json.dumps(many))
+write("stand-in/id", other["app"])
+key("F5")
+step("Undo", f"{its} ({ids[0]})")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+message(f'SAM changed "Example of {ids[0]}" ({other["app"]}): X11 / XWayland')
+step("Undo", f"{its} ({other['app']})")
+many["data"]["apps"].remove(other)
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+step("Undo", its)
+time.sleep(1)  # More than the message takes to go, and less than it would stay.
+none("SAM changed")
+run("rm", "stand-in/id")
 key("Escape")
 see("AppImages found")
 gone("Risk of these settings")
@@ -345,7 +370,40 @@ at("Think twice: ")
 time.sleep(1)  # Until nothing moves any more.
 run("grim", "large-text-page.png")
 creates(False)
+
+
+# Where the line `name` ends. The window is 294 pixels high.
+def ends(name):
+    here = [part for part in parts() if part.get_name() == name and line_of(part) is part]
+    return box(here[0]).y + box(here[0]).height
+
+
+# In sight is what the window shows, and not what the toolkit lays out beyond its edge, as
+# the list has less room here than it would like. The wheel over the list brings the last
+# of these lines up: the button waits while its end is just below the edge, and no longer.
+with Mouse() as mouse:
+    mouse.goes(180, 290)
+    while (far := (ends("X11 / XWayland") - 354) // 16) > 0:
+        mouse.turns(far)
+    waited = False
+    while (end := ends("X11 / XWayland")) > 294:
+        if end > 297:  # Nearer to the edge both may round it another way.
+            time.sleep(1)  # More than the button takes to go by it.
+            creates(False)
+            waited = True
+        mouse.turns(1)
+    assert waited, "the line came past the edge at once"
+    creates(True)
+run("grim", "large-text-wheel.png")
+key("Escape")
+gone("Create Sandbox")
+
+# So does the keyboard alone, which has the line that it is on whole in the window.
+run("env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui", "new")
+at("Think twice: ")
+creates(False)
 line_at("Add a Folder…")
+see("sam-jail-gui", lambda _: 0 < ends("Add a Folder…") <= 295, "the line is in the window")
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and low(part))
 see("Create Sandbox", lambda part: button(part, "Create Sandbox", True) and places())
 key("Escape")
@@ -370,9 +428,12 @@ write("stand-in/new.json", replies)
 # All has room, too, on the page of an app whose settings are each on, Dangerous, and have
 # all that SAM can say of one. A piece of advice brings the setting that it speaks of into sight. A
 # start option is on, whatever its text
-# says, also "off".
+# says, also "off". SAM's own name for an app can be one word as long as SAM allows: the
+# head of the page has all of it, and gets no wider by it.
+word = f"appimage-{'w' * 64}-1"
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
+most["data"]["app"] = word
 for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
@@ -384,6 +445,7 @@ write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
+label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
 see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
@@ -482,6 +544,12 @@ gui = subprocess.Popen(["stand-in/sam-jail-gui"])
 press("Cancel")
 see("SAM Cannot Read Its Apps")
 see("You ended SAM's look before it was done.")
+view("Several Apps")  # Who turns to a page has SAM look anew.
+see("SAM has no list of your apps yet")
+view("One App")
+press("Cancel")
+time.sleep(1)  # More than SAM takes to end that look: the page is the same as before.
+see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")
 see("Apps cannot run on this computer yet")
@@ -700,6 +768,95 @@ answer("Cancel", "Escape")
 run("rm", "stand-in/fails")
 back("appimage-example-1")
 
+# A question that comes while the person looks at the page for several apps waits on the
+# other one, and leaves the keyboard here.
+size()
+run("touch", "stand-in/slow")
+run("stand-in/sam-jail-gui", "new")
+to("Network access")
+key("space")
+view("Several Apps")
+ctrl("f")
+at("Search apps")
+run("rm", "stand-in/slow")
+time.sleep(1)  # More than SAM's answer takes, and the toolkit to place the keyboard.
+at("Search apps")
+view("One App")
+see("Think twice: Network access, X11 / XWayland")
+press("Back")
+gone("Create Sandbox")
+
+
+# Where each button `name` lies, once so `many` of them work and none moves any more.
+# Two can lie at the same place.
+def rests(name, many=1):
+    looks = []
+
+    def fits(_):
+        looks.append([box(part) for part in parts() if button(part, name, True)])
+        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
+
+    see("sam-jail-gui", fits, f"{many} × {name} at rest")
+    return looks[-1]
+
+
+# Clicks twice, as fast as a hand does, where the button `name` at `above` lies over the one
+# at `below`.
+def twice(name, above, below):
+    left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
+    head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
+    both = f'"{name}" lies over the other button by no more than 8 pixels, so no double click can meet both'
+    assert right - left > 8 and foot - head > 8, f"{both}: {above}, {below}"
+    with Mouse() as mouse:
+        mouse.twice((left + right) // 2, (head + foot) // 2)
+
+
+# Whether the person turns to the page for several apps in this very look.
+def turns_away(_):
+    return any(leads_to(part, "Several Apps") and act(part) for part in parts())
+
+
+# No time counts for the button while nobody sees its page: not behind that other page, to
+# which the person turns as soon as this one is there, and not beneath a dialog.
+run("stand-in/sam-jail-gui", "new")
+see("Not sandboxed yet", turns_away, "turn away at once")
+see("Search apps")
+time.sleep(1)  # More than the button waits.
+before = since()
+view("One App")
+creates(True)
+print(f"{since():6.1f} ok   seconds from the way back to the button:", since() - before)
+assert since() - before > 0.5
+run("touch", "stand-in/slow")
+to("Network access")
+key("space")
+key("F10 Up Up Return")
+see("Sandboxed AppImage Manager")
+run("rm", "stand-in/slow")
+see("Think twice: Network access, X11 / XWayland")
+time.sleep(1)  # More than the button waits.
+creates(False)
+key("Escape")
+gone("Sandboxed AppImage Manager")
+creates(True)
+
+# A double click on that dialog's close button is no yes to the button beneath it. In a
+# window this wide the one lies above the other, and as the dialog stands in the middle, the
+# window's height brings the two together.
+size("730x860")
+key("F10 Up Up Return")
+see("Sandboxed AppImage Manager")
+above, below = max(rests("Close"), key=lambda one: one.y), rests("Create Sandbox")[0]
+size(f"730x{860 + 2 * below.y + below.height - 2 * above.y - above.height}")
+twice("Close", max(rests("Close"), key=lambda one: one.y), rests("Create Sandbox")[0])
+gone("Sandboxed AppImage Manager")
+time.sleep(1)  # More than the yes takes.
+creates(True)
+size()
+press("Back")
+gone("Create Sandbox")
+size("480x860")
+
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
 # are.
 run("touch", "stand-in/slow")
@@ -716,15 +873,16 @@ none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
 # does so beneath a message, after which the keyboard is there. A preset is a change
-# like any other, and the keyboard stays where the person applied it.
-for message in False, True:
+# like any other, and once the person saw what is risky, the keyboard stays where they
+# applied it.
+for beneath in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
     to("Network access")
-    if message:
+    if beneath:
         run("touch", "stand-in/slow")
     key("space")
-    if message:
+    if beneath:
         run("stand-in/sam-jail-gui", "second")
         see("SAM Did Not Take the File")
         run("rm", "stand-in/slow")
@@ -734,6 +892,8 @@ for message in False, True:
     see("Think twice: Network access, X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
+    line_at("X11 / XWayland")
+    creates(True)
     press("Apply the preset")
     at(applies, "Offline")
     assert '["like","preset:Offline"]' in open("stand-in/answer").read()
@@ -791,6 +951,63 @@ see("SAM Has Something to Say About")
 answer("Close", "Return")
 at("X11 / XWayland", "Off")
 gone("Said after")
+
+# To take that back is a change like any other: sam-jail gets the words that it gave for
+# it, and those for what has to stand still, and asks. Where it fails, the step stays. Nor
+# does a second one begin while SAM works on the first. What SAM says of it names the app,
+# whose page may not be open.
+its = 'X11 / XWayland for "Example"'
+back_to, still_is = ([ids[0], f"desktop.x11={value}"] for value in ("off", "true"))
+step("Undo", its)
+run("touch", "stand-in/fails", "stand-in/slow")
+asked = len(calls())
+press("Undo")
+press("Allow")
+gone("A question")
+press("Undo")
+run("rm", "stand-in/slow")
+see("It failed")
+see('SAM Did Not Finish the Change of "Example"')
+answer("Close", "Return")
+run("rm", "stand-in/fails")
+assert calls()[asked:] == [["set", *back_to, "--where", *still_is]], calls()[asked:]
+step("Undo", its)
+for by, says in ("Undo", "Undone"), ("Redo", "Done again"):
+    press(by)
+    press("Allow")
+    see('SAM Has Something to Say About "appimage-example-1"')
+    answer("Close", "Return")
+    message(f"{says}: {its}", back=False)
+
+# The page of a new app has steps of its own, so the message about a change that ends only
+# once that page is there offers nothing.
+run("touch", "stand-in/slow")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+gone("A question")
+run("stand-in/sam-jail-gui", "new")
+see("Not sandboxed yet")
+run("rm", "stand-in/slow")
+answer("Close", "Return")
+message('SAM changed "Example": X11 / XWayland', back=False)
+step("Undo")
+key("Escape")
+gone("Create Sandbox")
+pick("appimage-example-1")
+top("<b> & _x")
+step("Undo", its)
+
+# A start option is no step, as its old text may be a password: the message offers nothing,
+# and the bar goes on naming the step before.
+write("stand-in/key", "variable:TOKEN")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+message('SAM changed "Example": X11 / XWayland', back=False)
+step("Undo", its)
+run("rm", "stand-in/key")
 
 # Enter and Escape mean no. What SAM said before a question stands with it, after
 # what it is about, and the last line above the list, once.
@@ -935,17 +1152,19 @@ time.sleep(1)  # More than a page takes to come.
 see("New preset")
 gone("Said after")  # The app's page. The toolkit still tells of a page that another one replaced.
 
-# So does the page beneath the Permission Manager, which was open before that yes.
+# So does who turned to the other page before that yes, and the page that was open on this
+# one.
 gone('SAM updated "Example"')
 run("touch", "stand-in/late")
 press(update)
-press("Permission Manager")
-at("Search apps")
+view("Several Apps")
+see("Search apps")
 run("rm", "stand-in/late")
 press("Allow")
 see('SAM updated "Example"')
 time.sleep(1)  # More than a page takes to come.
-press("Back to the AppImages")
+see("Search apps")
+view("One App")
 see("New preset")
 key("Escape")
 see("Said after")
@@ -1126,19 +1345,6 @@ for pixels in "480x860", "1180x800":
 see("Select an AppImage")
 
 
-# Where each button `name` lies, once so `many` of them work and none moves any more.
-# Two can lie at the same place.
-def rests(name, many=1):
-    looks = []
-
-    def fits(_):
-        looks.append([box(part) for part in parts() if button(part, name, True)])
-        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
-
-    see("sam-jail-gui", fits, f"{many} × {name} at rest")
-    return looks[-1]
-
-
 # The question of an update can come above another one, which had its half second before.
 # Who gives the upper one a yes by a double click says nothing to the lower one.
 write("stand-in/info.json", replies)
@@ -1151,14 +1357,9 @@ key("space")
 rests("Allow")
 run("rm", "stand-in/late")
 below, above = rests("Allow", 2)
-left, right = max(above.x, below.x), min(above.x + above.width, below.x + below.width)
-head, foot = max(above.y, below.y), min(above.y + above.height, below.y + below.height)
-both = f"The two buttons \"Allow\" overlap by no more than 8 pixels, so no double click can meet both: {above}, {below}"
-assert right - left > 8 and foot - head > 8, both
-with Mouse() as mouse:
-    mouse.twice((left + right) // 2, (head + foot) // 2)
-    see('SAM updated "Example"')
-    time.sleep(1)  # More than a second yes takes.
+twice("Allow", above, below)
+see('SAM updated "Example"')
+time.sleep(1)  # More than a second yes takes.
 see("Allow", lambda part: button(part, "Allow", True))
 press("Cancel")
 gone("A question")

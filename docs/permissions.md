@@ -384,7 +384,9 @@ More on controllers:
 - **Without it:** The keys usually do nothing in this app, and the screen may go dark
   during a film.
 - **Good to know:** Useful for players and browsers. Some apps answer the keys only
-  from their second start on, once SAM knows the name that they use.
+  from their second start on, once SAM knows the name that they use. Without
+  "Network access" this is a narrow way out, for example by the address of a
+  picture that your desktop loads.
 
 ### Input method
 

@@ -741,27 +741,30 @@ pub fn page(
     page
 }
 
-// The settings `asked` of a new app with `key` set to `value`, or with what a preset
-// holds (wanted()), as set() does it, but with all places judged anew, as an add
-// stores them all; and where each folder led in `asked`, by its name, as the change
-// may have put another in front of it. A folder that is new there led nowhere else.
-// HIDE is no part of `asked`, so a change of it would be lost.
+// The settings `asked` of a new app with `changes`, each a key and its value, or with
+// what a preset holds (wanted()), as set() does it, but with all places judged anew, as
+// an add stores them all; and where each folder led in `asked`, by its name, as the
+// change may have put another in front of it. A folder that is new there led nowhere
+// else. Last come the changes that take these back, each key with its value behind it
+// (now()). HIDE is no part of `asked`, so a change of it would be lost.
 pub fn changed(
     host: &Host,
     asked: &Asked,
-    key: &str,
-    value: &str,
-) -> Result<(Asked, Vec<String>), Error> {
-    if key == HIDE {
+    changes: &[(&str, &str)],
+) -> Result<(Asked, Vec<String>, Vec<String>), Error> {
+    if changes.iter().any(|change| change.0 == HIDE) {
         return Err(failed(format!(
             "SAM can set \"{HIDE}\" once it has the app"
         )));
     }
     let mut then = asked.permissions.clone();
     let presets = &mut BTreeMap::new();
-    for (key, to) in wanted(host.home(), &then, &[(key, value)], presets)? {
-        put(&mut then, &key, to)?;
+    let changes = wanted(host.home(), &then, changes, presets)?;
+    for (key, to) in &changes {
+        put(&mut then, key, to)?;
     }
+    let [was, is] = [&asked.permissions, &then].map(|of| now(Path::new(""), of, &changes));
+    let undo = was.difference(&is).flatten().cloned().collect();
     let then = Asked::of(host, toml::to_string(&then).map_err(failed)?)?;
     let places = |of: &Asked| iter::zip(folders(&of.permissions), of.judged.granted());
     let before = places(&then).map(|(folder, now)| {
@@ -769,7 +772,7 @@ pub fn changed(
         was.map_or(now, |was| was.1)
     });
     let before = before.collect();
-    Ok((then, before))
+    Ok((then, before, undo))
 }
 
 // The rows of an app with `permissions` that may do what `always` says anyway,
@@ -1080,12 +1083,12 @@ fn set_to(permissions: &Permissions, key: &str) -> &'static str {
     choices[value(permissions, key, choices)].0
 }
 
-// Each setting that `changes` name, as KEY=VALUE, with the value it has now in an
-// app with the folder `app` and with `permissions`. For a folder that is not on, this
-// is "listed" where it is off in the app's list, and "remove" where it is not there,
-// so that `undo` gives back the one or the other. No row has these two values. One that
-// a file by hand names twice has the lesser level, as in the box.
-fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTreeSet<String> {
+// Each setting that `changes` name, by its key, with the value it has now in an app
+// with the folder `app` and with `permissions`. For a folder that is not on, this is
+// "listed" where it is off in the app's list, and "remove" where it is not there, so
+// that `undo` gives back the one or the other. No row has these two values. One that a
+// file by hand names twice has the lesser level, as in the box.
+fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTreeSet<[String; 2]> {
     let has = |(key, _): &(String, _)| {
         let mut starts = permissions.launch.starts();
         let to = match &key[..] {
@@ -1102,7 +1105,7 @@ fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTr
                 None => set_to(permissions, key),
             },
         };
-        format!("{key}={to}")
+        [key.clone(), to.into()]
     };
     changes.iter().map(has).collect()
 }
@@ -1452,19 +1455,27 @@ impl Change {
 }
 
 // Apps, by the IDs that the person named, and the changes to each of them, each a key
-// and its value as info() gives them, or in their place a preset (wanted()).
-pub type Changes<'a> = (Vec<&'a str>, Vec<(&'a str, &'a str)>);
+// and its value as info() gives them, or in their place a preset (wanted()). Last comes
+// for an undo, else empty, each of these keys with the value that it must still have,
+// as now() gives it.
+pub type Changes<'a> = (
+    Vec<&'a str>,
+    Vec<(&'a str, &'a str)>,
+    Vec<(&'a str, &'a str)>,
+);
 
 // What became of the changes to several apps: the IDs of the `apps` that SAM
 // changed; a sentence on each that it left out, with why, or of whose change it
 // could not store all, with what holds for it now (`left_out`); the words that
 // take the changes back, as `sam-jail set` reads them (`undo`): for each app that
-// has another value now its ID and the old one of each setting; and what SAM has
-// to `tell` beside that: what a preset took where SAM asked nothing, the reasons for
-// which a folder granted read-write is shown read-only, which folder that an app got is
-// not there, and what it says of the menu entries of others that it hid, did not hide,
-// or cannot bring back, by a change of HIDE. `running` and `kept` are how many of the
-// apps left out run, and how many the person kept as they were.
+// has another value now its ID and the old one of each setting; the same with the new
+// ones (`redo`), but not of an app whose settings SAM cannot read by now; and what SAM
+// has to `tell` beside that: what stays, as somebody changed it since, what a preset
+// took where SAM asked nothing, the reasons for which a folder granted read-write is
+// shown read-only, which folder that an app got is not there, and what it says of the
+// menu entries of others that it hid, did not hide, or cannot bring back, by a change of
+// HIDE. `running` and `kept` are how many of the apps left out run, and how many the
+// person kept as they were.
 #[derive(Default)]
 pub struct Changed {
     pub apps: Vec<String>,
@@ -1472,6 +1483,7 @@ pub struct Changed {
     pub running: usize,
     pub kept: usize,
     pub undo: Vec<String>,
+    pub redo: Vec<String>,
     pub tell: Vec<String>,
 }
 
@@ -1512,6 +1524,12 @@ pub struct Changed {
 // and names that app and what it loses. The person may then keep these apps as they
 // are, where another one is left (`agreed` returns true). What each app gets by words
 // of its own, as in `undo`, is no such case.
+//
+// An undo may only take back what the change made. So a setting that has another value
+// by now than `all` says it must have stays as it is, and SAM names it. That is compared
+// under the lock, and what is left is judged and asked about as if the person had named
+// only that. Where nothing is left for any app, the answer is "changed-since". A caller
+// can so tell that from an app left out as it runs, for which the words help later.
 pub fn set(
     host: &Host,
     all: &[Changes],
@@ -1523,13 +1541,15 @@ pub fn set(
         .find(|k| *k == "like" || k.starts_with("folder:") || k.starts_with("files.user_folders."));
     let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
-    let (home, one) = (host.home(), matches!(all, [(ids, _)] if ids.len() == 1));
+    let (home, one) = (host.home(), matches!(all, [(ids, ..)] if ids.len() == 1));
     // `lost` holds what apps lose and who these are, first all but what SAM proposed.
     let mut lost: [BTreeMap<_, Vec<_>>; 2] = Default::default();
     // `nested` is how many apps get NESTED.
     let (mut presets, mut stays, mut nested) = (BTreeMap::new(), vec![], 0);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
-    for (ids, changes) in all {
+    let mut since = 0;
+    let answer = "changed-since";
+    for (ids, changes, still) in all {
         for named in ids {
             let mut judged = || {
                 let id = AppId::there(home, named)?;
@@ -1539,8 +1559,21 @@ pub fn set(
                 })?;
                 let (mut record, was, _) = Record::kept(home, &id, true)?;
                 let like = changes.iter().any(|c| c.0 == "like");
-                let changes = wanted(home, &was, changes, &mut presets)?;
+                let mut changes = wanted(home, &was, changes, &mut presets)?;
+                let is = now(&id.folder(home), &was, &changes);
+                let other = |s: &(&str, &str)| !is.contains(&[s.0.into(), s.1.into()]);
+                let other: Vec<_> = still.iter().filter(|s| other(s)).map(|s| s.0).collect();
+                changes.retain(|change| !other.contains(&&*change.0));
+                let title = |key: &&str| quoted(title(key.trim_start_matches("folder:")));
+                let titles: Vec<_> = other.iter().map(title).collect();
+                let why = "What was changed since stays as it is: ".to_owned() + &titles.join(", ");
+                if changes.is_empty() {
+                    since += 1;
+                    return Err(Error::Declined { answer, why });
+                }
                 let mut change = Change::new(host, &was, &record.granted, &changes)?;
+                let note = &mut change.read_only;
+                note.extend((!other.is_empty()).then_some(why));
                 let proposed = if ids.len() > 1 { &record.proposed } else { "" };
                 let proposed = Permissions::parse(proposed).unwrap_or_default();
                 let takes = takes(&was, &proposed, &changes);
@@ -1688,22 +1721,22 @@ pub fn set(
         // None where the check does not fit now, or SAM cannot read them.
         let has = Record::kept(home, id, true).map(|(_, is, _)| now(&app, &is, changes));
         let has = has.unwrap_or_default();
-        let undo: Vec<_> = had.difference(&has).cloned().collect();
-        if !undo.is_empty() {
-            done.undo.push(name.into());
-            done.undo.extend(undo);
+        for (words, of, not) in [(&mut done.undo, &*had, &has), (&mut done.redo, &has, &*had)] {
+            let other: Vec<_> = of.difference(not).map(|now| now.join("=")).collect();
+            if !other.is_empty() {
+                words.push(name.into());
+                words.extend(other);
+            }
         }
         match stored {
             Ok(()) => done.apps.push(name.into()),
             Err(why) => {
                 // A stored text may be a password, so of that the key alone. To a person
                 // a folder is off, whether it is in the app's list or not.
-                let has = has.iter().map(|now| match now.split_once('=') {
-                    Some((key, text)) if takes_text(key) && !text.is_empty() => key.into(),
-                    _ => {
-                        let off = now.strip_suffix("=listed").or(now.strip_suffix("=remove"));
-                        off.map_or(now.clone(), |key| format!("{key}=off"))
-                    }
+                let has = has.iter().map(|[key, to]| match &to[..] {
+                    text if takes_text(key) && !text.is_empty() => key.clone(),
+                    "listed" | "remove" => format!("{key}=off"),
+                    to => format!("{key}={to}"),
                 });
                 let has = match &has.collect::<Vec<_>>()[..] {
                     // Only the text is the new one, so the check of the record does not fit.
@@ -1735,8 +1768,10 @@ pub fn set(
         };
         done.tell.extend(tell.into_iter().map(line));
     }
+    let why = done.left_out.join("\n");
     match done.apps.is_empty() {
-        true => Err(failed(done.left_out.join("\n"))),
+        true if since == done.left_out.len() => Err(Error::Declined { answer, why }),
+        true => Err(failed(why)),
         false => Ok(done),
     }
 }

@@ -3,7 +3,7 @@
 
 use crate::ask;
 use crate::call::{sam, Doctor, Log};
-use crate::window::{focus, page, Main};
+use crate::window::{bar, focus, page, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use std::rc::Rc;
@@ -35,10 +35,10 @@ pub fn log(main: &Rc<Main>, id: &str) {
         let text = text.text(&start, &end, false);
         copy.clipboard().set_text(&text);
     });
-    let header = adw::HeaderBar::new();
+    let header = bar();
     header.pack_end(&copy);
     header.pack_end(&which);
-    main.whole.pop();
+    main.turns();
     main.clear();
     // Else this computer could not be shown again, as it would lie below.
     if main.shows("computer") {

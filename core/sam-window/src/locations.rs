@@ -127,7 +127,7 @@ impl Main {
             match sam::<Locations>(&self.window, &args, &stop).await {
                 _ if stop.is_cancelled() => break,
                 Ok(mut done) => {
-                    let there = self.several.borrow().is_none() && self.aside();
+                    let there = self.several().is_none() && self.aside();
                     let stays = there && self.keyboard() == at;
                     // What a read that began before this one brings is older.
                     self.asked.set(true);

@@ -17,6 +17,7 @@
 use crate::call::{in_terminal, said, sam, until, App, Ended, Failed, Info, Row, Settings};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
+use crate::undo::title;
 use crate::window::{below, focus, grey, Main, Run};
 use crate::{ask, pages};
 use adw::prelude::*;
@@ -51,9 +52,7 @@ pub struct Sheet {
     // Whether it is to be built again though nothing changed, for the keyboard's
     // focus.
     pub again: Cell<bool>,
-    // Whether a change is under way, and what was changed last: its row has the
-    // keyboard's focus once the page is built anew.
-    pub changes: Cell<bool>,
+    // What was changed last: its row has the keyboard's focus once the page is built anew.
     pub last: RefCell<Last>,
     // The settings whose explanation the person opened.
     pub opens: Marks,
@@ -110,7 +109,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
     let content = adw::Bin::builder().sensitive(false).build();
     let banner = ask::banner("");
     banner.set_button_label(Some("_Close the App"));
-    let (page, head) = head::page(id, &below(&banner, &content), false);
+    let (page, head) = head::page(main, id, &below(&banner, &content), false);
     let kept = "Remove the app and all that it saved. SAM asks first; the AppImage file stays.";
     let remove = head::bin("Remove…", kept);
     let launch = head::main("Lau_nch", "media-playback-start-symbolic", "Start the app");
@@ -144,7 +143,7 @@ pub fn open(main: &Rc<Main>, id: &str) {
     remove.connect_clicked(clone!(
         #[weak]
         app,
-        move |_| app.change(&["remove", &app.id])
+        move |_| app.change("remove")
     ));
     launch.connect_clicked(clone!(
         #[weak]
@@ -172,39 +171,10 @@ impl Sheet {
             page: page.clone(),
             content: content.clone(),
             again: Cell::default(),
-            changes: Cell::default(),
             last: RefCell::default(),
             opens: Marks::default(),
             top: glib::WeakRef::default(),
         })
-    }
-
-    // Has sam-jail make the change `args`, and gives what comes of it. The page is
-    // grey from now on, as SAM changes one thing at a time, and until whoever asked
-    // has it read and shown anew. Nobody can take back the change before it any more, as
-    // that could undo this one, too.
-    pub fn runs<T: DeserializeOwned>(
-        self: &Rc<Self>,
-        args: Vec<String>,
-    ) -> impl Future<Output = Result<T, Failed>> {
-        if let Some(ends) = self.main.undo.take() {
-            ends();
-        }
-        self.changes.set(true);
-        self.greys();
-        let sheet = self.clone();
-        let ends = self.main.works("SAM still works on this change…", None, 2);
-        async move {
-            let never = gio::Cancellable::new();
-            let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
-            let (window, mut notes) = (&sheet.main.window, vec![]);
-            let done = until(window, &args, &never, &mut notes, None, &|_| {}).await;
-            // Before the person reads what SAM says of a change that is done.
-            ends();
-            said(window, &args, &notes).await;
-            sheet.changes.set(false);
-            done
-        }
     }
 
     // Turns the page grey, until it is shown anew. The keyboard leaves it first: the
@@ -221,7 +191,8 @@ impl Sheet {
     // focus, also where the keyboard has not come to it yet from the left, or else the
     // one at the `top`. But where the person is on the left side, the focus stays there,
     // unless this page is grey: it is new then, or changed, and a question that closed
-    // above a grey page leaves the focus on the left.
+    // above a grey page leaves the focus on the left. Undo, Redo and what turns to this
+    // page keep it in any case.
     pub fn shows(
         &self,
         shown: &impl IsA<gtk::Widget>,
@@ -230,9 +201,10 @@ impl Sheet {
     ) {
         let opens = changed.is_none();
         let aside = opens && self.content.get_sensitive() && self.main.aside();
+        let aside = aside || self.main.keeps();
         self.content.set_child(Some(shown));
         self.top.set(top.as_ref());
-        // Beneath the log, or the Permission Manager, it would take the keyboard from
+        // Beneath the log, or the page for several apps, it would take the keyboard from
         // there: it is built again as the person comes back. Until then it is grey,
         // and the head's buttons with it, or the keyboard would come to one of them
         // on the way.
@@ -286,7 +258,7 @@ impl AppPage {
         let info = sam::<Info>(&window, &args, stop).await;
         match info {
             // A change makes this answer an old one, and is read after it.
-            _ if self.sheet.changes.get() || self.main.asked.get() => {}
+            _ if self.main.changes.get() > 0 || self.main.asked.get() => {}
             // The person went back meanwhile.
             _ if !self.stays() => {}
             Ok(mut info) => {
@@ -366,7 +338,7 @@ impl AppPage {
                 }
                 return;
             }
-            let started = main.says(&format!("SAM starts {id}"));
+            let started = main.says(&format!("SAM starts {id}"), false);
             let own = Rc::new(());
             let heard = |note: Option<&str>| {
                 if let Some(note) = note {
@@ -418,7 +390,7 @@ impl AppPage {
     // Goes the way that leads on from SAM's word `to`, or to the app's log.
     fn leads(self: &Rc<Self>, to: &str) {
         match to {
-            "review" => self.change(&["review", &self.id]),
+            "review" => self.change("review"),
             "add-again" => {
                 let shown = self.shown.borrow();
                 let path = shown.as_ref().map(|now| PathBuf::from(&now.info.path));
@@ -511,16 +483,34 @@ impl AppPage {
     // Changes one permission, of whose line the `part` then gets the keyboard's focus.
     fn set(self: &Rc<Self>, key: &str, part: &[String], value: &str) {
         self.sheet.last.replace((key.to_owned(), part.to_vec()));
-        self.change(&["set", &self.id, &format!("{key}={value}")]);
+        let shown = self.shown.borrow();
+        let rows = shown
+            .as_ref()
+            .map_or(&[][..], |now| &now.info.settings.rows);
+        let about = title(rows, key, value);
+        drop(shown);
+        let words = vec![self.id.clone(), format!("{key}={value}")];
+        let done = self.main.sets(Some(&self.sheet), words, about, None);
+        self.ends("Change", done);
     }
 
-    // Has sam-jail change the app by `args`; the page waits meanwhile. After a no,
-    // or a refusal, it shows again what holds. An app that SAM removed loses its
-    // page.
-    fn change(self: &Rc<Self>, args: &[&str]) {
-        let (app, how) = (self.clone(), args[0].to_owned());
-        let args = args.iter().map(ToString::to_string).collect();
-        let done = self.sheet.runs::<IgnoredAny>(args);
+    // Has sam-jail review or remove the app, as `how` says.
+    fn change(self: &Rc<Self>, how: &str) {
+        let args = vec![how.to_owned(), self.id.clone()];
+        let done = self.main.makes::<IgnoredAny>(Some(&self.sheet), args);
+        let what = if how == "remove" { "Removal" } else { "Review" };
+        self.ends(what, async { done.await.map(|_| ()) });
+    }
+
+    // Shows what holds once the change `done` has ended, which is a `what`; the page waits
+    // meanwhile. After a no, or a refusal, that is the same as before. An app that SAM
+    // removed loses its page.
+    fn ends(
+        self: &Rc<Self>,
+        what: &'static str,
+        done: impl Future<Output = Result<(), Failed>> + 'static,
+    ) {
+        let app = self.clone();
         glib::spawn_future_local(async move {
             let done = done.await;
             // What it said at the add may hold no more.
@@ -528,7 +518,7 @@ impl AppPage {
                 app.main.notes.borrow_mut().remove(&app.id);
             }
             match done {
-                Ok(_) if how == "remove" => {
+                Ok(()) if what == "Removal" => {
                     app.main.toast(&format!("SAM removed {}", app.id));
                     if app.stays() {
                         app.main.split.set_show_content(false);
@@ -536,11 +526,6 @@ impl AppPage {
                 }
                 // Who said no knows. SAM may have done a part of it.
                 Err(e) if e.answer != "needs-yes" => {
-                    let what = match &how[..] {
-                        "set" => "Change",
-                        "review" => "Review",
-                        _ => "Removal",
-                    };
                     // Another app's page may be open by now.
                     let title = format!("SAM Did Not Finish the {what} of {}", app.id);
                     let on = ask::offer(&app.main.window, &title, &e.why, way(&e.answer)).await;
@@ -641,6 +626,33 @@ impl AppPage {
 pub type Set = Rc<dyn Fn(&str, &[String], &str)>;
 
 impl Main {
+    // Has sam-jail make the change `args`, and gives what comes of it. The page `sheet` is
+    // grey from now on, as SAM changes one thing at a time, and until whoever asked has it
+    // read and shown anew. The message about the change before it goes, as its button
+    // would take back this one.
+    pub fn makes<T: DeserializeOwned>(
+        self: &Rc<Self>,
+        sheet: Option<&Rc<Sheet>>,
+        args: Vec<String>,
+    ) -> impl Future<Output = Result<T, Failed>> {
+        self.hush(false);
+        self.changes.set(self.changes.get() + 1);
+        sheet.inspect(|sheet| sheet.greys());
+        let main = self.clone();
+        let ends = self.works("SAM still works on this change…", None, 2);
+        async move {
+            let never = gio::Cancellable::new();
+            let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
+            let (window, mut notes) = (&main.window, vec![]);
+            let done = until(window, &args, &never, &mut notes, None, &|_| {}).await;
+            // Before the person reads what SAM says of a change that is done.
+            ends();
+            said(window, &args, &notes).await;
+            main.changes.set(main.changes.get() - 1);
+            done
+        }
+    }
+
     // Adds what the apps may do to the page `shown` of several (several.rs): the rows of
     // `settings` in SAM's groups, each of which does `set`; `each` gets those that can be
     // changed. Above them stands SAM's advice: the hint of each row. `last` is what was
@@ -702,8 +714,9 @@ impl Main {
     // its apps and, in the next line, its key, to find it again (Sheet::place()).
     fn whose(self: &Rc<Self>, row: &gtk::Widget, one: &Row, set: &Set) {
         row.set_widget_name(&format!("{}\n{}", one.apps.join(" "), one.key));
-        let several = self.several.borrow().clone();
-        let apps = several.map_or(vec![], |several| several.apps(&one.apps));
+        let apps = self
+            .several()
+            .map_or(vec![], |several| several.apps(&one.apps));
         if apps.is_empty() {
             return;
         }

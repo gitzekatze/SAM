@@ -1,5 +1,5 @@
 {"calls": "The app calls itself \"<b> & _x\"", "shown": "/home/u/new", "says": "Nothing of it has run",
-  "refused": "",
+  "refused": "", "undo": [],
   "risk": "think-twice", "raises": "Set by the riskiest: Network access",
   "areas": [
     {"title": "Goes out", "reached": ""},

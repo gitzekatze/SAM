@@ -1,7 +1,7 @@
-// The head of a page about one app, which stays while the page scrolls: its
+// The head of a page about one app, which stays while its list scrolls: its
 // icon, its name, its file, the label for how it is, and at the right the buttons
 // for what can be done with it. The app chooses its name and its icon itself, so
-// SAM's own name for it stands in the bar above them.
+// SAM's own name for it stands right below that, and never gives way.
 //
 // The page of an app that SAM does not have yet has the same head, with a
 // sentence of SAM's for the name, no picture of the app's, and its file's name in
@@ -10,8 +10,10 @@
 
 use crate::ask::call;
 use crate::call::{App, Page};
+use crate::left::text;
 use crate::list::icon;
 use crate::look::{overall, room, state};
+use crate::window::{bar, folds, scrolls, Main};
 use adw::gtk;
 use adw::prelude::*;
 use gtk::accessible::Property;
@@ -21,6 +23,7 @@ pub struct Head {
     all: gtk::Box,
     image: adw::Bin,
     name: gtk::Label,
+    id: gtk::Label,
     path: gtk::Label,
     is: adw::Bin,
     too: adw::Bin,
@@ -44,8 +47,14 @@ fn line(cut: gtk::pango::EllipsizeMode, styles: &[&str]) -> gtk::Label {
 //
 // Before SAM has the app (`asks`), the one button is wide, and goes below the
 // texts in a narrow page. There a low page leaves the path out, too: it stands
-// further down again, and the bar has the file's name.
-pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::NavigationPage, Head) {
+// further down again, and the bar has the file's name. The page of an app has a bar
+// only where that has the way back.
+pub fn page(
+    main: &Main,
+    title: &str,
+    below: &impl IsA<gtk::Widget>,
+    asks: bool,
+) -> (adw::NavigationPage, Head) {
     use adw::{BreakpointCondition as When, BreakpointConditionLengthType as Length};
     use gtk::pango::EllipsizeMode::{End, Middle};
     let head = Head {
@@ -60,6 +69,8 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
             .build(),
         image: adw::Bin::builder().valign(gtk::Align::Start).build(),
         name: line(End, &["title-1"]),
+        // Whole in any case, as only by it the person knows the app for certain.
+        id: text("", &["caption", "dim-label"]),
         path: line(Middle, &["caption", "dim-label"]),
         is: adw::Bin::builder().margin_top(4).build(),
         too: adw::Bin::builder().margin_top(2).build(),
@@ -75,6 +86,7 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
         .valign(gtk::Align::Start)
         .build();
     text.append(&head.name);
+    text.append(&head.id);
     text.append(&head.path);
     text.append(&head.too);
     text.insert_child_after(&head.is, (!asks).then_some(&head.path));
@@ -86,16 +98,27 @@ pub fn page(title: &str, below: &impl IsA<gtk::Widget>, asks: bool) -> (adw::Nav
             line.set_lines(2);
         }
     }
+    // It can be one long word.
+    head.id.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     head.all.append(&head.image);
     head.all.append(&text);
     head.all.append(&head.does);
     // It moves the window like the bar above it, but is no bar of the view, which
     // would give what is below less than no height where many labels need it all.
     let top = gtk::WindowHandle::builder().child(&head.all).build();
+    // A window too low for the head and this much of the list scrolls the head away. Before
+    // the yes that is only one line with large text, so that the button at the end of the
+    // head stays in sight.
+    below.set_height_request(if asks { 72 } else { 190 });
     let view = adw::ToolbarView::builder()
-        .content(&crate::window::below(&top, below))
+        .content(&scrolls(&crate::window::below(&top, below)))
         .build();
-    view.add_top_bar(&adw::HeaderBar::new());
+    let header = bar();
+    header.set_show_title(asks);
+    view.add_top_bar(&header);
+    if !asks {
+        folds(&main.split, &view);
+    }
     let page = adw::BreakpointBin::builder()
         .child(&view)
         // As narrow as the smallest window. As a wide window gets narrow, the
@@ -163,6 +186,8 @@ impl Head {
         self.image.set_child(Some(&icon(image, 64)));
         self.name.set_label(name);
         self.name.set_tooltip_text(Some(name));
+        self.id.set_label(id);
+        self.id.set_visible(!id.is_empty());
         self.path.set_label(path);
         self.path.set_tooltip_text(Some(path));
         self.is.set_child(Some(&room(&[is])));

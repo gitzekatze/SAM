@@ -11,6 +11,7 @@
 //   sam-jail [--json] locations [--add PATH | --remove PATH]
 //   sam-jail [--json] info ID...
 //   sam-jail [--json] set ID... KEY=VALUE... [ID... KEY=VALUE...]...
+//                                  [--where ID... KEY=VALUE... [ID... KEY=VALUE...]...]
 //   sam-jail [--json] presets
 //   sam-jail [--json] set preset:NAME [like=ID | KEY=VALUE...]
 //   sam-jail [--json] set ID... like=preset:NAME
@@ -85,9 +86,12 @@
 // own (changes()). Then it leaves out by name each app that it cannot change, and
 // fails only where it changes none; but it ends with 3 where it left one out, or
 // could not store all of its change, so that no script takes that for done. The
-// reply holds the words by which set takes it all back, also for one app, asking again where that
-// gives an app something risky. One row is not in that file: whether SAM hides the
-// menu entries of others (sam::menu).
+// reply holds the words by which set takes it all back (`undo`), also for one app, asking
+// again where that gives an app something risky, and those by which it makes the change
+// again (`redo`). Either behind the other and --where, set changes only what still has the
+// value there, names what somebody changed since, and answers "changed-since" where
+// nothing else is left. One row is not in that file: whether SAM hides the menu entries
+// of others (sam::menu).
 // A preset is a person's own settings under a name, to give to apps (sam::presets).
 // "preset:NAME" names it where another command has an app's ID, which holds no ":".
 // set makes a new one, empty or "like" an app, or changes the one there is, and
@@ -245,12 +249,14 @@
 // question's `may` is in the `words` of a row that is on, with the same place
 // where it names a folder. There the answer may also be a change, a line of JSON
 // such as ["network.access","off"], with the `key` of a row and the value of one
-// of its choices, or "remove" for a folder, as set takes them. SAM then asks anew,
+// of its choices, or "remove" for a folder, as set takes them, and with more such
+// pairs behind them where one step changes more than one row. SAM then asks anew,
 // with all places judged anew, and a folder that leads elsewhere than at the last
 // question rated as set rates it. Before that come all notes: the hints of SAM's
 // proposal again, as they were, and the one about what the app may miss, by the
-// settings as they are then. Where SAM refuses the change, the same question comes
-// again, and the page's `refused` says why, which is empty otherwise.
+// settings as they are then. The page's `undo` is the answer that takes the last change
+// back, and empty where that changed nothing. Where SAM refuses the change, the same
+// question comes again, and the page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
@@ -306,6 +312,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
   info ID...           show what one app may do, or several, and how to change it
   set ID... KEY=VALUE...
                        change what one app may do, or several
+      --where ID... KEY=VALUE...
+                           only what still has these values, as for an undo
   presets              show your presets: settings to give to apps
   set preset:NAME [like=ID | KEY=VALUE...]
                        save a preset, empty or like an app, or change one
@@ -664,9 +672,34 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 // `first` may also be a preset, "preset:NAME", but then no app stands beside it.
 // There may be no change of it, and "like" names an app, while for an app it names
 // a preset.
+//
+// Behind --where come the same apps and settings again, each setting with the value
+// that it must still have for SAM to change it. Any slip there makes it None too, as
+// SAM would else not compare what the caller wants compared.
 fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a>>> {
     let preset = |name: &str| name.starts_with("preset:");
-    let mut all: Vec<apps::Changes> = vec![(vec![first], vec![])];
+    if let Some(at) = words.iter().position(|word| *word == "--where") {
+        let [_, app, still @ ..] = &words[at..] else {
+            return None;
+        };
+        let (mut all, still) = (changes(first, &words[..at])?, changes(app, still)?);
+        let named = |app: &apps::Changes<'a>| {
+            let mut keys: Vec<_> = app.1.iter().map(|change| change.0).collect();
+            keys.sort_unstable();
+            (app.0.clone(), keys)
+        };
+        let has = |(key, value): &(&str, &str)| !value.is_empty() || apps::takes_text(key);
+        let right = !preset(first)
+            && all.iter().map(named).eq(still.iter().map(named))
+            && still
+                .iter()
+                .all(|app| app.2.is_empty() && app.1.iter().all(|is| is.0 != "like" && has(is)));
+        for (app, still) in all.iter_mut().zip(still) {
+            app.2 = still.1;
+        }
+        return right.then_some(all);
+    }
+    let mut all: Vec<apps::Changes> = vec![(vec![first], vec![], vec![])];
     for word in words {
         let twice = all.iter().any(|apps| apps.0.contains(word));
         let last = all.last_mut()?;
@@ -684,14 +717,14 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
         } else if last.1.is_empty() {
             last.0.push(word);
         } else {
-            all.push((vec![word], vec![]));
+            all.push((vec![word], vec![], vec![]));
         }
     }
     let like = |apps: &apps::Changes| match apps.1[..] {
         [("like", from)] => preset(from) != preset(first),
         _ => apps.1.iter().all(|change| change.0 != "like"),
     };
-    let alone = matches!(&all[..], [(ids, _)] if ids.len() == 1);
+    let alone = matches!(&all[..], [(ids, ..)] if ids.len() == 1);
     let right = (preset(first) || !all.last()?.1.is_empty())
         && (alone || AppId::new(first).is_ok())
         && all.iter().all(like);
@@ -739,7 +772,7 @@ fn shelf() -> Result<(String, Value), Error> {
 // several. The reply for one app names it once more, as `app`.
 fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     let one = match all {
-        [(ids, _)] if ids.len() == 1 => Some(ids[0]),
+        [(ids, ..)] if ids.len() == 1 => Some(ids[0]),
         _ => None,
     };
     let next = format!(
@@ -753,7 +786,7 @@ fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
     })?;
     done.tell.iter().for_each(|why| told(why));
     let mut data = json!({
-        "apps": done.apps, "left_out": done.left_out, "undo": done.undo,
+        "apps": done.apps, "left_out": done.left_out, "undo": done.undo, "redo": done.redo,
         "running": done.running, "kept": done.kept,
     });
     if let Some(id) = one {
@@ -859,8 +892,8 @@ fn add(
     };
     // Whether a new app's settings are the person's own, not what SAM proposes.
     let mut own = file.is_some();
-    // Why SAM refused the last change of them, if it did.
-    let mut refused = String::new();
+    // Why SAM refused the last change of them, if it did, or else what takes it back.
+    let (mut refused, mut undo) = (String::new(), vec![]);
     // Once, and again after each change on the page of a new app: SAM tells the
     // hints of its proposal again, as they were, and tells and asks all else
     // anew, for the settings as they are then, so that a yes is always one to
@@ -989,6 +1022,7 @@ fn add(
                 // below. What it has is as the question lists it.
                 question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
                 question.page["refused"] = refused.as_str().into();
+                question.page["undo"] = std::mem::take(&mut undo).into();
             }
             *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
                            "name": name, "permissions": asked.text(), "checksum": sum,
@@ -1002,14 +1036,16 @@ fn add(
         question.says = format!("{what} may");
         let mut change = None;
         let done = agreed(yes.then_some(enough), &next, &question, &mut change);
-        let Some([key, value]) = change else {
+        let Some(change) = change else {
             done?;
             break;
         };
-        let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &key, &value));
+        let pairs = change.as_chunks().0.iter();
+        let change: Vec<_> = pairs.map(|[key, to]| (&**key, &**to)).collect();
+        let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &change));
         refused = match then {
             Ok(then) => {
-                ((asked, before), own) = (then, true);
+                ((asked, before, undo), own) = (then, true);
                 String::new()
             }
             // The same question again.
@@ -1173,15 +1209,15 @@ fn told(line: &str) {
 // it unpacked, if it has one yet, and an add for an app SAM has, a review, or a
 // set, that app's lock.
 //
-// To a question with a page, the line may be the person's change of a setting
-// instead, its key and its value as a list in JSON. `change` then gets it. It
-// is a no to this question too, so that no caller can take it for a yes, and
+// To a question with a page, the line may be the person's change of settings
+// instead, a list in JSON of each key and its value behind it. `change` then gets
+// it. It is a no to this question too, so that no caller can take it for a yes, and
 // what it makes of the settings needs a question of its own.
 fn agreed(
     yes: Option<bool>,
     mut next: &str,
     question: &Question,
-    change: &mut Option<[String; 2]>,
+    change: &mut Option<Vec<String>>,
 ) -> Result<bool, Error> {
     let (input, mut errors) = (std::io::stdin(), std::io::stderr());
     let _ = writeln!(errors, "{}", question.text());
@@ -1197,7 +1233,8 @@ fn agreed(
         let asked = writeln!(std::io::stdout(), "{asked}");
         let line = asked.ok().and_then(|()| answered()).unwrap_or_default();
         if !question.page.is_null() {
-            *change = serde_json::from_slice(&line).ok();
+            let all = serde_json::from_slice(&line).ok();
+            *change = all.filter(|all: &Vec<_>| !all.is_empty() && all.len() % 2 == 0);
         }
         keep = keeps(&line);
         keep || line == b"yes"

@@ -1,7 +1,7 @@
-# What the two halves of the test of SAM's window have in common (flow.py, late.py):
-# how they find its parts, press keys and wait. The parts are found by their names
-# through the accessibility interface, as a screen reader finds them, and pressed
-# there or with keys alone. Each step has a line in the log, after the seconds since
+# What flow.py, several.py and late.py, the three parts of the test of SAM's window, have in
+# common: how they find what the window shows, press keys and wait. The window's parts are
+# found by their names through the accessibility interface, as a screen reader finds them,
+# and pressed there or with keys alone. Each step has a line in the log, after the seconds since
 # the start; one that fails prints all that was on the screen.
 import collections, glob, json, os, re, socket, struct, subprocess, sys, time
 import gi
@@ -10,7 +10,7 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib
 
 START = time.monotonic()
-# The seconds that this half of the test may take. After 600 flow.sh cuts it off, and
+# The seconds that this part of the test may take. After 600 flow.sh cuts it off, and
 # then it could not say any more where it was.
 LIMIT = 540
 Box = collections.namedtuple("Box", "x y width height")
@@ -96,13 +96,16 @@ def caches(apps):
 # parts in it. The tree comes from the parts themselves, a level at a time, as the
 # cache also holds what is hidden; all else comes from the cache, with one question.
 # That does not know a part yet that nobody asked for before: then it is asked again.
+# The toolkit names what "Several Apps" shows in two places. It counts once.
 def shoot():
     top = Part("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
-    whole, level, known = [top], [top], {}
+    whole, level, known, seen = [top], [top], {}, set()
     while level:
         inside = ask([(part, "Accessible", "GetChildren", None) for part in level])
         for part, answer in zip(level, inside):
-            part.inside = [Part(*ref, part) for ref in answer.unpack()[0]]
+            refs = [ref for ref in answer.unpack()[0] if ref not in seen]
+            seen.update(refs)
+            part.inside = [Part(*ref, part) for ref in refs]
         if level[0] is top:
             known = caches({app.app for app in top.inside})
         level = [one for part in level for one in part.inside]
@@ -129,7 +132,8 @@ def run(*command):
 
 # Waits until nothing on the screen changes any more, so that no key goes to what is
 # about to give way. After ten pictures, about a second, or more where the window is
-# slow to answer, the key goes all the same, and the log says so.
+# slow to answer, the key goes all the same, and the log says so. Gives the names of what
+# has the keyboard's focus then.
 def still():
     before = None
     for _ in range(10):
@@ -138,7 +142,7 @@ def still():
         except GLib.Error:
             now = None
         if now and now == before:
-            return
+            return [name for _, name, states in now if holds(states, "FOCUSED")]
         before = now
         time.sleep(0.05)
     print(f"{since():6.1f} the screen still changes as a key comes")
@@ -176,20 +180,33 @@ class Mouse:
         body = b"".join(one if isinstance(one, bytes) else struct.pack("=I", one) for one in words)
         self.desktop.sendall(struct.pack("=II", part, 8 + len(body) << 16 | what) + body)
 
+    # What the mouse does now, after which that is all for now.
+    def does(self, what, *words):
+        self.asks(4, what, int(time.monotonic() * 1000) & 0xFFFFFFFF, *words)
+        self.asks(4, 4)
+
+    def goes(self, x, y):
+        whole = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"]
+        self.does(1, x, y, whole["width"], whole["height"])
+
     # Clicks twice at `x`, `y`, as fast as a hand does, once the button there shows that the
     # mouse is on it.
     def twice(self, x, y):
-        now = lambda: int(time.monotonic() * 1000) & 0xFFFFFFFF
         look = lambda: run("grim", "-t", "ppm", "-g", f"{x - 4},{y - 4} 8x8", "-")
-        whole, before = json.loads(run("swaymsg", "-t", "get_outputs"))[0]["rect"], look()
-        self.asks(4, 1, now(), x, y, whole["width"], whole["height"])
-        self.asks(4, 4)  # That is all for now.
+        before = look()
+        self.goes(x, y)
         see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
         for _ in range(2):
             for down in 1, 0:
-                self.asks(4, 2, now(), 0x110, down)
-                self.asks(4, 4)
+                self.does(2, 0x110, down)
             time.sleep(0.1)
+
+    # Turns the wheel down by so many `notches`, and waits until the page has moved.
+    def turns(self, notches):
+        for _ in range(notches):
+            self.asks(4, 5, 0)  # From a wheel.
+            self.does(7, 0, 15 << 8, 1)
+        time.sleep(0.5)
 
 
 # Whether `states`, two numbers of 32 bits, the lower one first, hold `state`.
@@ -219,10 +236,15 @@ def parts(*top):
     return found
 
 
-# Presses the key `letter` with Ctrl.
-def ctrl(letter):
-    still()
-    run("wtype", "-M", "ctrl", "-k", letter, "-m", "ctrl")
+# Presses the key `letter` with Ctrl, and with the keys `more`. With Shift the toolkit wants
+# the capital, which the key of a real keyboard gives then. wtype has it only as a text, and
+# takes the name of a key for the small one. The log says where the keyboard was before: once
+# Ctrl+F right after the change to "Several Apps" did not lead to the search, and nobody
+# knows why.
+def ctrl(letter, *more):
+    print(f"{since():6.1f} ctrl {letter} on", still())
+    down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
+    run("wtype", *down, *([letter.upper()] if "shift" in more else ["-k", letter]), *up)
 
 
 # Waits for a part whose name holds `text` and that `fits`. `step` is what the log
@@ -292,6 +314,38 @@ def press(name):
 # Does what a click on the part does.
 def act(part):
     return part.do("Action", "DoAction", "(i)", 0)[0]
+
+
+# Whether the part leads to the page `name` of the two that the window has.
+def leads_to(part, name):
+    return part.get_name() == name and part.get_role_name() in ("page tab", "toggle button", "radio button")
+
+
+# Turns to that page.
+def view(name):
+    see(name, lambda part: leads_to(part, name) and act(part), f"turn to {name}")
+
+
+# The button `name` in the bar, "Undo" or "Redo", says that its next step is about `what`.
+# Without that it is grey.
+def step(name, what=""):
+    keys = {"Undo": "Ctrl+Z", "Redo": "Ctrl+Shift+Z"}[name]
+    says = f"{name}: {what} ({keys})" if what else f"Nothing to {name.lower()}"
+    see(name, lambda part: button(part, name, what != "") and part.get_description() == says, says)
+
+
+# Whether the part is the button that takes a change back in the message about it: that has
+# no description, as the one in the bar has.
+def offers(part, works=True):
+    return button(part, "Undo", works) and not part.get_description()
+
+
+# The last message says `text`, and offers to take that back, or has no button for it, also
+# no grey one, which would work again once there is another step.
+def message(text, back=True):
+    see(text)
+    grey = lambda: any(offers(part, False) for part in parts())
+    see("sam-jail-gui", lambda _: any(map(offers, parts())) == back and not grey(), f"{text}: Undo {back}")
 
 
 # Answers a question or a message with a key, once its button `name` has the
@@ -411,6 +465,11 @@ def stands(part, state):
     if part.get_role_name() == "switch":
         return state in ((ways(line_of(part)) or ["On"]) if has(part, "CHECKED") else ["Off"])
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
+
+
+# Where the switches of the list of settings are.
+def switches():
+    return [box(part) for part in parts() if part.get_role_name() == "switch" and line_of(part)]
 
 
 # What the app may do in the folder of the line `row`, of which one is chosen.
@@ -596,7 +655,7 @@ def page(id, info=None):
 AREAS = "Goes out", "Sees and hears you", "Your files and passwords", "Your computer"
 
 
-# The settings of the app `id`, chosen alone in the Permission Manager, are what the real
+# The settings of the app `id`, chosen alone on the page "Several Apps", are what the real
 # sam-jail says of it: first how risky all of it is together, then SAM's advice, and then
 # each thing the app may do, in SAM's groups and their order.
 def alone(id):
@@ -704,9 +763,9 @@ def chosen(id=""):
 
 
 # The list holds `rows`, each an app's ID or a file's name, in this order, and
-# nothing else. No page of an app is open beside it, but the settings in the
-# Permission Manager may be, whose own list has a name. The rows above it of where
-# SAM looks each have a button of their own.
+# nothing else. No page of an app is open beside it, but the settings of several
+# apps may be, whose own list has a name. The rows above it of where SAM looks each
+# have a button of their own.
 def lists(*rows):
     def fits(_):
         own = [part for part in parts() if (part.get_role_name(), part.get_name()) == ("list", "Sandboxed apps")]
@@ -822,6 +881,27 @@ def nothing():
 
 def creates(works):
     see("Create Sandbox", lambda part: button(part, "Create Sandbox", works))
+
+
+# The page of "asks" takes a yes once the person came past its last risky line, here with
+# the keyboard: the window has room for the first of the two alone.
+def passes():
+    creates(False)
+    line_at("X11 / XWayland")
+    creates(True)
+
+
+# The name of the button that takes a folder off the list, which its hover text says too.
+# Among several apps it says of which ones it is the list.
+def removes(folder, *apps):
+    path, of = f"{GLib.get_current_dir()}/{folder}", " of " * bool(apps) + ", ".join(apps)
+    return f'Remove the folder "{path}" from the list{of}. The folder itself is not deleted from your disk.'
+
+
+# Presses the button `name` in the bar with the keyboard alone, which then is there.
+def bar(name):
+    walk(lambda part: part.get_name() == name and part.get_description(), lambda part: "Tab", f"go to {name}")
+    key("Return")
 
 
 # Whether the part is wholly in sight in the smallest window.

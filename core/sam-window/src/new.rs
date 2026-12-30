@@ -18,6 +18,7 @@ use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
+use crate::undo::{Step, Steps};
 use crate::window::{focus, grey, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -40,6 +41,10 @@ pub struct NewPage {
     // none while no question is.
     answer: RefCell<String>,
     given: RefCell<Option<gio::Cancellable>>,
+    // The steps of this page, which end with it; and whether the last answer came by
+    // Undo, or by Redo where that is true.
+    pub steps: Rc<Steps>,
+    by: Cell<Option<bool>>,
     // The setting changed last, the risky ones that the person has seen, and those whose
     // explanation they opened.
     last: RefCell<Last>,
@@ -51,7 +56,7 @@ pub struct NewPage {
 // so that there is a way back. SAM looks at the file meanwhile, until `stop`.
 pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage> {
     let content = adw::Bin::new();
-    let (page, head) = head::page(&ask::named(file), &content, true);
+    let (page, head) = head::page(main, &ask::named(file), &content, true);
     let new = Rc::new(NewPage {
         main: main.clone(),
         file: file.to_owned(),
@@ -62,13 +67,15 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         left: Cell::default(),
         answer: RefCell::default(),
         given: RefCell::default(),
+        steps: Rc::default(),
+        by: Cell::default(),
         last: RefCell::default(),
         seen: RefCell::default(),
         opens: Marks::default(),
     });
-    main.whole.pop();
+    main.turns();
     main.open.take();
-    main.new.replace(Some(new.clone()));
+    main.asks(Some(new.clone()));
     let start = main.pages.find_page("start");
     let all: Vec<_> = start.into_iter().chain([page]).collect();
     main.pages.replace(&all);
@@ -79,10 +86,17 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
 }
 
 impl NewPage {
-    // Whether the person has this page before them.
+    // Whether the person has this page before them, or finds it so once they turn back to
+    // the page for one app.
     pub fn stays(&self) -> bool {
         self.main.split.shows_content()
             && self.main.pages.visible_page().as_ref() == Some(&self.page)
+    }
+
+    // Leads back to this page, from the page for several apps or from the log above it.
+    pub fn shows(&self) {
+        self.main.turns();
+        self.main.pages.pop_to_page(&self.page);
     }
 
     // Shows what SAM does now, in a row, which can have the keyboard's focus and
@@ -97,8 +111,20 @@ impl NewPage {
         shown.add(&group);
         self.content.set_child(Some(&shown.bin));
         self.content.set_sensitive(true);
-        self.content.child_focus(gtk::DirectionType::TabForward);
-        focus(&row);
+        if self.main.several().is_none() {
+            self.content.child_focus(gtk::DirectionType::TabForward);
+            focus(&row);
+        }
+    }
+
+    // Takes `step` back, or makes it again where that goes `forth`, by one answer, if a
+    // question is open.
+    pub fn step(&self, step: Step, forth: bool) {
+        if self.given.borrow().is_none() {
+            return;
+        }
+        self.by.set(Some(forth));
+        self.says(serde_json::json!(step.back).to_string());
     }
 
     // Gives the question that is open its one answer. Says whether one was.
@@ -147,8 +173,19 @@ impl NewPage {
 
     fn show(self: &Rc<Self>, button: &str, may: &[Grant], page: &Page, notes: &[String]) {
         let last = self.last.take();
+        let by = self.by.take();
+        if !page.undo.is_empty() {
+            by.inspect(|forth| self.steps.drops(*forth));
+            let step = Step {
+                title: "the new app's settings".into(),
+                back: page.undo.clone(),
+                is: vec![],
+            };
+            self.steps.add(step, by);
+            self.main.tells();
+        }
         // Who changed something by the mouse is here, wherever the keyboard is.
-        let aside = last.0.is_empty() && self.main.aside();
+        let aside = last.0.is_empty() && self.main.aside() || self.main.several().is_some();
         self.head
             .asks(page, may.last().map_or("", |grant| &grant.rating));
         let create = head::main(button, "security-high-symbolic", "");
