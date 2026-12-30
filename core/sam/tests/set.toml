@@ -137,7 +137,7 @@ if sam == 0:
     os.execv(command[0], command)
 shown = b""
 try:
-    while not re.search(rb"type [a-z]+: $", shown):
+    while not re.search(rb"(type [a-z ]+:|y/N\]) $", shown):
         shown += os.read(terminal, 1)
 except OSError:
     sys.exit("SAM asked nothing: " + shown.decode())
@@ -561,9 +561,9 @@ desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.sound=True 
 # the settings of an app never change: all are there, those that are no permission last
 # and without an area. A row has a few words for beside its switch, a folder its path,
 # with where that leads and why SAM shows it read-only all the same. Before these the path
-# stands in quotes, as a folder's name could pass for them. An area names what is on in
-# another one and reaches into it, as long as that is on, also where one of several apps
-# has it.
+# stands in quotes, as a folder's name could pass for them. An area has the key of what
+# is on in another one and reaches into it, as long as that is on, also where one of several
+# apps has it.
 areas = ['''
 format = 1
 files.folders_off = ["/a"]
@@ -577,7 +577,7 @@ import json, sys
 
 data = json.load(sys.stdin)["data"]
 if sys.argv[1:]:
-    print(*(area["title"] + ": " + area["reached"] for area in data["areas"] if area["reached"]), sep=" | ")
+    print(*(area["title"] + ": " + ", ".join(area["reached"]) for area in data["areas"] if area["reached"]), sep=" | ")
     sys.exit()
 last = None
 for row in data["rows"]:
@@ -635,20 +635,20 @@ in no area
 - menu.hide_others
 - Its AppImage | no choice
 True
-Goes out: X11 / XWayland | Your files and passwords: X11 / XWayland
-Goes out: X11 / XWayland | Your files and passwords: X11 / XWayland
-Sees and hears you: SSH agent | Your files and passwords: SSH agent
-Sees and hears you: SSH agent | Your files and passwords: SSH agent
-Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
-Goes out: All of /usr | Sees and hears you: All of /usr | Your files and passwords: All of /usr
-Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
-Sees and hears you: Open links without asking | Your files and passwords: Open links without asking
-Goes out: Desktop services
-Goes out: Desktop services
-Goes out: Media controls
-Goes out: Media controls
+Goes out: desktop.x11 | Your files and passwords: desktop.x11
+Goes out: desktop.x11 | Your files and passwords: desktop.x11
+Sees and hears you: desktop.ssh_agent | Your files and passwords: desktop.ssh_agent
+Sees and hears you: desktop.ssh_agent | Your files and passwords: desktop.ssh_agent
+Goes out: files.all_of_usr | Sees and hears you: files.all_of_usr | Your files and passwords: files.all_of_usr
+Goes out: files.all_of_usr | Sees and hears you: files.all_of_usr | Your files and passwords: files.all_of_usr
+Sees and hears you: desktop.links_unasked | Your files and passwords: desktop.links_unasked
+Sees and hears you: desktop.links_unasked | Your files and passwords: desktop.links_unasked
+Goes out: desktop.dbus
+Goes out: desktop.dbus
+Goes out: desktop.media_keys
+Goes out: desktop.media_keys
 
-Goes out: X11 / XWayland, All of /usr | Sees and hears you: SSH agent, All of /usr | Your files and passwords: SSH agent, X11 / XWayland, All of /usr
+Goes out: desktop.x11, files.all_of_usr | Sees and hears you: desktop.ssh_agent, files.all_of_usr | Your files and passwords: desktop.ssh_agent, desktop.x11, files.all_of_usr
 ''']
 
 # Every permission of the format can be set and has a row: with all of them on,
@@ -1684,6 +1684,53 @@ Let These Apps Do This? [Allow] With this change, the apps named in each line ma
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
+''']
+
+# Each row says when SAM asks before it gives that, and what `set` does then is the same:
+# for one app, and for two at once, SAM asks "nothing", or is content with a "y", or wants
+# "more" than that. Each setting is tried alone, and so are a start option, a folder, and
+# one that leads to another place. A line stands for all settings of which both are the
+# same, and names the first.
+when = ['''
+format = 1
+launch.variables.B = "b"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; mkdir own there; ln -s there link
+ask yes true $two "folder:$PWD/own=listed" "folder:$PWD/link=listed" >/dev/null
+cat >when.py <<'END'
+import json, subprocess, sys
+
+def says(script, *words):
+    out = subprocess.run(["python3", script, *words], capture_output=True, text=True)
+    return (out.stdout + out.stderr).strip()
+
+sam, *apps = sys.argv[1:]
+told = {}
+for row in json.load(sys.stdin)["data"]["rows"]:
+    if row["key"] and row["rating"]:
+        key, does = row["key"], []
+        off, on = [one["value"] for one in row["choices"][:2]] or ["", "new"]
+        for ids in apps[:1], apps:
+            said = says("type.py", "y", sam, "set", *ids, f"{key}={on}")
+            does.append("nothing" if "SAM asked nothing" in said else {"0": "y", "1": "more"}[said[-1]])
+            says("ask.py", sam, apps[0], "yes", "true", *apps[1:], f"{key}={off}")
+        told.setdefault((row["asks"], *does), key)
+for (asks, one, two), key in told.items():
+    print(f"{key} | {one} | {two} | {asks}")
+END
+"$0" --json info $app | python3 when.py "$0" $app $two; each $app $two
+''', '''
+network.access | y | y | SAM asks you before it gives it.
+desktop.links_unasked | more | more | SAM asks you, and a simple yes is not enough.
+desktop.sound | nothing | nothing | SAM gives it to an app of yours without a question, but for a folder that leads to another place.
+files.user_folders.documents | nothing | nothing | SAM gives it to an app of yours without a question.
+folder:{root}/when/link | y | y | SAM gives it to an app of yours without a question, but for a folder that leads to another place.
+engine.nested_sandboxes | nothing | y | SAM gives it to an app of yours without a question, but asks before several get it.
+files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
+files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 ''']
 
 # Where one change goes to several apps and takes from one what SAM proposed for it,
