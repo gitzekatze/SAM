@@ -138,7 +138,9 @@ for programs, allows it. SAM's package for Ubuntu brings such a rule, for
 - **An app in SAM's sandbox does not get user namespaces by this,** unless you
   allow it [Sandboxes of its own](permissions.md). An app with this permission
   has something that Ubuntu would withhold from it if you started it without
-  SAM.
+  SAM. Where your system has this barrier on, SAM says so wherever it lists what
+  the permission gives: on the command line before the app gets it, in a question
+  about several apps, and in SAM's window when you click the setting.
 
 SAM does not need Ubuntu's barrier to be switched off, and you should leave it
 on.
