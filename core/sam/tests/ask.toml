@@ -10,7 +10,8 @@
 # after one that is no whole line, unless that ends with "...". The file `last`
 # has the last line that it got, SAM's reply. A field that is missing in the
 # question, or one more, is an error. Of a question's page it shows first why SAM
-# refused a change, if it did; it keeps the rows in the file `rows`, and shows the
+# refused a change, if it did, and where `undo` is in its environment the answer that
+# takes the last change back; it keeps the rows in the file `rows`, and shows the
 # rest, but for the areas and the groups (set.toml, `areas` and `beside`), and beside
 # it each thing the app may do that no row tells which is on, and the key of each row that its
 # own choice rates otherwise. `stored` says whether the app has just these rows
@@ -61,7 +62,7 @@ rows = [row for row in json.load(sys.stdin)["data"]["rows"] if row["key"] != "me
 print("stored as shown:", rows == json.load(open("rows")))'
 }
 cat >ask.py <<'END'
-import json, subprocess, sys
+import json, os, subprocess, sys
 
 answers, script, command = sys.argv[1].split("|"), sys.argv[2], sys.argv[3:]
 sam = subprocess.Popen([command[0], "--ask", *command[1:]], stdin=subprocess.PIPE,
@@ -78,6 +79,8 @@ for line in sam.stdout:
         keep = said["ask"].pop("keep", "missing")
         if page and (why := page.pop("refused")):
             print("not changed:", why)
+        if page and (undo := page.pop("undo")) and "undo" in os.environ:
+            print("undo:", *undo)
         if said["ask"].pop("deletes", "missing") != (not may):
             print("SAM does not say right whether it deletes")
         print(f"{title} [{button}]" + (f" [{keep}]" if keep else ""))
@@ -380,7 +383,9 @@ stored as shown: True
 
 # A folder that the person adds on that page and switches off keeps its row there,
 # and gives the app nothing. "remove" takes the row away, and then SAM knows of no
-# such folder. A yes stores both the folder that is on and the one that is off.
+# such folder. A yes stores both the folder that is on and the one that is off. The
+# page says how to take each change back, also to a folder that was off in the list, and
+# says nothing of that after a change that SAM refused.
 keeps = ['''
 format = 1
 ''', '''
@@ -393,23 +398,34 @@ import json
 rows = json.load(open("rows"))
 print("folders:", *(row["key"] + "=" + row["value"] for row in rows if row["key"].startswith("folder:/")))
 END
-ask "$a,\"read-only\"]\n|$a,\"remove\"]\n|$a,\"off\"]\n|$a,\"read-only\"]\n|$a,\"off\"]\n|$b,\"read-only\"]\n|yes\n" \
+export undo=1
+ask "$a,\"read-only\"]\n|$a,\"remove\"]\n|$a,\"off\"]\n|$a,\"read-only\"]\n|$a,\"off\"]\n|$a,\"read-write\"]\n|$a,\"off\"]\n|$b,\"read-only\"]\n|yes\n" \
     'python3 folders.py' "$0" add "$PWD/App.AppImage" |
-    sed -n -e '/^not changed/p' -e '/^- .*keeps\/[ab]"/p' -e '/^folders/p' -e '$p'
+    sed -n -e '/^not changed/p' -e '/^undo/p' -e '/^- .*keeps\/[ab]"/p' -e '/^folders/p' -e '$p'
 python3 -c 'import sys, tomllib
 files = tomllib.load(open(sys.argv[1], "rb"))["files"]
 print(files["extra_folders"], files["folders_off"])' $at/permissions.toml
 stored
 ''', '''
 folders:
+undo: folder:{root}/keeps/a remove
 - [Some access] read "{root}/keeps/a"
 folders: folder:{root}/keeps/a=read-only
+undo: folder:{root}/keeps/a read-only
 folders:
 not changed: there is no folder "{root}/keeps/a" that SAM could take away
 folders:
+undo: folder:{root}/keeps/a remove
 - [Some access] read "{root}/keeps/a"
 folders: folder:{root}/keeps/a=read-only
+undo: folder:{root}/keeps/a read-only
 folders: folder:{root}/keeps/a=off
+undo: folder:{root}/keeps/a listed
+- [Think twice] read and change "{root}/keeps/a"
+folders: folder:{root}/keeps/a=read-write
+undo: folder:{root}/keeps/a read-write
+folders: folder:{root}/keeps/a=off
+undo: folder:{root}/keeps/b remove
 - [Some access] read "{root}/keeps/b"
 folders: folder:{root}/keeps/a=off folder:{root}/keeps/b=read-only
 done: appimage-app-1
@@ -419,7 +435,8 @@ stored as shown: True
 
 # A preset on that page is a change like any other: SAM asks anew about what it
 # gives, and what no preset holds stays as SAM proposed it. One that the person
-# does not have, and what names none, SAM refuses, and asks the same again.
+# does not have, and what names none, SAM refuses, and asks the same again. What takes
+# it back names each setting that it changed.
 presets = ['''
 format = 1
 ''', '''
@@ -428,8 +445,9 @@ Name=App
 ''', '''
 "$0" set preset:Mine
 "$0" set preset:Mine network.access=full files.user_folders.documents=read-only desktop.sound=true
+export undo=1
 ask '["like","preset:None"]\n|["like","appimage-app-1"]\n|["like","preset:Mine"]\n|yes\n' true \
-    "$0" add "$PWD/App.AppImage" | sed -n -e '/^not changed/p' -e '/^- \[[^H]/p' -e '$p'
+    "$0" add "$PWD/App.AppImage" | sed -n -e '/^not changed/p' -e '/^undo/p' -e '/^- \[[^H]/p' -e '$p'
 stored; "$0" info $app | grep -e '^    .*: true' -e '^    .*: read' -e '^    .*: full'
 ''', '''
 SAM saved your preset "Mine"
@@ -439,6 +457,7 @@ not changed: You have no preset "None"
 - [Some access] read and change files you open with it
 not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 - [Some access] read and change files you open with it
+undo: network.access off desktop.sound off files.user_folders.documents off
 - [Some access] read and change files you open with it
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Think twice] use every network, and services on this computer
