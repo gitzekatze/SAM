@@ -375,7 +375,7 @@ add; tells | grep -c proposal
 echo "format = 2" >$at/record.toml; tells
 ''', '''
 think-twice
-without a line: folder:
+without a line: folder: visible_folders
 network.access ['', 'think-twice'] The internet, your local network and services on this computer.
 files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
 desktop.saved_logins ['', 'dangerous'] Your keyring or KWallet. The app can read and change every password in it.

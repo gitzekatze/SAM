@@ -101,4 +101,4 @@ review = { reply = { ok = false, error = { contains = "place rule 2: the extra f
 [then.expect]
 started = false
 exit = "code 1"
-reply = { ok = false, error = { contains = "place rule 2: the extra folder " } }
+reply = { ok = false, error = { contains = "place rule 2: to start the app, switch this folder off for it: the extra folder " } }

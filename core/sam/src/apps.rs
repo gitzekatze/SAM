@@ -1263,6 +1263,8 @@ fn visible(
     let on = places(was);
     let off = &places(&off) - &on;
     let within = |at: &Path| places::entries(at).unwrap_or_default();
+    // Settings as of an app that may do nothing, to judge each folder alone.
+    let none = Permissions::parse("format = 1")?;
     let (mut all, mut out) = (vec![], vec![]);
     // By their paths.
     for (at, kind) in BTreeMap::from_iter(places::entries(home)?) {
@@ -1278,7 +1280,7 @@ fn visible(
         let key = user.map_or_else(|| format!("folder:{}", at.display()), |row| row.0.into());
         let holds = |one: &(PathBuf, fs::FileType)| !one.1.is_dir() || !within(&one.0).is_empty();
         let used = || within(&at).iter().any(holds);
-        let alone = || Change::new(host, &Permissions::default(), &[], &[(&key, "read-only")]);
+        let alone = || Change::new(host, &none, &[], &[(&key, "read-only")]);
         let fits = kind.is_dir()
             && !host.table.iter().any(|mount| mount.at.starts_with(&at))
             && !off.iter().any(|off| off.starts_with(&at))
