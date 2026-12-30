@@ -134,7 +134,7 @@ use crate::boxes::{self, Mount};
 use crate::permissions::{Access, Permissions};
 use crate::record::{APPS, DATA, STARTS, STATE};
 use crate::{quoted, Error};
-use rustix::fs::{openat2, Mode, OFlags, ResolveFlags, CWD};
+use rustix::fs::{fstat, openat2, readlinkat, Mode, OFlags, ResolveFlags, CWD};
 use rustix::process::getuid;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -806,6 +806,20 @@ impl Host {
         !self.home.starts_with(real) && (inside || !system)
     }
 
+    // The first of the links `ways` (resolve) that an app could have made, this
+    // one or another, to have SAM show what nobody granted. Who follows them then
+    // opens the real path with no link on the way (open_file). An app's links are
+    // the person's own, whatever folder it was ever granted, so SAM follows
+    // root's, and else only one whose path no grant can name, such as one below
+    // /usr (keep). By that it still follows an app's link in a granted folder
+    // that is mounted below /usr too, and where an app's files count as root's:
+    // the person is root, or the drive says so of all its files.
+    pub(crate) fn laid<'a>(&self, ways: &'a [(PathBuf, u32)]) -> Option<&'a PathBuf> {
+        let mut links = ways.iter();
+        let laid = links.find(|(link, owner)| *owner != 0 && self.keep(link));
+        laid.map(|(link, _)| link)
+    }
+
     fn in_drives(&self, real: &Path) -> bool {
         self.drives.as_ref().is_some_and(|d| real.starts_with(d))
     }
@@ -928,16 +942,19 @@ impl Host {
     // the administrator's and writable for nobody else, as /home is, where the
     // home may be a link. None lies in SAM's own, which hold the apps' homes. The
     // socket and the links are the person's or the administrator's too, as in
-    // /tmp another user can take a name that is free again.
+    // /tmp another user can take a name that is free again: the very links that SAM
+    // followed, and the very socket that the app gets, each by its handle.
     pub(crate) fn own_socket(&self, path: &Path) -> io::Result<OwnedFd> {
         let mut ways = Vec::new();
         let real = resolve(path, false, &mut ways)?;
+        let socket = open_file(&real)?;
+        ways.push((real, fstat(&socket)?.st_uid));
         let fixed = |m: fs::Metadata| m.uid() == 0 && m.mode() & 0o22 == 0;
         let kept = |f: &Path| {
             !self.keep(f) || self.common("", f).is_err() || fs::metadata(f).is_ok_and(fixed)
         };
-        for at in ways.iter().chain([&real]) {
-            if ![0, getuid().as_raw()].contains(&fs::symlink_metadata(at)?.uid())
+        for (at, owner) in &ways {
+            if ![0, getuid().as_raw()].contains(owner)
                 || !at.ancestors().skip(1).all(kept)
                 || self.plantable(&Judged::default(), at)
             {
@@ -946,7 +963,7 @@ impl Host {
                 ));
             }
         }
-        crate::sound::answering(&real)
+        crate::sound::answering(socket)
     }
 
     // A file handed in, which `path` leads to at `real`: rules 1, 2, 3, 6
@@ -1071,7 +1088,7 @@ pub fn judge(host: &Host, permissions: &Permissions, opened: &[PathBuf]) -> Resu
                 file.fd = None;
             // Rule 7, for a file that the app does not see anyway. What helps
             // comes before the paths, as a notification cuts a long text.
-            } else if let Some(link) = ways.iter().find(|l| host.plantable(&judged, l)) {
+            } else if let Some((link, _)) = ways.iter().find(|l| host.plantable(&judged, &l.0)) {
                 let why = format!(
                     "the app could have made a link on the way to this file. If you want the app \
                      to have it, open it by the path that it leads to: {} lies behind {}, a link \
@@ -1096,10 +1113,14 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
     resolve(path, false, &mut Vec::new()).map_err(|e| crate::failed(path, e))
 }
 
-// real_path's work, with each link followed on the way added to `ways`,
-// at the place where it lies. With `as_named`, a part that cannot be looked
-// at is kept as named too, as one that does not exist is.
-pub(crate) fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> io::Result<PathBuf> {
+// real_path's work, with each link followed on the way added to `ways`, at the
+// place where it lies, with its owner. With `as_named`, a part that cannot be
+// looked at is kept as named too, as one that does not exist is.
+pub(crate) fn resolve(
+    path: &Path,
+    as_named: bool,
+    ways: &mut Vec<(PathBuf, u32)>,
+) -> io::Result<PathBuf> {
     fn push(todo: &mut Vec<OsString>, path: &Path) {
         todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
     }
@@ -1121,8 +1142,12 @@ pub(crate) fn resolve(path: &Path, as_named: bool, ways: &mut Vec<PathBuf>) -> i
                     if links > 40 {
                         return Err(io::Error::other(LOOP));
                     }
-                    push(&mut todo, &fs::read_link(&next)?);
-                    ways.push(next);
+                    // Where it leads and its owner by one handle, so that both are
+                    // of the same link, whatever takes its place meanwhile.
+                    let link = opened(CWD, &next, OFlags::NOFOLLOW, ResolveFlags::empty())?;
+                    let to = readlinkat(&link, c"", vec![])?;
+                    push(&mut todo, Path::new(OsStr::from_bytes(to.as_bytes())));
+                    ways.push((next, fstat(&link)?.st_uid));
                 }
                 Err(e) if !as_named && e.kind() != io::ErrorKind::NotFound => return Err(e),
                 _ => real = next,
@@ -1146,8 +1171,8 @@ fn found(
     let mut followed = Vec::new();
     let real = resolve(name, as_named, &mut followed);
     let to = quoted(real.as_deref().unwrap_or(name));
-    followed.retain(|w| !home.starts_with(w));
-    ways.extend(followed.into_iter().map(|w| Place {
+    followed.retain(|(w, _)| !home.starts_with(w));
+    ways.extend(followed.into_iter().map(|(w, _)| Place {
         named: format!("{}, a link on the way to {to}, {kind}", quoted(&w)),
         real: w,
     }));

@@ -168,7 +168,7 @@ pub(crate) fn started(
     if !Path::new(PIPEWIRE).is_file() {
         return Err(not("PipeWire is not installed"));
     }
-    let server = answering(&host.runtime().join("pipewire-0"));
+    let server = places::open_file(&host.runtime().join("pipewire-0")).and_then(answering);
     let server = server.map_err(|e| not(&format!("PipeWire does not answer: {e}")))?;
     // What a killed start of the same number left goes first.
     let _ = fs::remove_dir_all(folder);
@@ -201,7 +201,7 @@ pub(crate) fn started(
     };
     let until = Instant::now() + OPEN;
     loop {
-        if let Ok(socket) = answering(&folder.join("native")) {
+        if let Ok(socket) = places::open_file(&folder.join("native")).and_then(answering) {
             return Ok((relay, socket));
         }
         if let Some(ended) = relay.child.try_wait().map_err(fail)? {
@@ -214,14 +214,13 @@ pub(crate) fn started(
     }
 }
 
-// The socket at `path`, with no link on the way, as a handle, where a
-// server lets SAM connect to it within ANSWER. SAM connects through the
-// handle, as a long path does not fit a socket's address, and on a thread
-// of its own, as connecting has no limit in Rust's library (display.rs does
-// the same); the thread of a server that hangs stays until SAM ends. The SSH
-// agent's socket is had by it too (Host::own_socket).
-pub(crate) fn answering(path: &Path) -> io::Result<OwnedFd> {
-    let socket = places::open_file(path)?;
+// The socket of the handle `socket` again, where a server lets SAM connect to
+// it within ANSWER. SAM connects through the handle, as a long path does not
+// fit a socket's address, and on a thread of its own, as connecting has no
+// limit in Rust's library (display.rs does the same); the thread of a server
+// that hangs stays until SAM ends. The SSH agent's socket is had by it too
+// (Host::own_socket).
+pub(crate) fn answering(socket: OwnedFd) -> io::Result<OwnedFd> {
     let (own, (tx, rx)) = (socket.try_clone()?, mpsc::channel());
     thread::spawn(move || tx.send(UnixStream::connect(by(&own))));
     let late = |_| io::Error::other(format!("no answer within {} seconds", ANSWER.as_secs()));

@@ -105,6 +105,9 @@ words.
   `/usr/local`. Where a link outside `/usr` leads to them that is not root's,
   SAM leaves them out, as an app could have made it, and names the link.
   [Security](docs/security.md#windows-and-graphics) says more.
+- An app that runs follows you to another network or a VPN: it finds names on the
+  internet there without a new start, and asks the name servers that your other
+  programs ask. [Security](docs/security.md#network) says more.
 - SAM finds AppImages in more places: those that your menu or your login starts
   without SAM, wherever they are, and those that you name, one by one or by
   their folder. In the window these stand at the top left, under "AppImage
