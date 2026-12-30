@@ -165,11 +165,12 @@ add; mkdir Applications Documents; cp App.AppImage Applications/App-2.AppImage; 
 "$0" set group:Mine $app; echo secret >$presets/Broken.group
 printf 'format = 1\n[apps.%s]\nformat = 1\n' $app >$presets/Mine.group
 python3 - "$0" $app <<'END'
-import json, subprocess, sys
+import json, re, subprocess, sys
 
 def shape(of):
     if isinstance(of, dict):
-        return {name: shape(value) for name, value in of.items()}
+        # The changes of a group have the IDs of its apps in place of fields.
+        return {re.sub("^appimage-.*", "ID", name): shape(value) for name, value in of.items()}
     if isinstance(of, list):
         return sorted({json.dumps(shape(one), sort_keys=True) for one in of})
     return type(of).__name__
