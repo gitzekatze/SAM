@@ -383,10 +383,12 @@ saves, of, cross = "Save These 2 as a Group…", 'the group "Office"', "Delete t
 groups = lambda: [(one["name"], one["apps"], one["changes"]) for one in sam("presets")["groups"]]
 
 
-# The row of the group says how many `apps` it has, and which.
+# The row of the group says how many `apps` it has, and which. It is low, as five of them
+# leave the apps in sight then.
 def grouped(part, *apps):
     only = f"Choose only the apps of this group: {', '.join(apps)}"
-    return listed(part, "Office") and str(len(apps)) in lines(part) and part.get_description() == only
+    says = str(len(apps)) in lines(part) and part.get_description() == only
+    return listed(part, "Office") and says and box(part).height <= 36
 
 
 see("Select several apps to save them as a group.")
@@ -401,15 +403,13 @@ key("Escape")
 at(saves)
 key("Return")
 at("Name of the group")
-run("wtype", "a/b")
+run("wtype", "Office/")
 key("Return")
-see('SAM Did Not Finish the Change of the group "a/b"')
-see('"a/b" is no name for a preset or a group')
+see("SAM Did Not Change Your Groups")
+see('"Office/" is no name for a preset or a group')
 answer("Close", "Return")
 at("Name of the group")
-ctrl("a")
-run("wtype", "Office")
-key("Return")
+key("End BackSpace Return")
 message('SAM saved the group "Office"')
 at("Office")
 see("Office", lambda part: grouped(part, "asks", "calm") and has(part, "SELECTED"))
@@ -423,7 +423,7 @@ step("Redo", of)
 assert groups() == []
 press("Redo")
 see(f"Done again: {of}")
-see(cross)
+see(cross, lambda part: min(box(part).height, box(part).width) >= 24)
 step("Undo", of)
 
 # A change of one of its apps works at once, as ever, and the group says that there is one
@@ -473,7 +473,7 @@ assert groups() == [("Office", [*both], 0)], groups()
 # and can be deleted, which nothing brings back.
 run("sam-jail", "set", "group:Office", both[0])
 press("Undo")
-see(f"SAM Did Not Finish the Change of {of}")
+see("SAM Did Not Change Your Groups")
 see('Your group "Office" was changed since, so it stays as it is')
 answer("Close", "Return")
 see("Office", lambda part: grouped(part, "asks"))
