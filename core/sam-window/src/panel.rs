@@ -298,9 +298,9 @@ pub fn explains(one: &Row) -> Vec<(String, String)> {
 pub fn judges(one: &Row) -> Vec<(String, String)> {
     let mut all = vec![];
     if !["", "refused"].contains(&&one.rating[..]) {
-        let would = if one.off() { "Would let the app " } else { "" };
+        let lets = if one.off() { "Would let" } else { "Lets" };
         let asks = ASKS[ask::risk(&one.rating)];
-        let says = format!("{would}{}. {asks}", one.words);
+        let says = format!("{lets} the app {}. {asks}", one.words);
         all.push((ask::rated(&one.rating), says));
     }
     all.push((String::new(), one.proposal.clone()));
@@ -960,9 +960,11 @@ fn name(one: &Row, columns: &Columns) -> gtk::Box {
     columns.below(TINY, &picture, "visible", false);
     let name = [sign.upcast_ref(), picture.upcast_ref(), title.upcast_ref()];
     let name = beside(8, &name);
-    if one.changed {
-        name.append(&Sign::Changed.draw());
-    }
+    // Its room is always there, so that no switch moves as it comes, but in a narrow page.
+    let pen = Sign::Changed.draw();
+    pen.set_opacity(f64::from(u8::from(one.changed)));
+    columns.below(NARROW, &pen, "visible", one.changed);
+    name.append(&pen);
     name.set_hexpand(true);
     columns.names.add_widget(&name);
     name

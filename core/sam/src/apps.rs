@@ -1184,7 +1184,7 @@ fn wanted<'a>(
             put(&mut then, key, to).is_ok() && then != *was
         });
         return match back.is_empty() {
-            true => Err(failed("All is as SAM proposed it already")),
+            true => Err(failed("SAM has nothing to set back")),
             false => Ok(back),
         };
     }
