@@ -280,11 +280,13 @@ impl Main {
             let old = by.and_then(|forth| Some((forth, main.steps.last(forth)?)));
             if let Some((forth, _)) = old.as_ref().filter(|_| since || done.is_ok()) {
                 main.steps.drops(*forth);
-                main.tells();
             }
+            // After a change the buttons say so only once the new step is there, too:
+            // with none for a moment, the keyboard would have to leave them.
             let done = done.map_err(|mut e| {
                 if let Some((_, old)) = old.as_ref().filter(|_| since) {
                     e.why = format!("{}: {}", main.what(old), e.why);
+                    main.tells();
                 }
                 e
             })?;
