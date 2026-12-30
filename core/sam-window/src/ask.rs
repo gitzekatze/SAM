@@ -341,9 +341,17 @@ fn in_sight(risky: &[gtk::Widget], led: bool) -> Option<()> {
     Some(())
 }
 
-// Whether the end of `row` is in sight, or was scrolled past.
+// Whether the end of `row` is in sight, or was scrolled past: in all that scrolls around
+// it, and in the window, as the toolkit lays out beyond its edge what has no room there.
 fn passed(row: &gtk::Widget) -> bool {
-    place(row).is_some_and(|(all, _, end)| end <= f64::from(all.height()) + 1.0)
+    let ends = |all: gtk::Widget| {
+        let at = row.compute_bounds(&all);
+        at.is_some_and(|at| at.y() + at.height() <= all.height() as f32 + 1.0)
+    };
+    let around = std::iter::successors(row.parent(), |one| one.parent());
+    let mut around =
+        around.filter(|one| one.is::<gtk::ScrolledWindow>() || one.is::<gtk::Window>());
+    place(row).is_some() && around.all(ends)
 }
 
 // Says by `works` whether a yes to what `shown` asks may be given. That waits for
