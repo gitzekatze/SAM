@@ -1625,15 +1625,12 @@ enum Way {
 // ".." after it counts as written; a ".." above the top, more than 40
 // links (a loop) or a name that cannot be looked at leads out.
 fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
-    fn push(todo: &mut Vec<OsString>, path: &Path) {
-        todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
-    }
     // Names walked as named below `here`, and the file the last name is.
     let (mut todo, mut links, mut below, mut file) = (Vec::new(), 0, 0, None);
     if to.is_absolute() {
         return Way::Absolute;
     }
-    push(&mut todo, to);
+    places::push(&mut todo, to);
     while let Some(part) = todo.pop() {
         if part == "." {
             continue;
@@ -1656,7 +1653,7 @@ fn walk(mut here: File, mut depth: usize, to: &Path) -> Way {
                     match fs::read_link(by(&here).join(&part)) {
                         Ok(_) if links > 40 => return Way::Out,
                         Ok(to) if to.is_absolute() => return Way::Absolute,
-                        Ok(to) => push(&mut todo, &to),
+                        Ok(to) => places::push(&mut todo, &to),
                         Err(_) => return Way::Out,
                     }
                 }

@@ -1113,6 +1113,12 @@ pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
     resolve(path, false, &mut Vec::new()).map_err(|e| crate::failed(path, e))
 }
 
+// Puts the parts of `path` on `todo`, the first one last, as a walk takes them off the end:
+// before those that are left where a link on the way leads elsewhere.
+pub(crate) fn push(todo: &mut Vec<OsString>, path: &Path) {
+    todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
+}
+
 // real_path's work, with each link followed on the way added to `ways`, at the
 // place where it lies, with its owner. With `as_named`, a part that cannot be
 // looked at is kept as named too, as one that does not exist is.
@@ -1121,9 +1127,6 @@ pub(crate) fn resolve(
     as_named: bool,
     ways: &mut Vec<(PathBuf, u32)>,
 ) -> io::Result<PathBuf> {
-    fn push(todo: &mut Vec<OsString>, path: &Path) {
-        todo.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
-    }
     if !path.is_absolute() {
         return Err(io::Error::other("not an absolute path"));
     }
