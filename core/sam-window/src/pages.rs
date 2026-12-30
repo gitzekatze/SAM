@@ -23,11 +23,11 @@ pub fn log(main: &Rc<Main>, id: &str) {
         .left_margin(12)
         .right_margin(12)
         .build();
-    view.update_property(&[gtk::accessible::Property::Label("What the app printed")]);
+    ask::call(&view, "What the app printed");
     let scrolled = gtk::ScrolledWindow::builder().child(&view).build();
     let starts = ["Last start", "2nd last", "3rd last", "4th last", "5th last"];
     let which = gtk::DropDown::from_strings(&starts);
-    which.update_property(&[gtk::accessible::Property::Label("Which start")]);
+    ask::call(&which, "Which start");
     let copy = ask::button("_Copy", "Copy the log");
     let text = view.buffer();
     copy.connect_clicked(move |copy| {

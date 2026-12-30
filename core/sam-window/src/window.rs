@@ -9,9 +9,10 @@
 
 use crate::app::{self, AppPage, Sheet};
 use crate::call::List;
-use crate::left::{sign, Left};
+use crate::left::Left;
 use crate::new::NewPage;
 use crate::panel::Marks;
+use crate::parts::{column, sign};
 use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::undo::{self, Steps};
@@ -146,10 +147,7 @@ pub fn narrow(most: f64) -> adw::Breakpoint {
 // The bar `banner` above `shown`.
 pub fn below(banner: &impl IsA<gtk::Widget>, shown: &impl IsA<gtk::Widget>) -> gtk::Box {
     shown.set_vexpand(true);
-    let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    both.append(banner);
-    both.append(shown);
-    both
+    column(0, &[banner, shown])
 }
 
 // Gives `row` the keyboard's focus, to which its page scrolls, once it has a
@@ -196,14 +194,23 @@ fn comes(row: &gtk::Widget, waited: bool) {
     });
 }
 
+// `top` and all that is in it, in the order of the page, but for what a gtk::Expander holds
+// while it is folded.
+pub fn tree(top: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut parts = vec![top.clone()];
+    let mut next = top.first_child();
+    while let Some(one) = next {
+        parts.extend(tree(&one));
+        next = one.next_sibling();
+    }
+    parts
+}
+
 // Has a screen reader hear of all in `top` whether it works now: the toolkit tells
 // it only of what is grey by itself, not of what is in something grey.
 pub fn grey(top: &gtk::Widget) {
-    top.update_state(&[gtk::accessible::State::Disabled(!top.is_sensitive())]);
-    let mut next = top.first_child();
-    while let Some(one) = next {
-        grey(&one);
-        next = one.next_sibling();
+    for one in tree(top) {
+        one.update_state(&[gtk::accessible::State::Disabled(!one.is_sensitive())]);
     }
 }
 
@@ -289,7 +296,7 @@ pub fn open(app: &adw::Application) -> Rc<Main> {
         .build();
     // Larger text needs more room for both sides, but smaller text no less; and in
     // the smallest window it needs more for the three filters, too, and leaves no
-    // place that a setting's value could keep (sam.css). The bar has no room there for
+    // place that the name of a preset could keep (sam.css). The bar has no room there for
     // the two pages, nor for the words on its buttons. Of the breakpoints that
     // fit, the toolkit takes the last alone.
     use gtk::Orientation::{Horizontal, Vertical};
@@ -526,8 +533,7 @@ impl Main {
             None => (ADDS.into(), "flat"),
         };
         self.plus.set_tooltip_text(Some(&says));
-        self.plus
-            .update_property(&[gtk::accessible::Property::Description(&says)]);
+        ask::describe(&self.plus, &says);
         self.plus.set_css_classes(&[style, "image-button"]);
         let old = self.new.replace(new);
         self.tells();

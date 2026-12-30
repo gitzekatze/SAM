@@ -9,21 +9,21 @@
 // the chosen ones. So to choose an app asks nothing, and the search finds an app also by
 // what it may do. The page rates nothing: how risky each row is comes from sam-jail.
 
-use crate::app::{self, Set, Sheet};
+use crate::app::{self, Last, Set, Sheet};
 use crate::call::{sam, App, Row, Settings};
 use crate::groups::Card;
-use crate::left::{boxed, column, search, text};
+use crate::left::side;
 use crate::list::row;
 use crate::look::{room, state};
 use crate::panel::{gives, Page};
-use crate::table::{quoted, Place, Table};
+use crate::parts::{beside, list, search, text, Parts};
+use crate::table::{Place, Table};
 use crate::undo::title;
 use crate::window::{bar, focus, folds, foot, page, scrolls, Main};
 use crate::{ask, ID};
 use adw::prelude::*;
 use adw::{gdk, gio, glib, gtk};
 use glib::clone;
-use gtk::accessible::Property;
 use gtk::{CheckButton, ListBoxRow};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -95,28 +95,21 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
     let all = text("", &[]);
     let every = CheckButton::builder().child(&all).build();
     let count = text("", &["caption", "dim-label"]);
+    count.set_hexpand(true);
     let clear = ask::button("C_lear", "Clear the selection");
-    let line = gtk::Box::builder().spacing(8).build();
-    line.append(&count);
-    line.append(&clear);
-    let list = boxed("Sandboxed apps");
-    let left = column(6, 12);
-    let card = Card::default();
-    left.append(&card.all);
-    left.append(&text("Apps", &["heading"]));
-    left.append(&seeks);
-    left.append(&four);
-    left.append(&every);
-    left.append(&line);
-    left.append(&list);
+    let line = beside(8, &[&count, &clear]);
+    let list = list("Sandboxed apps", &["boxed-list"]);
+    let (card, title) = (Card::default(), text("Apps", &["heading"]));
+    let left: Parts = &[&card.all, &title, &seeks, &four, &every, &line, &list];
     let leads = ask::button("Change _Them", "");
     leads.set_css_classes(&["pill", "suggested-action", "sam-leads"]);
-    let side = adw::ToolbarView::builder().content(&scrolls(&left)).build();
-    side.add_bottom_bar(&leads);
+    let left = adw::ToolbarView::builder().content(&scrolls(&side(6, left, 12)));
+    let left = left.build();
+    left.add_bottom_bar(&leads);
     let content = adw::Bin::new();
     let page = page("Settings", &content, &bar());
     let split = adw::NavigationSplitView::builder()
-        .sidebar(&adw::NavigationPage::new(&side, "Sandboxed apps"))
+        .sidebar(&adw::NavigationPage::new(&left, "Sandboxed apps"))
         .content(&page)
         .min_sidebar_width(280.0)
         .max_sidebar_width(280.0)
@@ -130,7 +123,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         .sync_create()
         .build();
     page.child().inspect(|view| folds(&split, view));
-    side.add_bottom_bar(&foot(&main.stack, &split));
+    left.add_bottom_bar(&foot(&main.stack, &split));
     (main.stack).add_titled_with_icon(&split, None, "Several Apps", "view-app-grid-symbolic");
     let several = Rc::new(Several {
         main: main.clone(),
@@ -324,7 +317,7 @@ impl Several {
         self.every.set_inconsistent(0 < now && now < many);
         self.sets.set(false);
         self.every.set_sensitive(many > 0);
-        self.every.update_property(&[Property::Label(&says)]);
+        ask::call(&self.every, &says);
         self.all.set_label(&says);
         let mut says = match chosen {
             0 => "No app selected".into(),
@@ -423,8 +416,7 @@ impl Several {
                 .active(chosen.contains(&app.app))
                 .valign(gtk::Align::Center)
                 .build();
-            let name = format!("Select {}, {}", app.name, app.app);
-            check.update_property(&[Property::Label(&name)]);
+            ask::call(&check, &format!("Select {}, {}", app.name, app.app));
             check.connect_toggled(clone!(
                 #[weak(rename_to = several)]
                 self,
@@ -476,7 +468,7 @@ impl Several {
     pub fn show(self: &Rc<Self>, nowhere: bool) {
         let (chosen, info) = (self.ids(false), self.info.borrow());
         let bare = |title: &str, says: &str| {
-            (self.sheet).shows(&none(title, says, ID), None, None);
+            (self.sheet).shows(&none(title, says, ID), &Last::default(), None);
         };
         let info = match &*info {
             _ if chosen.is_empty() => {
@@ -493,14 +485,8 @@ impl Several {
         };
         let last = self.sheet.place();
         let rows = self.rows.borrow();
-        let mut apps: Vec<App> = vec![];
-        for line in rows.iter().filter(|line| line.check.is_active()) {
-            let mut app = line.app.clone();
-            if rows.iter().filter(|one| one.app.name == app.name).count() > 1 {
-                app.name = format!("{} ({})", app.name, app.app);
-            }
-            apps.push(app);
-        }
+        let apps = rows.iter().filter(|line| line.check.is_active());
+        let apps: Vec<App> = apps.map(|line| line.app.clone()).collect();
         drop(rows);
         let page = Page::wide(888.max(400 + 88 * apps.len() as i32));
         let warns = ask::group("");
@@ -510,7 +496,7 @@ impl Several {
             row
         };
         let runs = apps.iter().filter(|app| app.running);
-        let runs: Vec<_> = runs.map(quoted).collect();
+        let runs: Vec<_> = runs.map(App::quoted).collect();
         if !runs.is_empty() {
             let runs = runs.join(", ");
             warn(
@@ -527,14 +513,18 @@ impl Several {
                 "" => "SAM cannot tell what this app may do",
                 says => says,
             };
-            let row = warn(says, &format!("{}, {}", app.name, app.app));
+            let row = warn(says, &format!("{}, {}", app.called(), app.app));
             let (main, id) = (self.main.clone(), app.app.clone());
-            ask::goes(&row, &format!("Open the page of {}", app.name), move || {
-                main.turns();
-                app::open(&main, &id);
-            });
+            ask::goes(
+                &row,
+                &format!("Open the page of {}", app.called()),
+                move || {
+                    main.turns();
+                    app::open(&main, &id);
+                },
+            );
         }
-        let (mut top, mut changed) = (None, None);
+        let mut top = None;
         if !runs.is_empty() || apps.iter().any(|app| !app.says.is_empty() || !known(app)) {
             page.add(&warns);
             top = Some(warns.upcast());
@@ -563,23 +553,26 @@ impl Several {
                 settings: &info,
                 place: &self.place,
                 opens: &self.sheet.opens,
-                last: &last,
                 set: &set,
                 only: Rc::new(only),
             };
-            let first;
-            (first, changed) = table.shows(&page);
+            let first = table.shows(&page);
             top = top.or(first);
             let waits = |row: &gtk::Widget| row.set_sensitive(!table.still());
-            let [block, like] = (self.main).block(&chosen, &set, &waits);
-            page.add(&block);
-            changed = changed.or((last.0 == "like").then_some(like));
+            page.add(&self.main.block(&chosen, &set, &waits));
         }
-        // A grey row cannot have the keyboard.
-        changed = changed.filter(WidgetExt::get_sensitive);
+        // The keyboard stays on this side if it was here, also where a change left no
+        // row of its setting, or if a narrow window shows nothing else.
+        let here = !last.0.is_empty()
+            || self.sheet.content.focus_child().is_some()
+            || match self.split.is_collapsed() {
+                true => self.split.shows_content(),
+                false => nowhere,
+            };
+        let changed = (self.sheet).shows(&page.bin, &last, top.filter(|_| here));
         // The next read may come before the keyboard is there.
-        if let Some(row) = &changed {
-            self.sheet.last.replace(last.clone());
+        if let Some(row) = changed {
+            self.sheet.last.replace(last);
             row.connect_has_focus_notify(clone!(
                 #[weak(rename_to = sheet)]
                 self.sheet,
@@ -590,15 +583,6 @@ impl Several {
                 }
             ));
         }
-        // The keyboard stays on this side if it was here, also where a change left no
-        // row of its setting, or if a narrow window shows nothing else.
-        let here = !last.0.is_empty()
-            || self.sheet.content.focus_child().is_some()
-            || match self.split.is_collapsed() {
-                true => self.split.shows_content(),
-                false => nowhere,
-            };
-        (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
     // Sets one permission of the `apps`, by one question, if any. The `part` of its line that

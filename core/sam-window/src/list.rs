@@ -8,13 +8,14 @@
 use crate::call::{sam, until, Added, App, Found, List, Locations, Question};
 use crate::look::{room, state};
 use crate::new;
+use crate::parts::{beside, column};
 use crate::window::{below, focus, Main};
 use crate::{app, ask, pages};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use glib::clone;
 use gtk::accessible::{Property, Relation};
-use gtk::{pango, Align, Label, ListBox, ListBoxRow, Orientation};
+use gtk::{pango, Align, Label, ListBox, ListBoxRow};
 use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -62,10 +63,9 @@ pub fn row(
     };
     let first = line(name, &["heading"]);
     first.set_ellipsize(cut);
-    let text = gtk::Box::new(Orientation::Vertical, 2);
+    let text = column(2, &[&first]);
     text.set_hexpand(true);
     text.set_valign(Align::Center);
-    text.append(&first);
     for (at, says) in about.lines().enumerate() {
         let more = line(says, &["caption", "dim-label"]);
         more.set_wrap(true);
@@ -81,10 +81,9 @@ pub fn row(
     let end = room(is);
     end.set_valign(Align::Center);
     end.prepend(&text);
-    let all = gtk::Box::builder().spacing(12);
-    let all = all.margin_top(6).margin_bottom(6).build();
-    all.append(&icon(image, 36));
-    all.append(&end);
+    let all = beside(12, &[&icon(image, 36), &end]);
+    all.set_margin_top(6);
+    all.set_margin_bottom(6);
     let row = ListBoxRow::builder().child(&all).build();
     row.update_property(&[Property::Label(name), Property::Description(says.trim())]);
     (row, all, end)
@@ -228,7 +227,7 @@ impl Main {
         // SAM may say something about a sound app, too.
         let warned = rest.iter().filter(|a| a.is() != "ready");
         left.tell(apps.len() + found.len(), every, warned.count(), &list.says);
-        let side = gtk::Box::new(Orientation::Vertical, 0);
+        let side = column(0, &[]);
         self.boxed(&side, &apps, &mut all);
         self.found(&side, &found, &mut all);
         self.rows.replace(all);

@@ -407,14 +407,16 @@ for name in "/home/u/own for all 3 apps: 1 of 3", f"Example of {three}, /home/u/
     key("Escape")
 
 # SAM would change none of them while all run, so nothing there works. Of two that call
-# themselves the same it says which is which. They stand one after the other then.
+# themselves the same it says which is which. They stand one after the other then. What an app
+# calls itself stands in quotes as a whole, also where that ends as SAM's own words do.
 busy = json.loads(json.dumps(many))
 for app in busy["data"]["apps"][19:22]:
     app["running"] = True
 busy["data"]["apps"][21]["name"] = f"Example of {one}"
+busy["data"]["apps"][20]["name"] = f"Example of {two} ({two})"
 write("stand-in/list.json", json.dumps(busy))
 key("F5")
-twice = f'"Example of {one}" ({one}), "Example of {one}" ({three}), "Example of {two}"'
+twice = f'"Example of {one}" ({one}), "Example of {one}" ({three}), "Example of {two} ({two})"'
 see(f"SAM leaves these out until you close them: {twice}")
 grey = " for all 3 apps", ", Documents: ", applies
 sets = lambda part: has(part, "SENSITIVE") and any(name in part.get_name() for name in grey)
@@ -662,15 +664,24 @@ see("What you change here changes no app.")
 gone("The app misses something")
 run("touch", "stand-in/fails")
 to("Documents")
-key("space")
-press("Allow")  # The real one asks nothing here.
-see("SAM Did Not Change Your Presets")
-answer("Close", "Return")
-at("Documents", "Read-only")
+documents = fewer["data"]["presets"][0]["rows"][0]
+for beneath in "", "Another program was here":
+    key("space")
+    press("Allow")  # The real one asks nothing here.
+    see("SAM Did Not Change Your Presets")
+    if beneath:
+        documents["reached"] = beneath
+        write("stand-in/presets.json", json.dumps(fewer))
+        away()
+        see(beneath)
+    answer("Close", "Return")
+    gone("SAM Did Not Change Your Presets")
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    at("Documents", "Read-only")
 run("rm", "stand-in/fails")
 
 # It also stays there where another program changes the preset.
-fewer["data"]["presets"][0]["rows"][0]["reached"] = "Something else leads there"
+documents["reached"] = "Something else leads there"
 write("stand-in/presets.json", json.dumps(fewer))
 key("F5")
 see("Something else leads there")
@@ -1298,7 +1309,7 @@ run("rm", "stand-in/slow")
 at("X11 / XWayland", "Off")
 see_all((name, lambda part, name=name: button(part, name, True)) for name in names)
 
-# After a change that failed it comes back to the page, though the page is built
+# After a change that failed it comes back to the switch, though the page is built
 # anew beneath the message.
 run("touch", "stand-in/fails")
 key("space")
@@ -1310,7 +1321,7 @@ gone("Always: the app may read its AppImage")
 answer("Close", "Return")
 gone("SAM Did Not Finish")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
-top("<b> & _x")
+at("X11 / XWayland", "Off")
 run("rm", "stand-in/fails")
 
 # A removal that takes long says so, before its question and after it, without a way to

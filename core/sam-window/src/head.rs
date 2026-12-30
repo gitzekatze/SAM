@@ -10,9 +10,9 @@
 
 use crate::ask::call;
 use crate::call::{App, Page};
-use crate::left::text;
 use crate::list::icon;
 use crate::look::{overall, room, state};
+use crate::parts::{column, text, DOWN};
 use crate::window::{bar, folds, scrolls, Main};
 use adw::gtk;
 use adw::prelude::*;
@@ -69,7 +69,8 @@ pub fn page(
             .build(),
         image: adw::Bin::builder().valign(gtk::Align::Start).build(),
         name: line(End, &["title-1"]),
-        // Whole in any case, as only by it the person knows the app for certain.
+        // Whole in any case, also as one long word, as only by it the person knows the app
+        // for certain.
         id: text("", &["caption", "dim-label"]),
         path: line(Middle, &["caption", "dim-label"]),
         is: adw::Bin::builder().margin_top(4).build(),
@@ -79,17 +80,10 @@ pub fn page(
             .valign(gtk::Align::Start)
             .build(),
     };
-    let text = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .hexpand(true)
-        .valign(gtk::Align::Start)
-        .build();
-    text.append(&head.name);
-    text.append(&head.id);
-    text.append(&head.path);
-    text.append(&head.too);
-    text.insert_child_after(&head.is, (!asks).then_some(&head.path));
+    let texts = column(4, &[&head.name, &head.id, &head.path, &head.too]);
+    texts.set_hexpand(true);
+    texts.set_valign(gtk::Align::Start);
+    texts.insert_child_after(&head.is, (!asks).then_some(&head.path));
     if asks {
         head.name.set_css_classes(&["title-4"]);
         for line in [&head.name, &head.path] {
@@ -98,10 +92,8 @@ pub fn page(
             line.set_lines(2);
         }
     }
-    // It can be one long word.
-    head.id.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     head.all.append(&head.image);
-    head.all.append(&text);
+    head.all.append(&texts);
     head.all.append(&head.does);
     // It moves the window like the bar above it, but is no bar of the view, which
     // would give what is below less than no height where many labels need it all.
@@ -139,9 +131,8 @@ pub fn page(
     ] {
         let point = adw::Breakpoint::new(when);
         if stacks {
-            let down = gtk::Orientation::Vertical.to_value();
             let what = if asks { &head.all } else { &head.does };
-            point.add_setter(what, "orientation", Some(&down));
+            point.add_setter(what, "orientation", Some(&DOWN.to_value()));
             point.add_setter(what, "spacing", Some(&8.to_value()));
             // With large text the wide button needs all the room.
             for side in ["margin-start", "margin-end"].iter().filter(|_| asks) {

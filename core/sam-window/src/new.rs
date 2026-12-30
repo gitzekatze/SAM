@@ -13,7 +13,7 @@
 // risky line that is new to them. What is Dangerous needs a switch turned on first, anew
 // each time.
 
-use crate::app::{Last, Set};
+use crate::app::{find, Last, Set};
 use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
@@ -237,16 +237,12 @@ impl NewPage {
             ids: Some(&[]),
             asks: Some(group.upcast_ref()),
             opens: &self.opens,
-            last: &last,
             set: &set,
             each: &|_| {},
         };
-        let panel::Shown {
-            top,
-            changed,
-            risky,
-        } = list.shows(&all);
+        let (top, risky) = list.shows(&all);
         let shown = all.bin;
+        let changed = find(&shown, &last);
         self.content.set_child(Some(&shown));
         self.content.set_sensitive(true);
         // What is risky by the change itself stands in the line that was changed, so it
@@ -278,7 +274,7 @@ impl NewPage {
                 }
             };
             create.set_tooltip_text(Some(says));
-            create.update_property(&[gtk::accessible::Property::Description(says)]);
+            ask::describe(create, says);
         };
         tells(&create, ends.is_empty() && sure.is_none() && !unseen);
         ask::calm(&shown);
