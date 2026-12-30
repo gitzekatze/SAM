@@ -564,7 +564,7 @@ for answers in "$full\nyes\n" "$full\n|" "$full" "$full$long..." "$full$long\n" 
     echo "$(grep -c ^note said) notes, $(grep -c ^Add said) asked, $(tail -n 1 said | cut -d: -f1)"
     ls -A $apps
 done
-ask '["variable:A","'$text'"]\n|no\n' true "$0" add App.AppImage | grep '^not'; ls -A $apps
+ask '["variable:A","'$text'"]\n|no\n' true "$0" add App.AppImage | grep '^not '; ls -A $apps
 ask 'yes\n' true "$0" add App.AppImage | tail -n 1
 ''', '''
 2 notes, 1 asked, refused, needs-yes
