@@ -1244,6 +1244,47 @@ SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewe
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
 
+# docs/permissions.md explains each setting in the very words that SAM has for it, and
+# holds no explanation that SAM does not have. The usual folders share theirs but for
+# what is good to know, and so do all start options.
+explained = ['''
+format = 1
+files.folders_off = ["/a"]
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+cat >explained.py <<'END'
+import json, sys
+
+text = " ".join(open(sys.argv[1]).read().split())
+heads = set()
+for row in json.load(sys.stdin)["data"]["rows"]:
+    key, title, more = row["key"], row["title"], row["more"]
+    if not more["with"]:
+        continue
+    head, know = title, "Good to know"
+    if key.startswith("files.user_folders."):
+        head, know = "Your folders", title
+    elif key.startswith("folder:"):
+        head = "Other folders"
+    elif key.startswith(("launch.", "variable:")):
+        head = "Launch arguments and variables"
+    wanted = [f"# {head} - **With it:** {more['with']} - **Without it:** {more['without']} - **",
+              f" - **{know}:** {more['know']} "]
+    if head == title:
+        wanted.append(f"| `{key}` | {title} | {row['short']} |")
+    for one in wanted:
+        if one not in text:
+            print(f"{key} lacks: {one}")
+    heads.add(head)
+print(len(heads), text.count("**With it:**"))
+END
+add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/permissions.md
+''', '''
+21 21
+''']
+
 # Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
 # them for all apps. So SAM asks where two or more get them, also by an undo, but not
 # where one gets them, whether the others have them already or it is the only one named.
