@@ -616,7 +616,7 @@ at("Documents", "Read-only")
 # A preset that another program deleted meanwhile, or that SAM can read no more, loses
 # its page. The page of all says how it is, and has the keyboard. Once SAM can read
 # them again, they are back.
-empty, no = {"ok": True, "data": {"presets": []}}, {"ok": False, "error": "They are locked"}
+empty, no = {"ok": True, "data": {"presets": [], "groups": []}}, {"ok": False, "error": "They are locked"}
 for reply, says in (empty, "You have no presets yet"), (no, "They are locked"):
     write("stand-in/presets.json", json.dumps(reply))
     key("F5")
