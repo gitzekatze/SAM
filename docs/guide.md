@@ -506,7 +506,14 @@ sam-jail remove group:Office
 
 Some help pages tell you to start an app with an option, such as `--disable-gpu`, or
 with a variable, such as `QT_SCALE_FACTOR=1.5`. Store it, and SAM hands it to the app
-at each start, also from your menu:
+at each start, also from your menu.
+
+**In the window:** click the app, and then the line *Start options* under *Your
+computer*. It opens and has a field for the launch arguments, and one for the name and
+one for the value of each variable. *Store…* stores all of them at once. To take one
+away, make its value empty. While the app runs, close it first.
+
+**On the command line:**
 
 ```sh
 sam-jail set appimage-example-1 launch.arguments="--disable-gpu --new-window"
@@ -518,20 +525,21 @@ sam-jail set appimage-example-1 variable:QT_SCALE_FACTOR=1.5
 - Each variable stands for itself, and its value may hold spaces.
 - To take them away, leave the value empty: `launch.arguments=` or
   `variable:QT_SCALE_FACTOR=`.
+
+What holds for both:
+
 - SAM shows you the whole text and asks, as such an option can weaken the app's own
   protections, send its data elsewhere or let others control the app. Say yes only if you
-  know what it does.
+  know what it does. SAM does not ask before you take one away.
 - Write no password in the launch arguments, as others who use this computer can
   read them while the app runs. They can also read the command `sam-jail set` while
   it runs, also while it waits for your answer, and your shell may keep it in its
   history. The words of [`undo` and `redo`](json.md) hold the old and the new value, too.
-- So for a secret in a variable, such as `TOKEN`, close the app and start
-  `sam-jail set appimage-example-1 -` on a terminal. It waits for a line: type
-  `["variable:TOKEN","the secret"]` and press Enter. The line stands in no command and
-  not in your shell's history, but on your screen, also in SAM's question. In front of a
-  `"` or a `\` in the secret, type one more `\`.
-- You can change them only on the command line. In the window, the app's page has a
-  line for each under "Launching": rest the mouse on it to read the whole text.
+- So use the window for a secret in a variable, such as `TOKEN`. Without the window,
+  close the app and start `sam-jail set appimage-example-1 -` on a terminal. It waits for
+  a line: type `["variable:TOKEN","the secret"]` and press Enter. In front of a `"` or a
+  `\` in the secret, type one more `\`. Either way the secret stands in no command and not
+  in your shell's history, but on your screen, also in SAM's question.
 
 [Permissions](permissions.md#launch-arguments-and-variables) says which variables
 SAM sets itself, and in what order the app gets its arguments.

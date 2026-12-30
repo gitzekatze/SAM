@@ -138,9 +138,10 @@ words.
   Dangerous, and it is off until you turn it on.
 - SAM can start an app with your own options each time: launch arguments such as
   `--disable-gpu`, and variables such as `QT_SCALE_FACTOR=1.5`. You store them for
-  one app with `sam-jail set`, and SAM asks before each new one and each change. For a
-  secret, `sam-jail set ID -` reads them from a line that you type, so that nobody else
-  who uses the computer can read it.
+  one app under "Start options" on its page, or with `sam-jail set`, and SAM asks before
+  each new one and each change. For a secret, use the window, or `sam-jail set ID -`,
+  which reads them from a line that you type, so that nobody else who uses the computer
+  can read it.
   [The guide](docs/guide.md#give-an-app-options-for-each-start) shows how, and
   [Permissions](docs/permissions.md#launch-arguments-and-variables) says which
   variables SAM keeps for itself.

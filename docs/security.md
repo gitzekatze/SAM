@@ -518,7 +518,9 @@ that yours does not.
 - They can also read the command `sam-jail set`, by which you store a variable, for as
   long as it runs, also while it waits for your answer. With `sam-jail set ID -` they
   cannot, as SAM then reads the text from its input. SAM refuses a line that it cannot
-  read without repeating it.
+  read without repeating it. The window always takes this way. It shows the text only on
+  the app's own page and in SAM's question, not in the table for several apps, and keeps
+  none for *Undo*.
 
 *Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 
@@ -1342,7 +1344,9 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   get a new folder whose path leads to another place, unless it is one of your
   user folders. SAM stores what is rated lower, or takes something away, without a
   question. Launch arguments and variables count as new with each change of their
-  text, and the question shows the whole text.
+  text, and the question shows the whole text. To take one away needs no question
+  either, also where it protects you, such as a proxy or an option like `--incognito`. The
+  window then names what is gone.
 - **Changing several apps at once:** as for one app, but with one question for all.
   Each of its lines names the apps that it is about, and it names each app that SAM
   leaves out, with the reason. SAM also asks where two or more apps get *Sandboxes of
