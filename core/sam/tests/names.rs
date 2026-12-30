@@ -97,6 +97,7 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
             name: Default::default(),
             adding: false,
             proposed: Default::default(),
+            changed: Default::default(),
             removed: false,
         };
         let folder = record.id.folder(&home);

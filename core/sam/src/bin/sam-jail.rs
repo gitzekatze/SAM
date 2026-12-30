@@ -15,6 +15,7 @@
 //   sam-jail [--json] presets
 //   sam-jail [--json] set preset:NAME [like=ID | KEY=VALUE...]
 //   sam-jail [--json] set ID... like=preset:NAME
+//   sam-jail [--json] set ID... like=proposal
 //   sam-jail [--json] remove preset:NAME [--yes]
 //   sam-jail [--json] set group:NAME ID...
 //   sam-jail [--json] set group:NAME TEXT --where group:NAME TEXT
@@ -100,7 +101,8 @@
 // set makes a new one, empty or "like" an app, or changes the one there is, and
 // remove deletes it. In place of KEY=VALUE, "like" gives an app what a preset holds
 // and takes what it lacks, by the same set, alone or beside what set changes for
-// other apps. presets shows each with what it turns on.
+// other apps. presets shows each with what it turns on. "like" with "proposal" goes back
+// to what SAM proposed for the app (sam::propose), and always asks.
 // A group is apps that a person chose together, under a name that "group:NAME" gives, with
 // each setting that they had then (sam::groups). set saves the apps ID as one, all of them
 // or none, also in place of another, and remove deletes it, which changes no app. Both reply
@@ -218,7 +220,8 @@
 //   the app may miss by the setting, which at most one row says; `lacks`, what
 //   this computer lacks for it; and `reached`, through which folder that is on the
 //   app still reaches one that is off, and at which level, which `through` holds as
-//   a `value` with the `rating` of that. A broken app has no rows and
+//   a `value` with the `rating` of that. `changed` is whether the person changed the
+//   setting, and it is not as SAM proposed (apps::marks). A broken app has no rows and
 //   no risk. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
 //   missing or null; an empty text means none. Of several apps there are only `risk`,
@@ -323,6 +326,8 @@ SAM runs AppImages in a sandbox. Usage: sam-jail [--json] COMMAND
                        save a preset, empty or like an app, or change one
   set ID... like=preset:NAME
                        give apps what a preset holds
+  set ID... like=proposal
+                       give apps what SAM proposed for them, and no more
   remove preset:NAME   delete a preset, with --yes unasked
   set group:NAME ID... save apps as a group, with their settings
   remove group:NAME    delete a group, with --yes unasked
@@ -681,7 +686,7 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 //
 // `first` may also be a preset, "preset:NAME", but then no app stands beside it.
 // There may be no change of it, and "like" names an app, while for an app it names
-// a preset.
+// a preset or SAM's proposal.
 //
 // Behind --where come the same apps and settings again, each setting with the value
 // that it must still have for SAM to change it. Any slip there makes it None too, as
@@ -731,7 +736,7 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
         }
     }
     let like = |apps: &apps::Changes| match apps.1[..] {
-        [("like", from)] => preset(from) != preset(first),
+        [("like", from)] => (preset(from) || from == apps::PROPOSAL) != preset(first),
         _ => apps.1.iter().all(|change| change.0 != "like"),
     };
     let alone = matches!(&all[..], [(ids, ..)] if ids.len() == 1);

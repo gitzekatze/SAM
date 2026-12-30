@@ -105,6 +105,7 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
             name: Default::default(),
             adding: false,
             proposed: Default::default(),
+            changed: Default::default(),
             removed: false,
         };
         record.write(&folder, permissions).unwrap();

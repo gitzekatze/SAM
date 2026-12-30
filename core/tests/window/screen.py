@@ -572,8 +572,8 @@ def heading(area, rows):
 # and beside that of a folder what the app may do there, only while it is on. What is risky
 # has its few words in sight in any window, and so has a folder that SAM refuses why, also
 # while it is off, and a value that the window does not know. A screen reader hears the same
-# of each line, and SAM's full sentence. A folder of the person's own is called by the last
-# part of its path there, as the path itself follows.
+# of each line, and SAM's full sentence, and whether the person changed it. A folder of the
+# person's own is called by the last part of its path there, as the path itself follows.
 def line(part, row):
     inside, says = parts(part), part.get_description()
     if part.get_role_name() != "list item" or part.get_name() != row["title"]:
@@ -588,6 +588,7 @@ def line(part, row):
         (row["title"].rstrip("/").split("/")[-1] if own else row["title"]) in names
         and all(one in says for one in must + [row[key] for key in ("line", "short", "proposal", "words")])
         and ("Would let the app " in says) == (bool(row["choices"]) and not is_on(row) and row["rating"] in RATED)
+        and (MARK in says) == row.get("changed", False)
         and all(one in ["", *names] for one in must)
         and turns == [is_on(row)] * (bool(row["choices"]) and not no)
         and ways(part) == [choice["title"] for choice in both if choice["value"] == row["value"]]
@@ -617,12 +618,18 @@ def sign(row):
 
 REFUSED, UNKNOWN = "SAM refuses this folder", "The window does not know SAM's answer"
 SIGNS = "Off", "On", "On, only reads", "On, Think twice", "On, Dangerous", REFUSED, UNKNOWN
+MARK, BACK = "Changed by you", "Set Back…"
+
+
+# Whether the person changed something in the app `id`, and it is not as SAM proposed.
+def marked(id):
+    return any(row.get("changed") for row in sam("info", id)["rows"])
 
 
 # The page of the app `id` shows what the real sam-jail says of it, or the reply `info`, as
 # one list: the sentence with the riskiest first, then a line for each setting, in SAM's
 # areas and their order, then what each sign means that is there, and what the app may
-# always do.
+# always do. The way back is there where a permission is not as SAM proposed it.
 def page(id, info=None):
     info = info or sam("info", id)
     rows = info["rows"]
@@ -645,7 +652,9 @@ def page(id, info=None):
         stand = {sign(row) for row in rows if row["area"] and row["key"] != "folder:"}
         legend = [says for says in SIGNS if says in stand]
         only = lambda _: [name for name in map(Part.get_name, parts()) if name in SIGNS] == legend
-        wanted += [("sam-jail-gui", only)]
+        mine = any(row.get("changed") for row in rows), any(row["choices"] and row["proposal"] for row in rows)
+        both = lambda _: tuple(name in map(Part.get_name, parts()) for name in (MARK, BACK)) == mine
+        wanted += [("sam-jail-gui", only), ("sam-jail-gui", both)]
     for row in rows:
         wanted += [(row[key], lambda part: True) for key in ("hint", "lacks") if row[key]]
         if row["area"] and row["key"] != "folder:":

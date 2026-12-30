@@ -8,9 +8,9 @@ import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key, label, line_at,
-    line_of, lines, listed, message, named, none, nothing, on, page, paints, parts, passes, pick, press, removes, run,
-    sam, see, size, stands, step, switches, to, top, turn, view, walk, ways, write,
+    BACK, MARK, act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key, label,
+    line_at, line_of, lines, listed, marked, message, named, none, nothing, on, page, paints, parts, passes, pick, press,
+    removes, run, sam, see, size, stands, step, switches, to, top, turn, view, walk, ways, write,
 )
 
 from gi.repository import GLib
@@ -414,7 +414,9 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # That entry is named as long as it starts the AppImage, also once the app may
 # do something else. What is harmless needs no question, and the keyboard stays
 # on its switch. Beside that stands what the app may do in the folder, as long as it is on.
+# The line says who changed it.
 turn("Documents", "Read-only")
+see("Documents", lambda part: part is line_of(part) and MARK in part.get_description())
 see("without SAM's box")
 files = "Your files and passwords, "
 settings = f"{apps}calm-1/permissions.toml"
@@ -564,6 +566,23 @@ press("Redo")
 gone(removes("home/own"))
 at("Add a Folder…")
 assert os.path.isdir("home/own/in")
+page("appimage-calm-1")
+
+# The way back to SAM's proposal always asks, and takes all marks along, but Undo brings them
+# back, with SAM's question. The button is gone then, and the keyboard is in its sentence.
+assert marked("appimage-calm-1")
+press(BACK)
+see("Set Back to SAM's Proposal?")
+see("SAM takes from appimage-calm-1: ")
+run("grim", "set-back.png")
+press("Set Back")
+message('SAM changed "calm": back to SAM\'s proposal')
+page("appimage-calm-1")
+at("Risk of these settings")
+assert not marked("appimage-calm-1")
+press("Undo")
+agree("Allow")
+see(BACK)
 page("appimage-calm-1")
 
 # The app runs on without the window, which finds it again, and closes it. As

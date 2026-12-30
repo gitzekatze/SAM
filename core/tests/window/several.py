@@ -313,8 +313,7 @@ see("No Apps Match")
 key("Escape")
 lists(*both)
 
-# Each of three buttons leaves the apps of which it is true: the last start of calm
-# failed.
+# Each of the buttons leaves the apps of which it is true: the last start of calm failed.
 press("May not start")
 lists("appimage-calm-1")
 see("Select this app")
@@ -374,6 +373,17 @@ table("appimage-calm-1")
 ctrl("f")
 key("Escape")
 see("1 app selected")
+
+# "Changed" leaves the app in which the person changed something, and knows at once when that
+# is taken back.
+press("Changed")
+lists("appimage-calm-1")
+press("Undo")
+see("No Apps Match")
+press("Redo")
+lists("appimage-calm-1")
+press("Changed")
+lists(*both)
 
 # Several apps can be saved as a group, with how each is set now. The button for that is
 # there for more than one, and gives way to a field for the name, from which Escape leads
