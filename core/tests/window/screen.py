@@ -238,9 +238,7 @@ def parts(*top):
 
 # Presses the key `letter` with Ctrl, and with the keys `more`. With Shift the toolkit wants
 # the capital, which the key of a real keyboard gives then. wtype has it only as a text, and
-# takes the name of a key for the small one. The log says where the keyboard was before: once
-# Ctrl+F right after the change to "Several Apps" did not lead to the search, and nobody
-# knows why.
+# takes the name of a key for the small one. The log says where the keyboard was before.
 def ctrl(letter, *more):
     print(f"{since():6.1f} ctrl {letter} on", still())
     down, up = ([word for one in ("ctrl", *more) for word in (does, one)] for does in ("-M", "-m"))
@@ -321,9 +319,13 @@ def leads_to(part, name):
     return part.get_name() == name and part.get_role_name() in ("page tab", "toggle button", "radio button")
 
 
-# Turns to that page.
+# Turns to that page, and waits until no tab for it is left that is not chosen: the toolkit
+# presses a button for a program only after a quarter of a second, and a key that comes
+# before that would still reach the old page.
 def view(name):
     see(name, lambda part: leads_to(part, name) and act(part), f"turn to {name}")
+    chosen = lambda part: any(has(part, state) for state in ("SELECTED", "CHECKED", "PRESSED"))
+    see("", lambda _: all(map(chosen, [one for one in parts() if leads_to(one, name)])), f"{name} is chosen")
 
 
 # The button `name` in the bar, "Undo" or "Redo", says that its next step is about `what`.
@@ -450,13 +452,15 @@ def gone(text):
     see("sam-jail-gui", lambda _: not any(text in part.get_name() for part in parts()))
 
 
-# Not one of `texts` is on the screen, at one look.
+# Not one of `texts` is on the screen, at the first look during which no part went.
 def none(*texts):
-    global last
-    last = parts()
-    for name in [part.get_name() for part in last]:
-        if any(text in name for text in texts):
-            fail(f"none of {texts}, but there is {name!r}")
+    def looks(_):
+        for name in [part.get_name() for part in parts()]:
+            if any(text in name for text in texts):
+                fail(f"none of {texts}, but there is {name!r}")
+        return True
+
+    see("", looks, f"none of {texts}")
 
 
 # So many parts have exactly this name.
