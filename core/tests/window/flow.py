@@ -670,9 +670,7 @@ for texts, then, *held in (
     # Two variables can swap their names, but not have the same one.
     ({1: "TOKEN"}, "Two variables have the same name", proxy, "TOKEN", "de", "TOKEN", secret, "", ""),
     ({3: "LANG"}, "Allow", proxy, "LANG", secret, "TOKEN", "de", "", ""),
-    # To take one away needs no question, so the message says which are gone.
-    ({0: "", 2: ""}, "Start options. Taken away: launch arguments, LANG", "", "TOKEN", "de", "", ""),
-    ({0: ""}, "Nothing to store", "", "TOKEN", "de", "", ""),
+    ({0: proxy}, "Nothing to store", proxy, "LANG", secret, "TOKEN", "de", "", ""),
 ):
     types(texts)
     press("Store…")
@@ -684,6 +682,17 @@ for texts, then, *held in (
     if then == "Allow":
         message(f'SAM changed "calm": {starts}', back=False)
         run("grim", "starts.png")
+
+# To take one away needs no question, so the message says which are gone. In a narrow window
+# it has as many lines as that takes.
+size("360x660")
+types({0: "", 2: ""})
+press("Store…")
+says = f'SAM changed "calm": {starts}. Taken away: launch arguments, LANG'
+see(says, lambda part: box(part).height > 40, "the message is whole")
+run("grim", "starts-narrow.png")
+size()
+holds("", "TOKEN", "de", "", "")
 page("appimage-calm-1")
 
 # The table says only how many there are, also where it explains them.
