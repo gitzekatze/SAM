@@ -202,7 +202,7 @@ sam-jail run appimage-example-1
   file as well, with `--open` before the `--`; there the file's name is enough
   if you are in its folder.
 - **For a video call,** allow the app "Sound & microphone" and
-  [Webcam](permissions.md#camera), and
+  [Webcam](permissions.md#webcam), and
   [Screen sharing](permissions.md#screen-sharing) if you want to show your
   screen. SAM proposes neither the camera nor screen sharing by itself. Plug the
   camera in before you start the app. When your desktop asks what to share, untick
@@ -650,7 +650,7 @@ that takes it from there agrees to whatever file lies there.
    | It does not find your camera | Webcam. If that is on, start the app again while the camera is plugged in |
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
-   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#desktop) first |
+   | It forgets your login | Passwords & keyring. Read [what that means](permissions.md#passwords--keyring) first |
    | It cannot use your SSH keys, for example for Git | SSH agent. Read [what that means](permissions.md#ssh-agent) first. If it is on, the log says whether SAM found your agent. "SSH_AUTH_SOCK is not set" means that no agent told SAM where it is, often as it is set up for your terminal alone: start the app from there |
 
    An app can print anything, also a false reason. Allow only what fits the

@@ -102,7 +102,7 @@ words.
   [Permissions](docs/permissions.md#game-controllers) says which programs find
   it.
 - An app can take part in a video call, with two new permissions: the
-  [camera](docs/permissions.md#camera), and
+  [camera](docs/permissions.md#webcam), and
   [sharing your screen](docs/permissions.md#screen-sharing), for which your
   desktop asks you what to show, often only once. Both are off until you turn them
   on, and with neither can an app control your mouse and keyboard. Sharing the
