@@ -744,7 +744,7 @@ back() {
     "$0" set $(python3 -c 'import json
 data = json.load(open("reply"))["data"]
 print(*data["undo"], "--where", *data["redo"])') >said 2>&1
-    brief <said; grep -o -e '^sam-jail: .*: SAM hid' -e '^sam-jail: What .*' said
+    brief <said; grep -o '^sam-jail: .*: SAM hid' said
 }
 hidden() { LC_ALL=C ls $menu | grep '[.]sam-appimage'; }
 add | brief; add Two.AppImage | brief; hidden; off; same

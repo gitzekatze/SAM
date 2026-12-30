@@ -1508,7 +1508,8 @@ pub fn set(
     let mut lost: [BTreeMap<_, Vec<_>>; 2] = Default::default();
     let (mut presets, mut stays) = (BTreeMap::new(), vec![]);
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
-    let (answer, mut since) = ("changed-since", 0);
+    let mut since = 0;
+    let answer = "changed-since";
     for (ids, changes, still) in all {
         for named in ids {
             let mut judged = || {
