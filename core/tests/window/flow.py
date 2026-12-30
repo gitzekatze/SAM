@@ -8,8 +8,8 @@ import contextlib, glob, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first,
-    go, gone, halfway, has, key, label, leads_to, line_at, line_of, lines, listed, lists, low, message, named, none,
+    BACK, MARK, act, agree, answer, at, back, beside, box, button, choose, chosen, creates, ctrl, first,
+    go, gone, halfway, has, key, label, leads_to, line_at, line_of, lines, listed, lists, low, marked, message, named, none,
     nothing, offers, on, page, paints, parts, pick, press, run, sam, see, size, stands, step, still, table, takes, to,
     top, turn, view, walk, ways, widen, write,
 )
@@ -423,7 +423,9 @@ assert 'access = "full"' not in open(f"{apps}calm-1/permissions.toml").read()
 # That entry is named as long as it starts the AppImage, also once the app may
 # do something else. What is harmless needs no question, and the keyboard stays
 # on its switch. Beside that stands what the app may do in the folder, as long as it is on.
+# The line says who changed it.
 turn("Documents", "Read-only")
+see("Documents", lambda part: part is line_of(part) and MARK in part.get_description())
 see("without SAM's box")
 files = "Your files and passwords, "
 settings = f"{apps}calm-1/permissions.toml"
@@ -984,7 +986,27 @@ run("grim", "manager-one.png")
 view("One App")
 see("AppImages found")
 page("appimage-calm-1")
+
+# The way back to SAM's proposal always asks, and takes all marks along, but Undo brings them
+# back, with SAM's question. The other page knows both at once: "Changed" leaves only the
+# apps that have a mark, whatever is chosen.
+assert marked("appimage-calm-1")
+press(BACK)
+see("Set Back to SAM's Proposal?")
+see("SAM takes from appimage-calm-1: ")
+run("grim", "set-back.png")
+press("Set Back")
+message('SAM changed "calm": back to SAM\'s proposal')
+page("appimage-calm-1")
+assert not marked("appimage-calm-1")
 view("Several Apps")
+others = [id for id in both if marked(id)]
+press("Changed")
+lists(*others)
+press("Undo")
+agree("Allow")
+lists(*[id for id in both if id in (*others, "appimage-calm-1")])
+press("Changed")
 table("appimage-calm-1")
 ctrl("f")
 key("Escape")
