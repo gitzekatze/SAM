@@ -286,7 +286,7 @@ impl List<'_> {
             for one in rows {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
                 inside.append(&row);
-                if one.key == "folder:" {
+                if one.adds() {
                     // Below the pictures of the others.
                     let none = gtk::Box::builder().css_classes(["sam-sign"]).build();
                     adds(self.main, one, &row, &none, self.set);
@@ -345,7 +345,7 @@ impl List<'_> {
         }
         page.add(&areas);
         let shown = all.iter();
-        let shown = shown.filter(|one| !one.area.is_empty() && one.key != "folder:");
+        let shown = shown.filter(|one| !one.area.is_empty() && !one.adds());
         let mut signs: Vec<_> = shown.map(sign).collect();
         signs.extend(all.iter().any(|one| one.changed).then_some(Sign::Changed));
         page.add(&legend(&signs));
@@ -782,20 +782,23 @@ impl Area {
     }
 }
 
-// Fills `row` with the line that adds a folder of the person's own, by `one`, behind the
-// `room` of the others' signs.
+// Fills `row` with the line that adds a folder of the person's own, or all that they see in
+// the home, by `one`, behind the `room` of the others' signs. SAM itself finds all of them.
 fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, room: &gtk::Box, set: &Set) {
     let name = gtk::Label::builder()
         .label(&one.title)
         .use_underline(true)
         .mnemonic_widget(row)
         .build();
-    let line = beside(8, &[room, &picture(&one.key), &name]);
+    let line = beside(8, &[room, &picture("folder:"), &name]);
     line.add_css_class("sam-line");
     row.set_child(Some(&line));
     ask::call(row, &one.title.replace('_', ""));
-    let set = set.clone();
+    let (set, key) = (set.clone(), one.key.clone());
     main.opens(row, move |main| {
+        if key != "folder:" {
+            return set("", &key, &[], "read-only");
+        }
         let set = set.clone();
         folder(main, move |_, at| {
             set("", &format!("folder:{at}"), &[], "read-only");

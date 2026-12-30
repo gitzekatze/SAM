@@ -313,6 +313,11 @@ impl Row {
         ["", "off"].contains(&&self.value[..]) && !self.choices.is_empty()
     }
 
+    // Whether it adds folders: one, or all that the person sees in the home.
+    pub fn adds(&self) -> bool {
+        ["folder:", "visible_folders"].contains(&&self.key[..])
+    }
+
     // The choice that holds, unless there is none, or the window does not know it.
     pub fn now(&self) -> Option<&Choice> {
         self.choices

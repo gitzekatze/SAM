@@ -93,6 +93,12 @@ window or for people, and may change or go at any time.
   away, but SAM refuses it for a variable that the app does not have. The keys
   `folder:` and `variable:` stand for a folder and a variable to add: put the path or
   the name behind them.
+- The key `visible_folders` stands for each folder that the person sees in the home and
+  the app lacks. `set` takes it with the value `read-only` alone, without another change
+  for the same app, and always asks. It is no setting: `undo` and `redo` name the
+  folders themselves, and SAM refuses it for a preset and behind `--where`. What SAM
+  left out is a sentence on the error output. An app that SAM does not have yet, or
+  that was removed, has no such row.
 - A folder that the person added keeps its row while its `value` is `off`. For one that
   is on or off, `set` also takes `remove`, which takes it off the list. That is not
   among its `choices`, as it is no value that a row can have. `reached` is a sentence

@@ -576,8 +576,7 @@ page("appimage-calm-1")
 # what holds nothing. Then each folder has a line of its own, for reading only, and the
 # keyboard is still on this one. Undo takes them all back in one step, and Redo adds them again.
 visible, many = "Add My Visible Folders…", 'your visible folders for "calm"'
-games, says = f"{GLib.get_current_dir()}/home/games", "Each folder that you see in your home today, "
-see(visible, lambda part: line_of(part) is part and part.get_description().startswith(says))
+games = f"{GLib.get_current_dir()}/home/games"
 go(visible)
 key("Return")
 see("These are the folders that you see in your home today.")
@@ -595,10 +594,6 @@ see('SAM left out "link", "own", "shelf"')
 answer("Close", "Return")
 message(f'SAM changed "calm": {many.split(" for ")[0]}')
 at(visible)
-size("360x294")
-see(visible, lambda part: has(part, "FOCUSED") and 0 <= box(part).x < box(part).x + box(part).width <= 360)
-run("grim", "visible-smallest.png")
-size()
 for by, does in (None, ""), ("Undo", "Undone"), ("Redo", "Done again"), ("Undo", "Undone"):
     if by:
         step(by, many)

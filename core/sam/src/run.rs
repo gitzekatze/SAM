@@ -445,7 +445,16 @@ pub fn start(
         ));
     }
     let mut appimage = unpacked(host.home(), &record)?;
-    let judged = places::judge(host, &permissions, app.opened)?;
+    // A folder of the app's own that a rule refuses only now stops each start. What helps
+    // comes before the paths, as a notification cuts a long text.
+    let judge = |opened| places::judge(host, &permissions, opened);
+    let judged = judge(app.opened).map_err(|e| match e {
+        Error::Refused { rule, reason } if judge(&[]).is_err() => Error::Refused {
+            rule,
+            reason: format!("to start the app, switch this folder off for it: {reason}"),
+        },
+        e => e,
+    })?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
         if s.fd.is_some() && was != Some(&now) {
