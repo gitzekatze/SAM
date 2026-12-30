@@ -53,7 +53,7 @@ use crate::intake::by;
 use crate::permissions::Desktop;
 use crate::places::{self, Host};
 use crate::record::AppId;
-use crate::{quoted, Error};
+use crate::{quoted, readable_in, Error};
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -424,6 +424,5 @@ pub fn cards(root: &Path) -> Vec<PathBuf> {
 
 // What lies in the folder `folder`; nothing where it is not there.
 fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
-    let all = fs::read_dir(folder).into_iter().flatten().flatten();
-    all.map(|e| e.path())
+    readable_in(folder).map(|e| e.path())
 }

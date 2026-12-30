@@ -80,7 +80,7 @@
 // remove goes by the ID and needs no record (intake::remove).
 
 use crate::permissions::Permissions;
-use crate::{failed, quoted, replace, Error};
+use crate::{failed, quoted, readable_in, replace, Error};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -195,9 +195,7 @@ pub struct Record {
 
 // The ID of each app below `home`, by its folder alone.
 pub fn ids(home: &Path) -> impl Iterator<Item = AppId> {
-    let apps = fs::read_dir(home.join(APPS));
-    let apps = apps.into_iter().flatten().flatten();
-    let apps = apps.filter(|a| a.path().is_dir());
+    let apps = readable_in(&home.join(APPS)).filter(|a| a.path().is_dir());
     apps.filter_map(|a| AppId::new(a.file_name().to_str()?).ok())
 }
 
@@ -343,7 +341,7 @@ impl Record {
             removed: self.removed,
             fingerprint: self.fingerprint.clone(),
         };
-        let fields = serde_json::to_string(&stored).map_err(|e| Error::Failed(e.to_string()))?;
+        let fields = serde_json::to_string(&stored).map_err(crate::apps::failed)?;
         stored.check = hex(&Sha256::digest(format!("{fields}\0{permissions}")));
         Ok(stored)
     }

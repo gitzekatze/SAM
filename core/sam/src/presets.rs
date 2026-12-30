@@ -21,7 +21,7 @@ use crate::permissions::Permissions;
 use crate::places::Host;
 use crate::record::{AppId, Record, PRESETS};
 use crate::risk::{Question, Yes};
-use crate::{groups, private_folders, quoted, read_text, replace, Error};
+use crate::{groups, private_folders, quoted, read_text, readable_in, replace, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs;
@@ -58,11 +58,7 @@ pub(crate) fn file(home: &Path, name: &str, end: &str) -> Result<PathBuf, Error>
 // preset is left out: it is not the person's, but for example what a SAM that was killed
 // left (replace).
 pub(crate) fn names(home: &Path, end: &str) -> BTreeSet<String> {
-    let files = fs::read_dir(home.join(PRESETS));
-    files
-        .into_iter()
-        .flatten()
-        .flatten()
+    readable_in(&home.join(PRESETS))
         .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(end)?.to_owned()))
         .filter(|name| fits(name))
         .collect()
