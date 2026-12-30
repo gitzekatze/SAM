@@ -182,17 +182,17 @@ window or for people, and may change or go at any time.
   are the IDs of a group's apps, and `changes` holds how many settings are others now
   than when the person saved it, by the ID of each app that has any, so it is empty
   where all is as saved. It names no app that needs a review, that SAM cannot read, or
-  that the person removed, with its files kept. `says` tells why SAM cannot use a group, and is empty for any
-  other. `set` with `group:NAME` and the IDs of apps saves these with their settings,
-  unasked, also over a group with this name. `remove group:NAME` deletes one, and a
-  script needs `--yes` for that. No app changes by either. Both give
-  `group`, its name, `apps` and `left_out`, which are empty, and `undo` and `redo` as
-  above, or two empty lists where nothing changed. After `group:NAME` these two hold
-  the group as a text: TOML with the settings of each app, but no start option. Others
-  who use this computer can read it while `set` runs with it. A setting that is
-  missing there, also as SAM did not know it yet, is off, as in an app's own settings,
-  so it never gives an app anything. Of a text or a file with anything that it does not know, SAM takes
-  nothing.
+  that the person removed, with its files kept. `says` tells why SAM cannot use a
+  group, and is empty for any other. `set` with `group:NAME` and the IDs of apps saves
+  these with their settings, unasked, also over a group with this name.
+  `remove group:NAME` deletes one, and a script needs `--yes` for that. No app changes
+  by either. Both give `group`, its name, `apps` and `left_out`, which are empty, and
+  `undo` and `redo` as above, or two empty lists where nothing changed. After
+  `group:NAME` these two hold the group as a text: TOML with the settings of each app,
+  but no start option. Others who use this computer can read it while `set` runs with
+  it. A setting that is missing there, also as SAM did not know it yet, is off, as in an
+  app's own settings, so it never gives an app anything. Of a text or a file with
+  anything that it does not know, SAM takes nothing.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.
