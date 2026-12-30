@@ -30,13 +30,14 @@
 # counted: 22,906, of which 7,128 are the window, 14,535 `sam-jail`, and 1,243 what
 # builds and checks them.
 #
-# Raised by 594, for six functions that people miss in their first week with SAM. The
-# owner decided that they belong in the first release. In code units, estimated when
-# this was written, but for the first number, which is counted:
+# Raised by 594, for six functions that SAM still lacks and that the owner wants in the
+# first release. In code units, estimated when this was written, but for the first
+# number, which is counted:
 # - the window can keep what a removed app saved, 45, and opens the folder with what an
 #   app saved, 40;
-# - before an app gets a sandbox of its own, SAM's question says what Ubuntu closes to
-#   it outside SAM, and an app's entry under "Open With" follows its switch: 30;
+# - before an app may build sandboxes of its own, SAM's question says that Ubuntu closes
+#   this part of the kernel to it outside SAM, and an app's entry under "Open With"
+#   follows its switch: 30;
 # - an opening for printers, for programs that print without the desktop's window: 45;
 # - an app's start options can be changed in the window: 140;
 # - all visible folders of the home can be given at once, each as one of its own: 90;
@@ -65,8 +66,8 @@ core_budget = 23500
 # the window, and got steps for faults that it found. Then it went down to what the
 # tests counted: 19,116.
 #
-# Raised by 454, together with `core_budget`. The tests of the first of the six
-# functions, counted: 55. Those of the others, estimated: 400, which is 75 for every 100
+# Raised by 454, together with `core_budget`. The tests for keeping what a removed app
+# saved, counted: 55. Those of everything else, estimated: 400, which is 75 for every 100
 # of shipped code, as three of them open something to an app and need cases that try to
 # get more. Together 19,571, rounded down to 19,570.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
