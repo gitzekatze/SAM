@@ -1737,9 +1737,7 @@ pub fn set(
             text.inspect_err(|_| tell.clear())?;
             record.write(&app, &change.text)?;
             if change.files.is_some() {
-                let stays = menu::turn(&host.data, id, change.files);
-                let says = "\"Open With\" in your file manager stays as it was, as ";
-                tell.extend(stays.map(|why| says.to_owned() + &why));
+                tell.extend(menu::turn(&host.data, id, change.files));
             }
             if *hide == Some("off") {
                 // The person asked for just that, so SAM names only what stays.

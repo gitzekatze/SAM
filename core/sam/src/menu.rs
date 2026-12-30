@@ -184,11 +184,11 @@ pub(crate) fn write(
 }
 
 // Has the entry of the app `id` offer it for files or not, as `files` says, and leaves
-// all else in it; or deletes it, where that is none. Or says why it stays: its command,
-// the first in it, is not one of the two that write() gives it, so the person changed
-// it; a link lies there, which SAM does not follow; or it cannot be read, written or
-// deleted. None there is as good. The caller has the desktop list the types anew
-// (refresh()), which may take seconds.
+// all else in it; or deletes it, where that is none. Or says why it stays, and "Open
+// With" as it was: its command, the first in it, is not one of the two that write()
+// gives it, so the person changed it; a link lies there, which SAM does not follow; or
+// it cannot be read, written or deleted. None there is as good. The caller has the
+// desktop list the types anew (refresh()), which may take seconds.
 pub(crate) fn turn(data: &Path, id: &AppId, files: Option<bool>) -> Option<String> {
     let at = file(data, id);
     let turned = read_text(&at, false).and_then(|text| {
@@ -209,7 +209,9 @@ pub(crate) fn turn(data: &Path, id: &AppId, files: Option<bool>) -> Option<Strin
     let why = turned
         .err()
         .filter(|e| e.kind() != io::ErrorKind::NotFound)?;
-    Some(format!("the menu entry {} stays: {why}", quoted(at)))
+    let follows = "\"Open With\" in your file manager stays as it was, as ";
+    let says = files.map_or("", |_| follows);
+    Some(format!("{says}the menu entry {} stays: {why}", quoted(at)))
 }
 
 // The entries of others that start the AppImage of the app `id` without SAM (see
