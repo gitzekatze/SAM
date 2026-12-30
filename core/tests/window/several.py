@@ -402,7 +402,7 @@ def grouped(part, *apps):
 
 
 see("Select several apps to save them as a group.")
-none("Save These")
+gone("Save These")
 go("Select all 2 apps")
 key("space")
 press(saves)
@@ -424,7 +424,8 @@ message('SAM saved the group "Office"')
 at("Office")
 see("Office", lambda part: grouped(part, "asks", "calm") and has(part, "SELECTED"))
 see("Office: 2 apps, ")
-none(saves, "since you saved")
+gone(saves)
+gone("since you saved")
 assert groups() == [("Office", [*both], 0)], groups()
 press("Undo")
 see(f"Undone: {of}")
