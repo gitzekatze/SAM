@@ -437,6 +437,33 @@ Both in the window and on the command line:
   So an app that may use your SSH agent still may after you gave it a preset. SAM
   says which risky ones of these stay on.
 
+### Save apps as a group
+
+A group is a set of apps under a name that you choose, to change them together again
+later. With the apps SAM saves how each of them is set now, but not its launch arguments
+and variables, as these can hold a password. No app changes by that.
+
+**On the command line:**
+
+```sh
+sam-jail set group:Office appimage-example-1 appimage-other-1
+sam-jail presets
+sam-jail remove group:Office
+```
+
+- The first line saves two apps as a group. If you have a group with this name already,
+  the new one takes its place, without a question.
+- `presets` shows each group with its apps, after your presets.
+- The last line deletes the group, after a question. Its apps stay as they are.
+- A name follows the same rules as that of a preset, and a preset and a group may have
+  the same one.
+- A group has room for about 70 apps, or fewer where they have many folders that you
+  added. SAM says so where it has none.
+- If you remove an app with all that it saved, it leaves every group, and a group goes
+  with its last app. Adding the app again does not bring that back.
+- If SAM cannot use a group, for example because its file is damaged, it says so and
+  saves none over it. Delete it first.
+
 ### Give an app options for each start
 
 Some help pages tell you to start an app with an option, such as `--disable-gpu`, or
@@ -753,11 +780,11 @@ sam-jail uninstall
 This removes every app as described above, and then SAM's own folders. SAM asks
 once before that, and here too you can keep what the apps saved, for example to
 install SAM anew: it stays in `~/.local/share/sam-jail`, with your
-[presets](#save-settings-as-a-preset) and the
+[presets](#save-settings-as-a-preset), your [groups](#save-apps-as-a-group) and the
 [places where you had SAM look for AppImages](#where-sam-looks-for-appimages).
-If you keep nothing, these go too. But where an app cannot go, your presets stay,
-and SAM says so. Where SAM has no app any more, it asks nothing and keeps your
-presets; `sam-jail uninstall --yes` deletes them. Outside the apps' private homes
+If you keep nothing, these go too. But where an app cannot go, your presets and groups
+stay, and SAM says so. Where SAM has no app any more, it asks nothing and keeps
+them; `sam-jail uninstall --yes` deletes them. Outside the apps' private homes
 SAM leaves every file that it did not make, and so your AppImages. If something
 cannot go, for example because an app still runs, SAM goes on with the rest and
 names what stays and why.
@@ -796,6 +823,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 | Each app: its copy, its private home, its permissions; of a removed app, what you kept | `~/.local/share/sam-jail/apps/ID/` |
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Your presets | `~/.local/share/sam-jail/presets/NAME.toml` |
+| Your groups of apps | `~/.local/share/sam-jail/presets/NAME.group` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
 | Entries of other programs that SAM hid | `NAME.sam-ID-NUMBER` in `~/.local/share/applications/` or `~/.config/autostart/`; where SAM covers one, a file of SAM's own as `NAME.desktop` |
