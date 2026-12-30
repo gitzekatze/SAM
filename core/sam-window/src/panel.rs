@@ -459,6 +459,11 @@ impl List<'_> {
             .invert_boolean()
             .sync_create()
             .build();
+        // From the heading of a folded area the toolkit would lead the keyboard into its list
+        // all the same, which is not in the window then, and warn of that.
+        band.bind_property("expanded", inside, "visible")
+            .sync_create()
+            .build();
         let title = area.title.clone();
         band.connect_expanded_notify(move |band| mark(&folds, &title, !band.is_expanded()));
         band.upcast()

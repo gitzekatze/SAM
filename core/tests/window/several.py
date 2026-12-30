@@ -379,7 +379,8 @@ see("AppImages found")
 page("appimage-calm-1")
 
 # The sign of a start option leads to its line there and opens it, also where the person
-# folded the area that it stands in.
+# folded the area that it stands in. Its heading had the keyboard last. If that led on from
+# there into what is folded, the toolkit would warn, and flow.sh fail.
 go("Your computer, ")
 key("space")
 gone("Launch arguments")
