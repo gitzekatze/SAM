@@ -7,9 +7,9 @@ import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    Mouse, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has, in_sight,
-    key, label, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts, pick, press, run,
-    see, see_all, since, size, stands, step, to, top, view, widen, write, wrong,
+    Mouse, act, answer, at, away, back, beside, box, button, choose, chosen, count, creates, ctrl, go, gone, has,
+    in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on, page, paints, parts,
+    pick, press, run, see, see_all, since, size, stands, step, to, top, view, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -329,6 +329,29 @@ time.sleep(1)  # More than the message takes to go, and less than it would stay.
 none("SAM changed")
 answer("Cancel", "Escape")
 step("Undo", its)
+
+# It goes, too, once SAM has the app that it names no more: its button would take back the
+# change before, in another app. As here the two call themselves the same, SAM's own names
+# tell them apart, for as long as both are there.
+other = many["data"]["apps"][3]
+other["name"] = f"Example of {ids[0]}"
+write("stand-in/list.json", json.dumps(many))
+write("stand-in/id", other["app"])
+key("F5")
+step("Undo", f"{its} ({ids[0]})")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+answer("Close", "Return")
+message(f'SAM changed "Example of {ids[0]}" ({other["app"]}): X11 / XWayland')
+step("Undo", f"{its} ({other['app']})")
+many["data"]["apps"].remove(other)
+write("stand-in/list.json", json.dumps(many))
+key("F5")
+step("Undo", its)
+time.sleep(1)  # More than the message takes to go, and less than it would stay.
+none("SAM changed")
+run("rm", "stand-in/id")
 key("Escape")
 see("AppImages found")
 gone("Risk of these settings")
@@ -747,6 +770,38 @@ view("One App")
 see("Think twice: Network access, X11 / XWayland")
 press("Back")
 gone("Create Sandbox")
+
+
+# Whether the person turns to the page for several apps in this very look.
+def turns_away(_):
+    return any(leads_to(part, "Several Apps") and act(part) for part in parts())
+
+
+# No time counts for the button while nobody sees its page: not behind that other page, to
+# which the person turns as soon as this one is there, and not beneath a dialog.
+run("stand-in/sam-jail-gui", "new")
+see("Not sandboxed yet", turns_away, "turn away at once")
+see("Search apps")
+time.sleep(1)  # More than the button waits.
+before = since()
+view("One App")
+creates(True)
+print(f"{since():6.1f} ok   seconds from the way back to the button:", since() - before)
+assert since() - before > 0.5
+run("touch", "stand-in/slow")
+to("Network access")
+key("space")
+key("F10 Up Up Return")
+see("Sandboxed AppImage Manager")
+run("rm", "stand-in/slow")
+see("Think twice: Network access, X11 / XWayland")
+time.sleep(1)  # More than the button waits.
+creates(False)
+key("Escape")
+gone("Sandboxed AppImage Manager")
+creates(True)
+press("Back")
+gone("Create Sandbox")
 size("480x860")
 
 # After that yes the person may go elsewhere. SAM goes on, and stays where they
@@ -765,7 +820,8 @@ none("Launch")
 
 # A change that makes another setting risky, too, leads to the top of the page. It
 # does so beneath a message, after which the keyboard is there. A preset is a change
-# like any other, and the keyboard stays where the person applied it.
+# like any other, and once the person saw what is risky, the keyboard stays where they
+# applied it.
 for beneath in False, True:
     run("stand-in/sam-jail-gui", "new")
     see("Said before")
@@ -783,6 +839,8 @@ for beneath in False, True:
     see("Think twice: Network access, X11 / XWayland")
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at("Think twice: ")
+    line_at("X11 / XWayland")
+    creates(True)
     press("Apply the preset")
     at(applies, "Offline")
     assert '["like","preset:Offline"]' in open("stand-in/answer").read()
@@ -843,7 +901,8 @@ gone("Said after")
 
 # To take that back is a change like any other: sam-jail gets the words that it gave for
 # it, and those for what has to stand still, and asks. Where it fails, the step stays. Nor
-# does a second one begin while SAM works on the first.
+# does a second one begin while SAM works on the first. What SAM says of it names the app,
+# whose page may not be open.
 its = 'X11 / XWayland for "Example"'
 back_to, still_is = ([ids[0], f"desktop.x11={value}"] for value in ("off", "true"))
 step("Undo", its)
@@ -855,9 +914,35 @@ gone("A question")
 press("Undo")
 run("rm", "stand-in/slow")
 see("It failed")
+see('SAM Did Not Finish the Change of "Example"')
 answer("Close", "Return")
 run("rm", "stand-in/fails")
 assert calls()[asked:] == [["set", *back_to, "--where", *still_is]], calls()[asked:]
+step("Undo", its)
+for by, says in ("Undo", "Undone"), ("Redo", "Done again"):
+    press(by)
+    press("Allow")
+    see('SAM Has Something to Say About "appimage-example-1"')
+    answer("Close", "Return")
+    message(f"{says}: {its}", back=False)
+
+# The page of a new app has steps of its own, so the message about a change that ends only
+# once that page is there offers nothing.
+run("touch", "stand-in/slow")
+to("X11 / XWayland")
+key("space")
+press("Allow")
+gone("A question")
+run("stand-in/sam-jail-gui", "new")
+see("Not sandboxed yet")
+run("rm", "stand-in/slow")
+answer("Close", "Return")
+message('SAM changed "Example": X11 / XWayland', back=False)
+step("Undo")
+key("Escape")
+gone("Create Sandbox")
+pick("appimage-example-1")
+top("<b> & _x")
 step("Undo", its)
 
 # A start option is no step, as its old text may be a password: the message offers nothing,

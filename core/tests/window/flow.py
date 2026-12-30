@@ -201,12 +201,9 @@ for by, state, then in ("Undo", "On", "Redo"), ("Redo", "Off", "Undo"):
     see("Network access", lambda part, state=state: part.get_role_name() == "switch" and stands(part, state))
     step(by)
     step(then, its)
-    # What a step makes risky has to come past anew: the network in its own line, which
-    # the step brings into sight, and then again what is a way to it.
-    if by == "Undo":
-        creates(True)
-    else:
-        passes()
+    # What a step makes risky has to come past anew: here the network, and then again what
+    # is a way to it.
+    passes()
 
 # To look at the page for several apps meanwhile is no answer. The button that adds an app
 # says that this one waits, and leads back to it.
@@ -668,17 +665,25 @@ run("ls", f"{apps}calm-1/home/saved")
 stored = open(settings).read()
 assert 'documents = "read-only"' in stored and "links_unasked = true" in stored and "x11 = true" not in stored
 
-# Whoever takes it back from the button in the bar stays there, and goes on to the other
-# button where the last step was taken.
-walk(lambda part: part.get_name() == "Undo" and part.get_description(), lambda part: "Tab", "go to Undo")
+
+# Presses the button `name` in the bar with the keyboard alone, which then is there.
+def bar(name):
+    walk(lambda part: part.get_name() == name and part.get_description(), lambda part: "Tab", f"go to {name}")
+    key("Return")
+
+
+# With the last step the keyboard leaves the button, for the top of the page: on the other
+# button, whoever presses Enter once too often would make that change again.
 videos = 'Videos for "calm"'
 for by, then, has_it in ("Undo", "Redo", False), ("Redo", "Undo", True), ("Undo", "Redo", False):
     step(by, videos)
     step(then)
-    key("Return")
+    bar(by)
     step(then, videos)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
-    at(then)
+    at("Risk of these settings")
+    key("Return")
+    time.sleep(1)  # More than SAM takes to change something.
     assert ('videos = "read-only"' in open(settings).read()) == has_it
 
 # Where the app fails and SAM knows no reason, it says so, and all that is off, but no
@@ -726,6 +731,20 @@ for id, name in ("appimage-calm-1", "calm"), ("appimage-asks-1", "asks"):
     time.sleep(1)  # More than SAM's answer takes.
     top(name)
     chosen(id)
+
+# Whoever is in the list as they make a step again, or take it back, comes to no setting by
+# that: the next key would change it, here first in another app than the one of the step.
+for id, name, says, *keys in ("appimage-asks-1", "asks", "Done again", "shift"), ("appimage-calm-1", "calm", "Undone"):
+    pick(id)
+    top(name)
+    on(id, "Tab")
+    ctrl("z", *keys)
+    message(f"{says}: {videos}", back=False)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    before = sam("info", id)["rows"]
+    key("space")
+    time.sleep(1)  # More than SAM takes to change something.
+    assert sam("info", id)["rows"] == before, id
 
 # A screen reader can open an app from its row too.
 see("", lambda part: listed(part, "appimage-calm-1") and act(part), "a click on the row of appimage-calm-1")
@@ -810,6 +829,11 @@ comes("Pictures", "Read-only for all 2", "read-only", "read-only")
 step("Redo")
 press("Undo")
 comes("Pictures", "No access for all 2", "off", "off")
+for by in "Redo", "Undo":
+    bar(by)
+    time.sleep(1)  # More than the toolkit takes to place the keyboard.
+    at("Risk of these settings")
+step("Redo", pictures)
 
 # For something risky the question names each app that gets it. A no changes none.
 to("Webcam")
@@ -998,9 +1022,11 @@ with runs():
     press("Undo")
     see('Undone: Videos for "asks". What is running stays as it was')
     step("Undo", 'Videos for "calm"')
-press("Undo")
+bar("Undo")
 see('Undone: Videos for "calm"')
 step("Redo", 'Videos for "calm"')
+time.sleep(1)  # More than the toolkit takes to place the keyboard.
+at("Undo")  # Another step is left.
 ctrl("f")
 on("appimage-asks-1", "Tab")
 key("Return")
