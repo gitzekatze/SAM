@@ -322,6 +322,8 @@ same.
 - SAM asks again where that gives an app something risky. If you say no, the step is
   still there.
 - A setting that was changed in another way since then stays as it is, and SAM names it.
+- To save, change or delete a [group of apps](#save-apps-as-a-group) is a step, too. One
+  that SAM could not use does not come back.
 - The page of an app that you have not added yet has steps of its own, which go with it.
 - Removing an app cannot be undone here, nor can a change of its launch arguments or
   variables, or of a preset itself. In a text field, Ctrl+Z is about the text.
@@ -445,6 +447,18 @@ Both in the window and on the command line:
 A group is a set of apps under a name that you choose, to change them together again
 later. With the apps SAM saves how each of them is set now, but not its launch arguments
 and variables, as these can hold a password. No app changes by that.
+
+**In the window,** your groups stand under *Several Apps*, above the apps:
+
+- **To save one,** choose two or more apps and press *Save These 2 as a Group…*. Type a
+  name, and press Enter or the button with the check mark. Escape leaves the name.
+- **To choose its apps,** and no others, click the group. It has the colour of what is on
+  as long as they are chosen, and its name stands above the table.
+- **After a change of these apps** the group says how many settings differ from what you
+  saved. The change works already. *Keep It* has the group remember the settings as they
+  are now.
+- **The cross** deletes a group, after a question. Its apps stay as they are.
+- *Undo* also takes back that you saved or deleted a group, and *Keep It*.
 
 **On the command line:**
 

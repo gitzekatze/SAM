@@ -73,6 +73,12 @@ words.
   too. The reply
   of `sam-jail set` for scripts now says for one app, too, how to take the change
   back. [The guide](docs/guide.md#save-settings-as-a-preset) says how it works.
+- You can save several apps as a group with a name of your own, under "Several Apps",
+  and choose them all again with one click. The group remembers how each app was set,
+  and says how many settings you changed since. On the command line it is
+  `sam-jail set group:NAME ID ID`. `sam-jail presets` shows your groups, too, and
+  `sam-jail remove group:NAME` deletes one. If you remove an app with its files, it
+  leaves every group. [The guide](docs/guide.md#save-apps-as-a-group) says how it works.
 - Repair tools, translations and updates by SAM itself were parts of the earlier
   SAM and are not in this one, nor are the presets that you made with it. Its
   whole code and its notes stay in the history under the tag
