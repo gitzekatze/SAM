@@ -1,9 +1,8 @@
 // What stands above the list on the window's left side, and stays as it is when
-// the list is built anew: where SAM looks for AppImages, with the buttons that
-// add to that; the button that looks again, the one that opens the Permission
-// Manager, the three filters, the search, and a line that tells what these hide, and
-// whether SAM may not have found all. It scrolls with the list, so that a small
-// window has room for both.
+// the list is built anew: where SAM looks for AppImages, with the button that adds a
+// folder to that; the button that looks again, the three filters, the search, and a line
+// that tells what these hide, and whether SAM may not have found all. It scrolls with
+// the list, so that a small window has room for both.
 //
 // A letter typed anywhere on this side leads to the search, too, and Escape in
 // its field ends it. The list asks takes() of each row, and has tell() say the
@@ -15,13 +14,12 @@ use gtk::{accessible, AccessibleAnnouncementPriority, Button, Label, ToggleButto
 
 pub struct Left {
     pub all: gtk::Box,
-    // Where SAM looks because the person named it (locations.rs), and the buttons
-    // that add a folder or an AppImage there.
+    // Where SAM looks because the person named it (locations.rs), and the button that
+    // adds a folder there.
     pub named: gtk::ListBox,
     // What `named` says while it is empty.
     pub none: Label,
     pub folder: Button,
-    pub plus: Button,
     // "All", "Sandboxed" and "Not sandboxed", of which one is on, and what holds
     // them, side by side or one above the other.
     pub filters: [ToggleButton; 3],
@@ -83,11 +81,11 @@ pub fn column(above: i32, below: i32) -> gtk::Box {
         .build()
 }
 
-// The heading `title`, with `buttons` at its end.
-fn head(title: &str, buttons: &[&Button]) -> gtk::Box {
+// The heading `title`, with `button` at its end.
+fn head(title: &str, button: &Button) -> gtk::Box {
     let head = gtk::Box::default();
     head.append(&text(title, &["heading"]));
-    buttons.iter().for_each(|button| head.append(*button));
+    head.append(button);
     head
 }
 
@@ -96,7 +94,6 @@ impl Left {
     pub fn new(list: &adw::Bin) -> Left {
         let tip = "Search a folder for AppImages";
         let folder = sign("folder-new-symbolic", tip, "win.folder");
-        let plus = sign("list-add-symbolic", "Add a new app to SAM", "win.add");
         let named = boxed("AppImage locations");
         let grey = ["caption", "dim-label"];
         let none = text("No locations yet: add a folder or a file.", &grey);
@@ -108,14 +105,8 @@ impl Left {
         let always = "SAM always looks in your downloads folder, ~/Applications, ~/AppImages, \
                       ~/.local/bin and ~/bin too.";
         let again = sign("view-refresh-symbolic", "Look again", "win.refresh");
-        let found = head("AppImages found", &[&again]);
+        let found = head("AppImages found", &again);
         found.set_margin_top(10);
-        let several = Button::builder()
-            .label("Permission Manager")
-            .tooltip_text("See what every sandboxed app may access")
-            .action_name("win.several")
-            .can_shrink(true)
-            .build();
         let three = gtk::Box::builder().css_classes(["linked"]).build();
         let filters = ["All", "Sandboxed", "Not sandboxed"].map(|says| {
             let filter = ToggleButton::with_label(says);
@@ -131,11 +122,10 @@ impl Left {
         let told = text("", &[]);
         told.set_visible(false);
         let above = column(18, 6);
-        above.append(&head("AppImage locations", &[&folder, &plus]));
+        above.append(&head("AppImage locations", &folder));
         above.append(&named);
         above.append(&text(always, &grey));
         above.append(&found);
-        above.append(&several);
         above.append(&three);
         above.append(&seeks);
         above.append(&told);
@@ -162,7 +152,6 @@ impl Left {
             named,
             none,
             folder,
-            plus,
             filters,
             three,
             seeks,

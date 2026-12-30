@@ -144,9 +144,11 @@ impl Main {
                 // One of the same ID that comes later is another add.
                 let has = |id: &String| list.apps.iter().any(|app| app.app == *id);
                 self.notes.borrow_mut().retain(|id, _| has(id));
+                self.steps.keep(|id| has(&id.into()));
                 if !self.last.borrow().is_empty() || self.shown.borrow().as_ref() != Some(&list) {
                     self.show(list);
                 }
+                self.tells();
             }
             Err(e) => {
                 let again = ask::button("Look _Again", "");
@@ -204,13 +206,13 @@ impl Main {
 
     // Shows what the filter and the search take of `list`. The row that has the
     // focus keeps it. The app `last` gets it, unless something else is open by
-    // now. Where that row is gone, the button that adds an app gets it. The
-    // Permission Manager, which may lie over the list, then shows the same apps, and
-    // has their labels and settings read anew.
+    // now. Where that row is gone, the button that adds an app gets it. The page for
+    // several apps, if that is in front, then shows the same apps, and has their labels
+    // and settings read anew.
     fn show(self: &Rc<Self>, list: List) {
         self.icons.take();
         let last = self.last.take();
-        let several = self.several.borrow().clone();
+        let several = self.several();
         let at = if last.is_empty() || several.is_some() || self.split.shows_content() {
             self.at(&self.list)
         } else {
@@ -261,11 +263,11 @@ impl Main {
         if let Some(at) = at {
             match all.iter().find(|row| row.widget_name() == at) {
                 Some(row) => focus(row),
-                None => focus(&left.plus),
+                None => focus(&self.plus),
             }
         }
         self.shown.replace(Some(list));
-        if let Some(several) = &several {
+        if let Some(several) = several {
             several.list();
             several.sheet.again.set(true);
             self.asked.set(true);
@@ -436,7 +438,7 @@ impl Main {
                 }
                 before.replace(front());
                 // To go elsewhere is no answer any more, and stops nothing.
-                if let Some(new) = self.new.take() {
+                if let Some(new) = self.asks(None) {
                     new.waits("SAM adds the app…");
                 }
             }
@@ -449,12 +451,12 @@ impl Main {
         let left = new.as_ref().is_some_and(|new| new.left.get());
         let stays = match &new {
             Some(new) => new.stays(),
-            // Beneath the Permission Manager nobody would see that a page went.
-            None => self.several.borrow().is_none() && before.take() == front(),
+            // From the page for several apps nobody would see that a page went.
+            None => self.several().is_none() && before.take() == front(),
         };
         // It added nothing, and its page goes, before the window says why.
         if done.is_err() && new.is_some() && stays {
-            self.new.take();
+            self.asks(None);
             self.closes(file);
         }
         match done {

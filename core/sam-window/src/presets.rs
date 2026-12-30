@@ -10,7 +10,7 @@
 use crate::app::{Last, Set, Sheet};
 use crate::call::{sam, Failed, Preset, Presets};
 use crate::left::sign;
-use crate::window::{page, Main};
+use crate::window::{bar, page, Main};
 use crate::{ask, head, panel};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -30,7 +30,7 @@ pub struct Shelf {
     // Whether the page has the field for a new one.
     adds: Cell<bool>,
     // The page of all, and that of one, whose name is its title.
-    pages: OnceCell<[Rc<Sheet>; 2]>,
+    pub pages: OnceCell<[Rc<Sheet>; 2]>,
 }
 
 impl Shelf {
@@ -64,12 +64,9 @@ impl Main {
                 let content = adw::Bin::new();
                 Sheet::new(self, &page(title, &content, &header), &content)
             };
-            let header = adw::HeaderBar::new();
+            let header = bar();
             header.pack_start(&sign("list-add-symbolic", "New preset", "win.preset"));
-            [
-                sheet("My Presets", header),
-                sheet("Preset", adw::HeaderBar::new()),
-            ]
+            [sheet("My Presets", header), sheet("Preset", bar())]
         })
     }
 
@@ -221,7 +218,7 @@ async fn tells(main: &Main, e: &Failed) {
 // then gets the keyboard's focus.
 fn change(main: &Rc<Main>, sheet: &Rc<Sheet>, last: Last, args: Vec<String>) {
     sheet.last.replace(last);
-    let done = sheet.runs::<IgnoredAny>(args);
+    let done = main.makes::<IgnoredAny>(Some(sheet), args);
     let (main, sheet) = (main.clone(), sheet.clone());
     glib::spawn_future_local(async move {
         if let Err(e) = done.await {
@@ -239,7 +236,7 @@ fn list(main: &Rc<Main>, sheet: &Rc<Sheet>) {
     let group = ask::leads(
         "My Presets",
         "A preset is a set of permissions under a name. Make one with +, or save the settings \
-         of an app on its page. Apply it there or in the Permission Manager.",
+         of an app on its page. Apply it there, or to several apps on their page.",
     );
     shown.add(&group);
     let (last, _) = sheet.last.take();

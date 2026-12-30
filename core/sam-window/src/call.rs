@@ -215,6 +215,7 @@ pub struct Changed {
     #[serde(default)]
     pub kept: usize,
     pub undo: Vec<String>,
+    pub redo: Vec<String>,
 }
 
 // How a start ended: in a few words, why the app failed, if SAM found that,
