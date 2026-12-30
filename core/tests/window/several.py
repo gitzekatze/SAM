@@ -364,9 +364,9 @@ chosen("appimage-asks-1")
 gone("Search apps")
 
 
-# What `of`, an app or a preset, has of the settings that a preset holds.
+# What `of`, an app or a preset, has of the settings that the preset holds.
 def values(of):
-    return {row["key"]: row["value"] for row in of["rows"] if row["scope"] == "preset"}
+    return {row["key"]: row["value"] for row in of["rows"] if row["key"] in holds}
 
 
 # The person's own presets have a page beside the list. With "+" the person makes an
@@ -404,7 +404,9 @@ see("SAM takes from appimage-calm-1")
 press("Allow")
 time.sleep(1)  # More than SAM takes to store it and to build the page anew.
 at(applies, "Mine")
-assert values(sam("info", both[1])) == values(sam("presets")["presets"][0])
+preset = sam("presets")["presets"][0]
+holds = {row["key"] for row in preset["rows"]}
+assert values(sam("info", both[1])) == values(preset)
 step("Undo", 'preset "Mine" for "calm"')
 
 # On the page of a new app the list stays at that preset. SAM judges all anew with it,

@@ -131,7 +131,7 @@ pub fn set(
             for (key, to) in changes {
                 // It knows each key, and names all where there is no such one.
                 put(&mut preset, key, to)?;
-                if apps::scope(&json!(key)) != apps::PRESET {
+                if !apps::shares(key) {
                     return Err(failed(format!(
                         "{} depends on the app, so no preset holds it",
                         quoted(key)

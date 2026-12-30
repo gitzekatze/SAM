@@ -1766,7 +1766,7 @@ for row in rows:
     elif any({**row, "apps": []} not in own[app] for app in apps):
         print("not as for each app alone:", row)
     if key.startswith("folder:") or key.rpartition(".")[2] in ("access", "gpu", "saved_logins", "documents"):
-        line = f"{row['scope']} {key}={row['value']} [{row['rating']}] "
+        line = f"{key}={row['value']} [{row['rating']}] "
         line += ", ".join(app[9:-2] for app in apps)
         if "/" in key:
             line += " " + str([choice["rating"] for choice in row["choices"]])
@@ -1777,9 +1777,6 @@ for row in rows:
         print(line, row["hint"], sep=" | " * (row["hint"] != ""))
 if sum(len(row["apps"]) for row in rows) != sum(map(len, own.values())) + lacked:
     print("a row is missing")
-alone = [row["key"] or row["title"] for row in rows if row["scope"] == "app"]
-print("only for one app:", *dict.fromkeys(alone))
-print("in no preset:", *dict.fromkeys(row["key"] for row in rows if row["scope"] == "apps"))
 END
 view() { python3 view.py "$0" "$@"; }
 yes() { one=$1; shift; python3 ask.py "$0" $one yes true "$@" >/dev/null; }
@@ -1808,42 +1805,40 @@ for name in reads free bound; do add $name $name.toml; done
 both appimage-free-1 appimage-bound-1; both appimage-bound-1 appimage-free-1
 ''', '''
 risk: dangerous
-preset network.access=off [dangerous] two | The app has no internet, as "Network access" is off for it
-preset network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
-preset network.access=full [dangerous] app
-preset files.user_folders.documents=off [harmless] three
-preset files.user_folders.documents=read-only [harmless] two, app
-preset desktop.saved_logins=off [think-twice] three
-preset desktop.saved_logins=true [dangerous] app
-preset desktop.saved_logins=true [think-twice] two
-preset folder:/work= [some-access] two, three ['', 'some-access', 'think-twice']
-preset folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
-preset folder:/work/kept= [some-access] three ['', 'some-access', 'think-twice']
-preset folder:/work/kept=read-only [some-access] two ['', 'some-access', 'think-twice']
-preset folder:/work/kept=read-only [some-access] app ['think-twice', 'some-access', 'think-twice']
-preset folder:= [] two, app, three
-apps desktop.gpu=off [some-access] app, three
-apps desktop.gpu=true [some-access] two
-only for one app: launch.arguments variable: menu.hide_others Its AppImage
-in no preset: desktop.ssh_agent desktop.x11 files.opened_files desktop.wayland desktop.gpu desktop.dbus desktop.input_method files.all_of_usr engine.nested_sandboxes
+network.access=off [dangerous] two | The app has no internet, as "Network access" is off for it
+network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
+network.access=full [dangerous] app
+files.user_folders.documents=off [harmless] three
+files.user_folders.documents=read-only [harmless] two, app
+desktop.saved_logins=off [think-twice] three
+desktop.saved_logins=true [dangerous] app
+desktop.saved_logins=true [think-twice] two
+folder:/work= [some-access] two, three ['', 'some-access', 'think-twice']
+folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
+folder:/work/kept= [some-access] three ['', 'some-access', 'think-twice']
+folder:/work/kept=read-only [some-access] two ['', 'some-access', 'think-twice']
+folder:/work/kept=read-only [some-access] app ['think-twice', 'some-access', 'think-twice']
+folder:= [] two, app, three
+desktop.gpu=off [some-access] app, three
+desktop.gpu=true [some-access] two
 
-preset desktop.saved_logins=true [dangerous] app
-preset desktop.saved_logins=true [think-twice] two
+desktop.saved_logins=true [dangerous] app
+desktop.saved_logins=true [think-twice] two
 SAM changed the settings of appimage-app-1
 risk: think-twice
-preset network.access=off [dangerous] two, app | The app has no internet, as "Network access" is off for it
-preset network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
-preset desktop.saved_logins=off [think-twice] three
-preset desktop.saved_logins=true [think-twice] two, app
+network.access=off [dangerous] two, app | The app has no internet, as "Network access" is off for it
+network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
+desktop.saved_logins=off [think-twice] three
+desktop.saved_logins=true [think-twice] two, app
 
-preset desktop.saved_logins=off [dangerous] three | The app may forget your logins, as "Passwords & keyring" is off for it
-preset desktop.saved_logins=off [think-twice] four
-preset desktop.saved_logins=off [dangerous] three, four | The app may forget your logins, as "Passwords & keyring" is off for it
+desktop.saved_logins=off [dangerous] three | The app may forget your logins, as "Passwords & keyring" is off for it
+desktop.saved_logins=off [think-twice] four
+desktop.saved_logins=off [dangerous] three, four | The app may forget your logins, as "Passwords & keyring" is off for it
 risk: dangerous
-preset folder:/var/none=read-only [dangerous] three ['', 'dangerous', 'dangerous']
-preset folder:/var/none=read-write [dangerous] four ['', 'dangerous', 'dangerous']
-preset folder:/work/in= [some-access] app ['', 'some-access', 'think-twice'] reached: read-write [think-twice]
-preset folder:/work/in=read-only [some-access] four ['', 'some-access', 'think-twice']
+folder:/var/none=read-only [dangerous] three ['', 'dangerous', 'dangerous']
+folder:/var/none=read-write [dangerous] four ['', 'dangerous', 'dangerous']
+folder:/work/in= [some-access] app ['', 'some-access', 'think-twice'] reached: read-write [think-twice]
+folder:/work/in=read-only [some-access] four ['', 'some-access', 'think-twice']
 
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
     Network access for appimage-app-1: off
@@ -1865,12 +1860,12 @@ sam-jail: SAM leaves out appimage-two-1: The settings of appimage-two-1 were cha
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
 1
 
-preset folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
-preset folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
-preset folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
-preset folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
-preset folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
-preset folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-only [some-access] reads ['', 'some-access', 'think-twice']
+folder:{root}/views/Media=read-write [think-twice] bound ['', 'some-access', 'think-twice'] shown read-only
+folder:{root}/views/Media=read-write [think-twice] free ['', 'some-access', 'think-twice']
 ''']
 
 # A person saves settings under a name: what an app may do, the same for one with
@@ -2315,7 +2310,7 @@ data = json.load(sys.stdin)["data"]
 print(data["risk"])
 for row in data["rows"]:
     if row["key"].startswith(("launch.", "variable:")):
-        print(*map(row.get, ("title", "key", "value", "rating", "scope")), sep=" | ")'
+        print(*map(row.get, ("title", "rating", "value", "key")), sep=" | ")'
 }
 add; add Two
 ask no true launch.arguments=--disable-gpu
@@ -2352,8 +2347,8 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: there is no variable \"A\" that SAM could take away"], "undo": ["appimage-app-1", "launch.arguments=--ozone-platform=x11", "variable:A=b=c"]}, "ok": true}
 format=1
 harmless
-Launch arguments | launch.arguments |  |  | app
-Environment variables | variable: |  |  | app
+Launch arguments |  |  | launch.arguments
+Environment variables |  |  | variable:
 Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Think twice] start with "--ozone-platform=x11", which can weaken the app's own protections or send its data elsewhere
 - [Think twice] start with the variable "A=b=c", which can weaken the app's own protections or send its data elsewhere
@@ -2361,9 +2356,9 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 format=1 launch.arguments=--ozone-platform=x11 launch.variables.A=b=c
 {"data": {"app": "appimage-app-1"}, "ok": true}
 think-twice
-Launch arguments | launch.arguments |  |  | app
-A | variable:A | off | think-twice | app
-Environment variables | variable: |  |  | app
+Launch arguments |  |  | launch.arguments
+A | think-twice | off | variable:A
+Environment variables |  |  | variable:
 
 "answer":"review"
 - [Think twice] start with the variable "C=mine", which can weaken the app's own protections or send its data elsewhere

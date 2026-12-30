@@ -58,8 +58,8 @@ window or for people, and may change or go at any time.
 | `remove` | `app`, `left` | |
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
-| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, `scope` |
+| `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
+| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -111,10 +111,7 @@ window or for people, and may change or go at any time.
   too: what the app can do `with` it, what is missing `without` it, and what is good to
   `know`. All of these may be empty. `usual` is whether almost every app with a window has
   the setting, or it says little, so that who sums up what is on need not name it.
-- `scope` in a row is `preset` for a setting that the window changes for several
-  apps at once and that a preset holds, `apps` for one that it changes so too, but
-  no preset holds, and `app` for one that it shows only on an app's own page. The
-  list `apps` in a row is empty, except where `info` names several apps (below).
+- `apps` in a row is an empty list, except where `info` names several apps (below).
 - `undo` in the reply of `set` is what takes the change back, in the form that the
   next point describes, also for one app. After a change of a variable it holds the
   old value. Others who use this computer can read that while `set` runs with it, as

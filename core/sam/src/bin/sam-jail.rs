@@ -213,10 +213,7 @@
 //   a `value` with the `rating` of that. A broken app has no rows and
 //   no risk. The `path` and the `key` are exact, to hand back and
 //   not to show; the rest may be shown. No field of list's or info's reply is
-//   missing or null; an empty text means none. The `scope` of a row is "preset" for a
-//   setting that a person sets for several apps at once and that a preset holds,
-//   "apps" for one that they set so too, but no preset holds, and "app" for one that
-//   is only on an app's own page. Of several apps there are only `risk`,
+//   missing or null; an empty text means none. Of several apps there are only `risk`,
 //   `areas`, `rows` and `left_out`, a sentence for each app that SAM cannot show. A row
 //   that is the same for several of them is one, with the `apps` for which it holds;
 //   that list is empty in any other reply. The `value` is empty for a folder that only
