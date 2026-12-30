@@ -238,7 +238,9 @@ without asking" takes these questions away.
 - **Advice:** what SAM noticed about the app, such as something that it may miss.
   Click a line with an arrow to go to its setting. That alone changes nothing.
 - **One sentence** that names the riskiest settings that are on. Below it stands what
-  else is on, but for what SAM gives almost every app, and where nothing is on at all.
+  else is on, and where nothing is on at all. It may leave out what SAM gives almost
+  every app, *Sandboxes of its own*, and *Files you open with the app*, also at *Read &
+  write*. The list shows these, too.
 - **The list of settings,** a line for each: a sign for how it stands, its name, its
   switch, and a few words, in amber or red for what is rated *Think twice* or
   *Dangerous*. Before you create a sandbox, such a setting has SAM's whole sentence
@@ -250,7 +252,8 @@ without asking" takes these questions away.
 
 The list has four areas: *Goes out*, *Sees and hears you*, *Your files and passwords*
 and *Your computer*. Click the title of one to fold it. It says how many settings are on
-there, or "all off". Where a setting of another area reaches in, it names that one.
+there, or "all off". Where none is on there, but a setting of another area reaches in, it
+names that one instead.
 
 A folder has two choices beside its switch while it is on, *Read-only* and *Read &
 write*. *Add a Folder…* adds one, at first for reading only. Switched off, it stays in the

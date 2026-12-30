@@ -19,14 +19,14 @@ type Words = [&'static str; 5];
 // it can do belongs. By X11 an app can use the windows of others. By the other three it
 // may reach or start a program outside its sandbox (docs/security.md), which can do all
 // that the person's own programs can: go out, record and film, and read every file. So
-// each of these three belongs to all of the first three areas. The narrow ways out of
-// "Desktop services" and "Media controls" are not named here, as nearly every app has
-// the first: their own texts and that of the network tell of them.
+// each of these three belongs to all of the first three areas. "Desktop services" and
+// "Media controls" leave narrow ways out, though nearly every app has the first: no app
+// with one of them is shut off from what is outside.
 type Area = (&'static str, &'static [&'static str], &'static [Words]);
 pub(crate) const AREAS: [Area; 4] = [
     (
         "Goes out",
-        &["desktop.x11", "files.all_of_usr"],
+        &["desktop.x11", "files.all_of_usr", "desktop.dbus", "desktop.media_keys"],
         &[
             [
                 "network.access",
