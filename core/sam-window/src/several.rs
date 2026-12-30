@@ -615,7 +615,8 @@ impl Several {
             || self.sheet.content.focus_child().is_some()
             || match self.split.is_collapsed() {
                 true => self.split.shows_content(),
-                false => nowhere,
+                // Or if the person came to the search while SAM read.
+                false => nowhere && self.main.keyboard().is_none(),
             };
         (self.sheet).shows(&shown, changed, here.then(|| shown.clone().upcast()));
     }
