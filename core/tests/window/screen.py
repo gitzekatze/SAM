@@ -714,12 +714,16 @@ def table(*ids):
 
 # Whether each sign of the table stands below the head of its app, the middle of one below that
 # of the other, so that nobody takes it for another app's; and level with the name of its line.
-# Each head is whole.
+# Each head has its whole height in what scrolls around it.
 def below_heads(_):
     opens, middle = "Open the page of ", lambda one: one.x + one.width / 2
-    heads = {part.get_name().removeprefix(opens): box(part) for part in parts() if part.get_name().startswith(opens)}
-    tops = [box(part).y for part in parts() if (part.get_role_name(), part.get_name()) == ("list", TABLE)]
-    wrong[:] = [f"The head of {app} is cut" for app, one in heads.items() if one.y + one.height > min(tops, default=0)]
+    whole = {part.get_name().removeprefix(opens): part for part in parts() if part.get_name().startswith(opens)}
+    heads, wrong[:] = {app: box(part) for app, part in whole.items()}, []
+    for app, part in whole.items():
+        while part.get_role_name() != "scroll pane":
+            part = part.parent
+        if heads[app].height > box(part).height:
+            wrong.append(f"The head of {app} is cut")
     signs = [part for part in parts() if line_of(part) and part.get_role_name() not in ("label", "list item")]
     for app, head in heads.items():
         own = [(part.get_name(), box(part)) for part in signs if part.get_name().startswith(f"{app}, ")]
