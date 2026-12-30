@@ -723,6 +723,8 @@ impl List<'_> {
                 switch.set_valign(gtk::Align::Center);
                 row.add_suffix(&switch);
                 row.set_activatable_widget(Some(&switch));
+                // With that a screen reader hears only what the row shows, and not the rest.
+                switch.reset_relation(gtk::AccessibleRelation::DescribedBy);
                 (self.each)(&switch);
                 group.add(&row);
                 parts.push(switch);
