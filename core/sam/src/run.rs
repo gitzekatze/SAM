@@ -209,7 +209,7 @@ use crate::links::{self, Portal};
 use crate::log::{self, Log};
 use crate::names;
 use crate::permissions::{Access, NetworkAccess};
-use crate::places::{self, Host};
+use crate::places::{self, var, Host};
 use crate::reasons;
 use crate::record::{self, AppId, Fingerprint, Record, STARTS, STATE};
 use crate::risk::{always, Question, Yes};
@@ -385,7 +385,7 @@ pub fn run(helper: &Path, app: &Start, tell: &mut dyn FnMut(&str)) -> Result<End
         tell(line);
     };
     let mut once = |app| {
-        let (host, bwrap) = (Host::new(|n| std::env::var_os(n))?, Bubblewrap::find()?);
+        let (host, bwrap) = (Host::new(var)?, Bubblewrap::find()?);
         let mut service = rooms::SERVICE.map(OsString::from).to_vec();
         service.push(bwrap.path().into());
         let ended = start(&host, &bwrap, helper, app, &log, &mut tell, &service);
@@ -474,7 +474,6 @@ pub fn start(
         network,
         all_of_usr: permissions.files.all_of_usr,
     };
-    let var = |name: &str| std::env::var_os(name);
     let mut b = boxes::base(bwrap, host, var, helper, kind)?;
     let at = host.home();
     match new_private_folder(folder.join("home")) {

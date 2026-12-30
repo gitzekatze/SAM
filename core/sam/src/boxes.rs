@@ -564,7 +564,7 @@ impl Kind {
 }
 
 // The base of a box of this `kind` on `host`, the session's variables read
-// through `var` (std::env::var_os at a start; a test passes its own), with
+// through `var` (places::var at a start; a test passes its own), with
 // SAM's helper from `helper`. It fails when the helper or the syscall
 // filter cannot be had, and where it is to show a /usr that shows more than
 // the system (Host::usr).

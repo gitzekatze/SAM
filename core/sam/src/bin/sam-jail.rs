@@ -274,7 +274,7 @@ use rustix::termios::{tcflush, QueueSelector};
 use sam::display;
 use sam::inspect::unquoted;
 use sam::intake::{self, Added, Asked, Known, Prepared};
-use sam::places::{self, Host};
+use sam::places::{self, var, Host};
 use sam::propose::propose;
 use sam::record::{AppId, Record, APPS, DATA, PRESETS, SEARCHED, STATE};
 use sam::risk::{always, saved, Question, Risk, Yes};
@@ -522,7 +522,7 @@ fn keeps(yes: &OsString) -> Option<bool> {
 // The folder that the variable `name` names (places::needed), for a command
 // that starts nothing and so needs no Host, which fails where a start would.
 fn needed(name: &str) -> Result<PathBuf, Error> {
-    places::needed(|name| std::env::var_os(name), name)
+    places::needed(var, name)
 }
 
 // SAM's apps, a line each with its state and, below it, what that says; those
@@ -582,7 +582,7 @@ fn brief(app: &Value) -> Vec<String> {
 // What the app `ids` names may do (apps::info), or several (apps::several), as page()
 // tells it. Of several, SAM first says whom it leaves out.
 fn informed(ids: &[&str]) -> Result<(String, Value), Error> {
-    let host = Host::new(|name| std::env::var_os(name))?;
+    let host = Host::new(var)?;
     let (data, id) = match ids {
         [id] => (apps::info(&host, id)?, *id),
         _ => (apps::several(&host, ids)?, "ID..."),
@@ -750,7 +750,7 @@ fn preset(
 // All presets (presets::list), each with what it turns on, as page() tells it, or why
 // SAM cannot use it.
 fn shelf() -> Result<(String, Value), Error> {
-    let data = presets::list(&Host::new(|name| std::env::var_os(name))?);
+    let data = presets::list(&Host::new(var)?);
     let mut lines = vec![];
     for preset in each(&data["presets"]) {
         lines.push(match text(preset, "says") {
@@ -779,7 +779,7 @@ fn changed(all: &[apps::Changes]) -> Result<(String, Value), Error> {
          --for {} --permissions FILE --checksum SUM --yes",
         one.unwrap_or("ID")
     );
-    let host = Host::new(|name| std::env::var_os(name))?;
+    let host = Host::new(var)?;
     let done = apps::set(&host, all, |yes, asked| {
         agreed(yes, &next, asked, &mut None)
     })?;
@@ -838,7 +838,6 @@ fn add(
                    the AppImage you agree to, as sha256sum prints it";
         return Err(Error::Failed(why.into()));
     }
-    let var = |name: &str| std::env::var_os(name);
     let host = Host::new(var)?;
     // It holds the app's lock until all is stored.
     let held = Known::of(&host, appimage, by)?;
@@ -1105,7 +1104,7 @@ fn add(
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bool) -> Done {
     let asks = ASKS.load(SeqCst);
     let shown = |title: &str, why: &str, read: bool| {
-        let runtime = places::needed(|n| std::env::var_os(n), "XDG_RUNTIME_DIR");
+        let runtime = needed("XDG_RUNTIME_DIR");
         if let (false, Ok(runtime)) = (read || run::ASKED.load(SeqCst), runtime) {
             notice::send(
                 &runtime,
@@ -1303,7 +1302,7 @@ fn reviewed(
     yes: bool,
     more: &mut Value,
 ) -> Result<(String, Value), Error> {
-    let host = Host::new(|name| std::env::var_os(name))?;
+    let host = Host::new(var)?;
     run::review(&host, id, |asked, text, sum| {
         let (.., says) = sam::menu::others(&host, &AppId::new(id)?, false);
         says.iter().for_each(|line| told(line));
@@ -1345,7 +1344,7 @@ fn seen(home: &Path, id: &AppId) -> Option<(PathBuf, String, bool)> {
 // stopped (run::remove), SAM asks as the first time.
 fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
-    let data = places::data(|name| std::env::var_os(name), &home);
+    let data = places::data(var, &home);
     let app = AppId::there(&home, id)?;
     let was = seen(&home, &app);
     let still = || seen(&home, &app) == was;
@@ -1451,7 +1450,7 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
 // (`keep`).
 fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
-    let data = places::data(|name| std::env::var_os(name), &home);
+    let data = places::data(var, &home);
     intake::sweep(&home.join(APPS));
     let own = |id: &AppId| {
         let at = id.folder(&home);

@@ -1187,9 +1187,9 @@ pub fn unpack_box(
     program: &[&str],
     tool: Tool,
 ) -> Result<(Command, PipeReader, Option<PipeWriter>), Error> {
-    let (var, itself) = (|name: &str| std::env::var_os(name), tool == Tool::Itself);
+    let itself = tool == Tool::Itself;
     let kind = boxes::Kind::Unpack { itself };
-    let mut b = boxes::base(&Bubblewrap::find()?, host, var, helper, kind)?;
+    let mut b = boxes::base(&Bubblewrap::find()?, host, places::var, helper, kind)?;
     b.bind(
         File::open(image).map_err(|e| failed(image, e))?.into(),
         IMAGE,

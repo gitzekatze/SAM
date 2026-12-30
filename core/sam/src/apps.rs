@@ -61,7 +61,7 @@ use crate::display::{offers_wayland, offers_x11};
 use crate::inspect::{clean, NAME};
 use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
-use crate::places::{self, real_path, unjudged, Host};
+use crate::places::{self, real_path, unjudged, var, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
 use crate::risk::{always, Question, Risk, Yes};
 use crate::{
@@ -759,7 +759,6 @@ fn rows(
     let risks = permissions.grants(host.home(), &[], &places).into_iter();
     let on = iter::zip(&on, &places).zip(risks.map(|(risk, _)| risk));
     let on: Vec<_> = on.collect();
-    let var = |name: &str| env::var_os(name);
     let x11 = offers_x11(var);
     let shows = offers_wayland(host, var) || x11 && permissions.desktop.x11;
     let line = |key: &str, title: &str, line: &str| {
@@ -1841,7 +1840,7 @@ fn seen(at: &Path) -> Result<fs::Metadata, Error> {
 // even open. The place is an absolute path, so the tool takes it for no option.
 fn look(place: PathBuf, send: impl Fn(PathBuf)) {
     if place.as_os_str().is_empty() {
-        let host = Host::new(|name| env::var_os(name));
+        let host = Host::new(var);
         let entries = host.iter().flat_map(menu::all);
         let files = entries.flat_map(|at| menu::starts(&at, 0..10_000));
         return files.filter(|at| at.is_file()).for_each(send);

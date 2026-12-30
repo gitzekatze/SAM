@@ -367,7 +367,7 @@ struct Place {
 
 impl Host {
     // Reads the session's facts through `var`, which looks up an
-    // environment variable (std::env::var_os at a start; a test passes its
+    // environment variable (the function `var` at a start; a test passes its
     // own), and the top of the home. HOME and XDG_RUNTIME_DIR must be
     // absolute; USER and the other variables are used where set, the
     // folders they name only when absolute, as the XDG rules say.
@@ -1259,6 +1259,12 @@ fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
 fn nowhere(e: &io::Error) -> bool {
     use io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
     matches!(e.kind(), NotFound | PermissionDenied | NotADirectory) || e.to_string() == LOOP
+}
+
+// The environment variable `name` of this process: what a start passes to Host::new and
+// all else that looks variables up.
+pub fn var(name: &str) -> Option<OsString> {
+    std::env::var_os(name)
 }
 
 // The folder the variable `name` names through `var`, which must be an
