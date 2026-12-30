@@ -87,22 +87,21 @@
 # what the code and the tests then count: once for all three raises, when the last part
 # of the new design is merged or dropped.
 #
-# Raised a fourth time, by 550, for the last part of that design: groups of apps that
-# remember their settings. The third raise covers the parts before them and not the
-# groups. The owner decided that they belong into the first release, and approved up to
-# 3,500 for the whole design in place of 3,000. In code units, when this was written:
+# Raised a fourth time, by 500, for the last part of that design: groups of apps that
+# remember their settings. The third raise counted the groups too, but the parts before
+# them came out larger and fill it. The owner decided that groups belong in the first
+# release, and approved up to 3,500 for the whole design in place of 3,000. In code
+# units, when this was written:
 # - the shipped code with the list, which is merged, and the bar and the table, which
-#   are written but not merged yet, counted: 22,223;
-# - savings that a reader found in the table and that are agreed: 45 less;
-# - marks for a person's own changes, with the way back and a filter for them, written
-#   as a sketch and counted, plus growth: 190;
-# - groups, written as a sketch and counted, 40% for growth and the steps that undo and
-#   redo them: 605.
-# Together 22,973. The limit is 22,950 all the same, so that the groups are held to less
-# than the largest estimate. This raise serves nothing else either, and the budgets are
-# lowered once for all four raises.
+#   are written but not merged yet, counted: 22,221;
+# - marks for a person's own changes, with the way back and a filter for them: 190, of
+#   which 111 are written and counted, and the window's part is estimated;
+# - groups with the steps that undo and redo them, written as a sketch and counted: 409,
+#   with growth 475.
+# Together 22,886, rounded up to 22,900. This raise serves nothing else either, and the
+# budgets are lowered once for all four raises.
 core_paths = ["core", ".github"]
-core_budget = 22950
+core_budget = 22900
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -145,11 +144,12 @@ core_budget = 22950
 # took 19, but undo and groups change what apps may do and need more cases. Together
 # 18,364, rounded up to 18,400.
 #
-# Raised a fourth time, by 400, together with `core_budget`. The tests with those of the
-# list, the bar and the table, counted: 18,414. The window's test runs in three parts at
-# the same time in place of two, as its longer one came near its time limit, counted: 42.
-# Corrections of its steps, estimated: 60, less 16 for steps that repeat others. Those of
-# the marks, estimated: 60. Those of the groups, estimated: 230. Together 18,790, rounded
-# up to 18,800.
+# Raised a fourth time, by 600, together with `core_budget`. The tests with those of the
+# list, the bar and the table, counted: 18,662. That is more than the third raise reckoned
+# with, as the table is tested at each width of the window, and as the window's test now
+# runs in three parts at the same time, because the longer of its two came near its time
+# limit. Corrections of its steps, estimated: 60, less 16 for steps that repeat others.
+# Those of the marks, estimated: 60. Those of the groups, estimated: 200. Together 18,966,
+# rounded up to 19,000.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 18800
+core_test_budget = 19000
