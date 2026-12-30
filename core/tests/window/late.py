@@ -548,9 +548,16 @@ assert gui.wait(20) == 0
 
 # With text of the usual size, too, each sign of the table stands below the head of its app at
 # any width, also once the columns are scrolled, and where the desktop wants scroll bars that
-# take room of their own.
-replies = open("stand-in/list.json").read()
+# take room of their own. So do those of settings without a switch, whose lines are low, with
+# names of about the width of their column. The heading of an area stays on one line.
+replies, again = open("stand-in/list.json").read(), open("stand-in/several.json").read()
 write("stand-in/list.json", json.dumps(many))
+plain = {**docs, "value": "", "rating": "", "words": "", "choices": [], "apps": ids}
+several = json.loads(again)
+several["data"]["rows"] += [{**plain, "key": f"plain{n}", "title": f"Launch argument{'i' * n}"} for n in range(12)]
+write("stand-in/several.json", json.dumps(several))
+areas = [area["title"] for area in info["areas"]]
+heading = lambda part: part.get_role_name() == "label" and part.get_name() in areas
 for wants in "", "gtk-overlay-scrolling=false":
     write("home/.config/gtk-4.0/settings.ini", f"[Settings]\n{wants}\n")
     gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
@@ -564,6 +571,8 @@ for wants in "", "gtk-overlay-scrolling=false":
         if wide == 700:
             press("Change Them")
         see("sam-jail-gui", below_heads, f"each sign is below its app at {wide}")
+        high = lambda _: len({box(part).height for part in parts() if heading(part)}) == 1
+        see("sam-jail-gui", high, f"each heading has one line at {wide}")
         to(cell(ids[7], False))
         column(ids[7], False, wide)
         see("sam-jail-gui", below_heads, "also with the last app in sight")
@@ -575,6 +584,7 @@ for wants in "", "gtk-overlay-scrolling=false":
     assert gui.wait(20) == 0
     size()
 write("stand-in/list.json", replies)
+write("stand-in/several.json", again)
 run("rm", "home/.config/gtk-4.0/settings.ini")
 
 # A first list that hangs ends by Cancel. Where apps cannot run, the empty list
