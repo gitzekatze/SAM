@@ -41,13 +41,15 @@ pub struct Question {
 // The page of an app that SAM does not have yet (new.rs), which only the
 // question about such an app has: a sentence with what the app calls itself, the
 // path of its AppImage, what SAM did with it so far, and what it may do. Where SAM
-// refused the last change, `refused` says why, and all else is as before.
+// refused the last change, `refused` says why, and all else is as before; else `undo` is
+// the answer that takes it back, if it changed anything.
 #[derive(serde::Deserialize)]
 pub struct Page {
     pub calls: String,
     pub shown: String,
     pub says: String,
     pub refused: String,
+    pub undo: Vec<String>,
     #[serde(flatten)]
     pub settings: Settings,
 }

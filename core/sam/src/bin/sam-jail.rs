@@ -253,8 +253,9 @@
 // with all places judged anew, and a folder that leads elsewhere than at the last
 // question rated as set rates it. Before that come all notes: the hints of SAM's
 // proposal again, as they were, and the one about what the app may miss, by the
-// settings as they are then. Where SAM refuses the change, the same question comes
-// again, and the page's `refused` says why, which is empty otherwise.
+// settings as they are then. The page's `undo` is the answer that takes the last change
+// back, and empty where that changed nothing. Where SAM refuses the change, the same
+// question comes again, and the page's `refused` says why, which is empty otherwise.
 // Only the yes to the last question adds the app, with the text and the places
 // which that one showed. The `page` of any other question is null, and a change
 // is a no to it.
@@ -890,8 +891,8 @@ fn add(
     };
     // Whether a new app's settings are the person's own, not what SAM proposes.
     let mut own = file.is_some();
-    // Why SAM refused the last change of them, if it did.
-    let mut refused = String::new();
+    // Why SAM refused the last change of them, if it did, or else what takes it back.
+    let (mut refused, mut undo) = (String::new(), vec![]);
     // Once, and again after each change on the page of a new app: SAM tells the
     // hints of its proposal again, as they were, and tells and asks all else
     // anew, for the settings as they are then, so that a yes is always one to
@@ -1020,6 +1021,7 @@ fn add(
                 // below. What it has is as the question lists it.
                 question.page = apps::page(&Host::new(var)?, p, &asked, &calls, anyway, &may);
                 question.page["refused"] = refused.as_str().into();
+                question.page["undo"] = std::mem::take(&mut undo).into();
             }
             *more = json!({"app": known.map(|k| k.record.id.as_str()), "changed": changed,
                            "name": name, "permissions": asked.text(), "checksum": sum,
@@ -1042,7 +1044,7 @@ fn add(
         let then = Host::new(var).and_then(|host| apps::changed(&host, &asked, &change));
         refused = match then {
             Ok(then) => {
-                ((asked, before), own) = (then, true);
+                ((asked, before, undo), own) = (then, true);
                 String::new()
             }
             // The same question again.

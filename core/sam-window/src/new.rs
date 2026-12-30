@@ -18,7 +18,7 @@ use crate::ask;
 use crate::call::{Grant, Page, Row};
 use crate::head::{self, Head};
 use crate::panel::{self, Marks};
-use crate::undo::{between, Step, Steps};
+use crate::undo::{Step, Steps};
 use crate::window::{focus, grey, Main};
 use adw::prelude::*;
 use adw::{gio, glib, gtk};
@@ -41,10 +41,9 @@ pub struct NewPage {
     // none while no question is.
     answer: RefCell<String>,
     given: RefCell<Option<gio::Cancellable>>,
-    // The steps of this page, which end with it; the settings as the last question had
-    // them; and whether the answer to it came by Undo, or by Redo where that is true.
+    // The steps of this page, which end with it; and whether the last answer came by
+    // Undo, or by Redo where that is true.
     pub steps: Rc<Steps>,
-    rows: RefCell<Vec<Row>>,
     by: Cell<Option<bool>>,
     // The setting changed last, the risky ones that the person has seen, and those whose
     // explanation they opened.
@@ -69,7 +68,6 @@ pub fn open(main: &Rc<Main>, file: &Path, stop: &gio::Cancellable) -> Rc<NewPage
         answer: RefCell::default(),
         given: RefCell::default(),
         steps: Rc::default(),
-        rows: RefCell::default(),
         by: Cell::default(),
         last: RefCell::default(),
         seen: RefCell::default(),
@@ -178,15 +176,13 @@ impl NewPage {
 
     fn show(self: &Rc<Self>, button: &str, may: &[Grant], page: &Page, notes: &[String]) {
         let last = self.last.take();
-        let was = self.rows.replace(page.settings.rows.clone());
-        let back = between(&page.settings.rows, &was);
         let by = self.by.take();
-        if !was.is_empty() && !back.is_empty() {
+        if !page.undo.is_empty() {
             by.inspect(|forth| self.steps.drops(*forth));
             let step = Step {
                 title: "the new app's settings".into(),
                 last: last.clone(),
-                back,
+                back: page.undo.clone(),
                 is: vec![],
             };
             self.steps.add(step, by);

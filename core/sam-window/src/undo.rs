@@ -99,28 +99,6 @@ pub fn title(rows: &[Row], key: &str, value: &str) -> String {
     }
 }
 
-// What brings the settings of a new app from `now` back to `was`, each key with its value
-// behind it. A folder that is off is still in the app's list, and one without a row is not.
-pub fn between(now: &[Row], was: &[Row]) -> Vec<String> {
-    let mut all = vec![];
-    for row in was.iter().chain(now).filter(|row| !row.choices.is_empty()) {
-        let value = |of: &[Row]| {
-            let one = of.iter().find(|one| one.key == row.key);
-            one.map(|one| one.value.clone())
-        };
-        let to = value(was);
-        if to != value(now) && !all.contains(&row.key) {
-            let to = match to {
-                None => "remove".into(),
-                Some(to) if to == "off" && row.key.starts_with("folder:") => "listed".into(),
-                Some(to) => to,
-            };
-            all.extend([row.key.clone(), to]);
-        }
-    }
-    all
-}
-
 // The buttons for the bar, each with the word on it, for which a narrow window has no
 // room.
 pub fn buttons() -> [(gtk::Button, gtk::Label); 2] {
