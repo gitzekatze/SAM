@@ -501,7 +501,7 @@ impl AppPage {
         let about = title(rows, key, value);
         drop(shown);
         let words = vec![self.id.clone(), format!("{key}={value}")];
-        let done = self.main.sets(Some(&self.sheet), words, about, None);
+        let done = self.main.sets(Some(&self.sheet), words, about, None, None);
         self.ends("Change", done);
     }
 

@@ -17,6 +17,7 @@ use adw::{gio, glib, gtk};
 use glib::clone;
 use serde::de::IgnoredAny;
 use std::cell::{Cell, OnceCell, RefCell};
+use std::mem::take;
 use std::rc::Rc;
 
 pub struct Shelf {
@@ -71,7 +72,8 @@ impl Main {
     }
 
     // Reads them anew, and shows the page of them that the person has before them where
-    // something changed. `stop` ends the read.
+    // something changed. `stop` ends the read. The groups of apps, which SAM tells with
+    // them, go to the page for several (groups.rs).
     pub async fn presets(self: &Rc<Self>, stop: &gio::Cancellable) {
         let now = sam::<Presets>(&self.window, &["presets"], stop).await;
         let both = self.shelf();
@@ -79,7 +81,11 @@ impl Main {
         if stop.is_cancelled() || self.asked.get() || self.changes.get() > 0 {
             return;
         }
-        let mut now = now.map(|now| now.presets).map_err(|e| e.why);
+        let mut now = now.map_err(|e| e.why);
+        if let (Some(several), Ok(now)) = (self.several(), &mut now) {
+            several.groups(take(&mut now.groups));
+        }
+        let mut now = now.map(|now| now.presets);
         for one in now.iter_mut().flatten() {
             // A preset is no app, which could miss something.
             (one.settings.rows.iter_mut()).for_each(|row| row.hint.clear());

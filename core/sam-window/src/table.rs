@@ -14,7 +14,7 @@
 // beside the names, which so stay in sight. The lines scroll below the head, too.
 
 use crate::app::{self, Last, Set};
-use crate::call::{App, Area, Choice, Row, Settings};
+use crate::call::{App, Area, Choice, Group, Row, Settings};
 use crate::panel::{beside, column, label, mark, named, on, refused, sign, unknown};
 use crate::panel::{explains, judges, stranger, titles, Columns, Marks, Page, DOWN, NARROW, TINY};
 use crate::signs::{picture, Sign};
@@ -48,6 +48,8 @@ type Only = Rc<dyn Fn(&[String])>;
 
 pub struct Table<'a> {
     pub main: &'a Rc<Main>,
+    // The person's group that the apps are, if any.
+    pub group: Option<Group>,
     // The apps, none of them with the name of another, and the rows that are about them.
     pub apps: &'a [App],
     pub settings: &'a Settings,
@@ -312,7 +314,8 @@ impl Table<'_> {
         all.collect::<Vec<_>>().join(", ")
     }
 
-    // How many settings `differ`, and beside that the three `views`.
+    // Which group the apps are, how many settings `differ`, and beside that the three
+    // `views`.
     fn tools(
         &self,
         views: &adw::ToggleGroup,
@@ -333,6 +336,10 @@ impl Table<'_> {
                     "The switch changes all of them. A sign changes one app.",
                 )
             }
+        };
+        let is = match &self.group {
+            Some(group) => format!("{}: {is}", group.name),
+            None => is,
         };
         let says = column(0);
         says.append(&label(&is, &["heading"]));

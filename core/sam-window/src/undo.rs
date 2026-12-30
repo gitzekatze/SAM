@@ -1,6 +1,7 @@
 // Undo and Redo, in the window's bar and by Ctrl+Z and Ctrl+Shift+Z: the steps that the
-// person made, and the way that each change of an app's settings takes. The steps live
-// here alone and end with the window, those of a new app with its page (new.rs).
+// person made, and the way that each change of an app's settings takes, and each of a group
+// of apps (groups.rs). The steps live here alone and end with the window, those of a new
+// app with its page (new.rs).
 //
 // The window decides nothing about them. sam-jail says by which words it takes a change
 // back, and what holds after it. For a step it gets both again, compares, leaves what
@@ -75,10 +76,10 @@ impl Step {
     // Leaves what is about an app that `has` says, if anything.
     fn keep(&mut self, has: impl Fn(&str) -> bool) -> bool {
         for words in [&mut self.back, &mut self.is] {
-            let mut stays = false;
+            // What stands before the first ID is about a group, and SAM looks after that.
+            let mut stays = true;
             words.retain(|word| {
-                // The ID of an app, with its changes behind it, each of which holds a "=".
-                if !word.contains('=') {
+                if is_id(word) {
                     stays = has(word);
                 }
                 stays
@@ -86,6 +87,12 @@ impl Step {
         }
         !self.back.is_empty()
     }
+}
+
+// Whether `word` is the ID of an app. Its changes stand behind it, each of which holds a
+// "=", as the text of a group does behind "group:" and the name.
+fn is_id(word: &str) -> bool {
+    !word.contains(['=', ':'])
 }
 
 // What a change of `key` to `value` is about: a preset, or the setting in `rows`, which
@@ -165,7 +172,7 @@ impl Main {
             let [name, _, does, _, keys] = BUTTONS[usize::from(forth)];
             let step = self.next(forth);
             let says = match &step {
-                Some(step) => format!("{name}: {} ({keys})", self.what(step)),
+                Some(step) => format!("{name}: {} ({keys})", self.what(&step.title, &step.is)),
                 None => format!("Nothing to {does}"),
             };
             if !forth && button.tooltip_text().as_deref() != Some(&says) {
@@ -182,12 +189,12 @@ impl Main {
         }
     }
 
-    // What `step` was about, and in which apps.
-    fn what(&self, step: &Step) -> String {
-        let ids = step.is.iter().filter(|word| !word.contains('='));
+    // What a step was about: `title`, and the apps among its `words`, if any.
+    fn what(&self, title: &str, words: &[String]) -> String {
+        let ids = words.iter().filter(|word| is_id(word));
         match &ids.cloned().collect::<Vec<_>>()[..] {
-            [] => step.title.clone(),
-            ids => format!("{} for {}", step.title, self.who(ids)),
+            [] => title.into(),
+            ids => format!("{title} for {}", self.who(ids)),
         }
     }
 
@@ -227,7 +234,7 @@ impl Main {
             sheet.last.replace(sheet.place());
         }
         let words = [&step.back[..], &["--where".into()], &step.is].concat();
-        self.alters(sheet, words, step.title, Some(forth));
+        self.alters(sheet, words, step.title, Some(forth), None);
     }
 
     // Has sam-jail change settings by `words`, as sets() does, says why where it did not,
@@ -239,11 +246,16 @@ impl Main {
         words: Vec<String>,
         title: String,
         by: Option<bool>,
+        says: Option<String>,
     ) {
         let ids = words.iter().take_while(|word| *word != "--where");
-        let ids: Vec<_> = ids.filter(|word| !word.contains('=')).cloned().collect();
-        let fails = format!("SAM Did Not Finish the Change of {}", self.who(&ids));
-        let done = self.sets(sheet.as_ref(), words, title, by);
+        let ids: Vec<_> = ids.filter(|word| is_id(word)).cloned().collect();
+        let of = match is_id(&words[0]) {
+            true => self.who(&ids),
+            false => title.clone(),
+        };
+        let fails = format!("SAM Did Not Finish the Change of {of}");
+        let done = self.sets(sheet.as_ref(), words, title, by, says);
         let main = self.clone();
         glib::spawn_future_local(async move {
             match done.await {
@@ -265,7 +277,8 @@ impl Main {
     // Has sam-jail change settings by `words`, for which the page `sheet` waits, and notes
     // that as a step about `title`, in place of the last one where it is taken `by` Undo or
     // Redo. After a no, or where SAM fails, all steps stay, but for one of which nothing
-    // holds any more.
+    // holds any more. A group that stands in `words` alone is one to delete, and a message
+    // about a group `says` what was done to it.
     //
     // SAM says whom it left out, and why, but not where the person chose that, or where the
     // app runs: for them the message has a sentence, and what a step is about in these
@@ -277,9 +290,11 @@ impl Main {
         words: Vec<String>,
         title: String,
         by: Option<bool>,
+        says: Option<String>,
     ) -> impl Future<Output = Result<(), Failed>> {
         let off = by.is_none() && words.iter().any(|word| word.ends_with("=remove"));
-        let done = self.makes::<Changed>(sheet, [vec!["set".into()], words].concat());
+        let how = if words.len() == 1 { "remove" } else { "set" };
+        let done = self.makes::<Changed>(sheet, [vec![how.into()], words].concat());
         let main = self.clone();
         async move {
             let done = done.await;
@@ -297,11 +312,10 @@ impl Main {
             let apps = &done.apps;
             // What SAM said at the add may hold no more.
             main.notes.borrow_mut().retain(|id, _| !apps.contains(id));
-            let who = main.who(apps);
             let mut says = match by {
-                None => format!("SAM changed {who}: {title}"),
-                Some(false) => format!("Undone: {title} for {who}"),
-                Some(true) => format!("Done again: {title} for {who}"),
+                None => says.unwrap_or(format!("SAM changed {}: {title}", main.who(apps))),
+                Some(false) => format!("Undone: {}", main.what(&title, apps)),
+                Some(true) => format!("Done again: {}", main.what(&title, apps)),
             };
             if off {
                 says += " is off the list";
