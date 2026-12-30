@@ -17,6 +17,7 @@ from screen import (
 run("mkdir", "-p", "home/.config/gtk-4.0")
 write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=false\n")
 size("480x860")
+run("sed", "-i", '/"appimage-old-1"/,+1d', "stand-in/list.json")  # flow.py shows a removed app.
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
 pick("appimage-example-1")
 top("<b> & _x")
