@@ -454,11 +454,41 @@ stored as shown: True
     Hide other menu entries for this AppImage: true
 ''']
 
+# Several changes in one answer, as an undo there needs them, are one: SAM asks once for
+# all of them, and where it refuses one, it makes none. A preset stands alone.
+at_once = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+"$0" set preset:Mine
+ask '["network.access","full","desktop.sound","true"]\n|["desktop.gpu","true","network.access","on"]\n|["like","preset:Mine","desktop.gpu","true"]\n|yes\n' \
+    true "$0" add "$PWD/App.AppImage" | sed -n -e 's/ It can set .*//' -e '/^not changed/p' -e '/^- \[[^H]/p' -e '$p'
+stored
+''', '''
+SAM saved your preset "Mine"
+- [Some access] read and change files you open with it
+- [Some access] read and change files you open with it
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
+- [Think twice] use every network, and services on this computer
+not changed: "network.access" can be one of these: off, full; not "on"
+- [Some access] read and change files you open with it
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
+- [Think twice] use every network, and services on this computer
+not changed: SAM can set no "like".
+- [Some access] read and change files you open with it
+- [Some access] play sound, record the microphone and what other apps play, and stop their sound
+- [Think twice] use every network, and services on this computer
+done: appimage-app-1
+stored as shown: True
+''']
+
 # What is no answer on that page. A change and a yes that come at once: SAM asks
 # nothing after the change, as the yes waits there already, and that is a no. A
 # pipe that closes at the second question. And with no second question: a change
 # that breaks off, one that is longer than SAM reads, without an end and with
-# one, one of no two texts, and a yes in other forms. After each, nothing of the
+# one, one of no pairs of texts, and a yes in other forms. After each, nothing of the
 # app is there; the last add shows that the same page takes a yes.
 slipped = ['''
 format = 1
@@ -469,7 +499,7 @@ Name=App
 full='["network.access","full"]' long=$(head -c 16384 /dev/zero | tr '\0' ' ')
 for answers in "$full\nyes\n" "$full\n|" "$full" "$full$long..." "$full$long\n" '["network.access"]\n' \
     '["network.access","full",""]\n' '{"network.access":"full"}\n' '["network.access",true]\n' \
-    '"yes"\n' 'YES\n' 'yes \n'; do
+    '[]\n' '"yes"\n' 'YES\n' 'yes \n'; do
     timeout 60 python3 ask.py "$answers" true "$0" add App.AppImage >said
     echo "$(grep -c ^note said) notes, $(grep -c ^Add said) asked, $(tail -n 1 said | cut -d: -f1)"
     ls -A $apps
@@ -478,6 +508,7 @@ ask 'yes\n' true "$0" add App.AppImage | tail -n 1
 ''', '''
 2 notes, 1 asked, refused, needs-yes
 2 notes, 2 asked, refused, needs-yes
+1 notes, 1 asked, refused, needs-yes
 1 notes, 1 asked, refused, needs-yes
 1 notes, 1 asked, refused, needs-yes
 1 notes, 1 asked, refused, needs-yes
