@@ -384,7 +384,12 @@ impl Main {
                 // What is open goes first, also in a narrow window.
                 main.split.set_show_content(false);
                 main.clear();
-                main.split.set_show_content(main.split.is_collapsed());
+                let narrow = main.split.is_collapsed();
+                main.split.set_show_content(narrow);
+                // From the bar Escape would not lead back to the list.
+                if narrow {
+                    main.pages.child_focus(gtk::DirectionType::TabForward);
+                }
             }),
             // A narrow window goes back to the list for that, but never from
             // beneath a question.

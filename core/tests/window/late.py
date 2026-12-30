@@ -710,6 +710,7 @@ view("Several Apps")  # Who turns to a page has SAM look anew.
 see("SAM has no list of your apps yet")
 view("One App")
 press("Cancel")
+time.sleep(1)  # More than SAM takes to end that look: the page is the same as before.
 see("SAM Cannot Read Its Apps")
 run("rm", "stand-in/hangs")
 press("Look Again")
