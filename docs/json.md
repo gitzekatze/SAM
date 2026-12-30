@@ -151,10 +151,10 @@ window or for people, and may change or go at any time.
   left, `ok` is false. An app that the person removed, with its files kept, is
   shown like any other: `list` tells which these are. In `rows` stand the rows of each
   app as in the reply for it alone, but those that are the same for several are one, and
-  a row's `apps` are the IDs of its apps. So rows may have the same `key` and `value`:
-  the same setting can be riskier for one app than for another. A folder that only some
-  of the apps have in their lists has a row for the others too. Its `value` is empty,
-  and all else is as if the folder were off there.
+  a row's `apps` are the IDs of its apps. So rows may have the same `key` and `value`,
+  as one setting can be riskier for one app than for another. A folder that only some of
+  the apps have in their lists has a row for the others too. Its `value` is empty, and
+  all else is as if the folder were off there.
 - `presets` lists the person's presets by name. `set` and `remove` with
   `preset:NAME` give `preset`, its name, and nothing else; that is promised. To
   save over a preset, or to delete one, SAM asks, and a script gets the answer
