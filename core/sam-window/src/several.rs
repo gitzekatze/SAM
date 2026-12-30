@@ -1,8 +1,9 @@
 // "Several Apps", the window's other page, for the permissions of several apps. On the
-// left stand all apps that SAM has, each with a check mark and how it is, below a search
-// and "Select all"; on the right a table with what the chosen ones may do (table.rs). A
-// narrow window shows the list first, with a button that leads on. The page stays as it is
-// while the person is at the other one, and is read anew as they come back.
+// left stand all apps that SAM has, each with a check mark and how it is, below the
+// person's groups of them (groups.rs), a search and "Select all"; on the right a table with
+// what the chosen ones may do (table.rs). A narrow window shows the list first, with a
+// button that leads on. The page stays as it is while the person is at the other one, and
+// is read anew as they come back.
 //
 // One call of sam-jail tells what all apps may do, and the page shows of that what is about
 // the chosen ones. So to choose an app asks nothing, and the search finds an app also by
@@ -10,6 +11,7 @@
 
 use crate::app::{self, Set, Sheet};
 use crate::call::{sam, App, Row, Settings};
+use crate::groups::Card;
 use crate::left::{boxed, column, search, text};
 use crate::list::row;
 use crate::look::{room, state};
@@ -27,8 +29,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub struct Several {
-    main: Rc<Main>,
+    pub main: Rc<Main>,
     pub split: adw::NavigationSplitView,
+    pub card: Card,
     pub seeks: gtk::SearchEntry,
     // The buttons that leave the apps which are so (Line::is).
     are: [gtk::ToggleButton; 4],
@@ -41,7 +44,7 @@ pub struct Several {
     clear: gtk::Button,
     leads: gtk::Button,
     list: gtk::ListBox,
-    rows: RefCell<Vec<Line>>,
+    pub rows: RefCell<Vec<Line>>,
     // The app that was chosen last, where a range begins; and whether the page sets
     // check marks itself, which is no choice of the person's.
     last: RefCell<String>,
@@ -56,10 +59,10 @@ pub struct Several {
 // The row of an app, whose ID is the row's name, with what the list says of it, and
 // what it is found by: whether it runs, has something that the person changed, needs a
 // review or may not start; and the words that the search finds.
-struct Line {
-    app: App,
+pub struct Line {
+    pub app: App,
     row: ListBoxRow,
-    check: CheckButton,
+    pub check: CheckButton,
     is: [bool; 4],
     words: String,
 }
@@ -98,6 +101,9 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
     line.append(&clear);
     let list = boxed("Sandboxed apps");
     let left = column(6, 12);
+    let card = Card::default();
+    left.append(&card.all);
+    left.append(&text("Apps", &["heading"]));
     left.append(&seeks);
     left.append(&four);
     left.append(&every);
@@ -129,6 +135,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
     let several = Rc::new(Several {
         main: main.clone(),
         split,
+        card,
         seeks,
         are,
         every,
@@ -145,6 +152,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         place: Rc::default(),
     });
     several.answers();
+    several.grouped();
     several
 }
 
@@ -255,7 +263,7 @@ impl Several {
 
     // The IDs of the apps that are chosen, also of those that a filter hides, or of
     // `all`.
-    fn ids(&self, all: bool) -> Vec<String> {
+    pub fn ids(&self, all: bool) -> Vec<String> {
         let rows = self.rows.borrow();
         rows.iter()
             .filter(|line| all || line.check.is_active())
@@ -285,7 +293,7 @@ impl Several {
     }
 
     // Has the apps chosen that are so, and shows what they may do.
-    fn chooses(self: &Rc<Self>, is: impl Fn(&Line) -> bool) {
+    pub fn chooses(self: &Rc<Self>, is: impl Fn(&Line) -> bool) {
         self.sets.set(true);
         for line in &*self.rows.borrow() {
             line.check.set_active(is(line));
@@ -300,8 +308,8 @@ impl Several {
 
     // Says how many apps are chosen, and how many of these no longer stand in sight, as a
     // change is about them too. A screen reader hears it once it changes. Also says what
-    // "Select all" would do.
-    fn tells(&self) {
+    // "Select all" would do, and which group they are.
+    fn tells(self: &Rc<Self>) {
         let (rows, chosen) = (self.rows.borrow(), self.ids(false).len());
         let shown = rows.iter().filter(|line| line.row.get_visible());
         let many = shown.clone().count();
@@ -333,10 +341,15 @@ impl Several {
         }
         self.clear.set_sensitive(chosen > 0);
         self.leads.set_sensitive(chosen > 0);
+        // But not beneath the name that the person types for one, while there are apps for it.
+        let types = |at: gtk::Widget| at.is::<gtk::Text>() && at.is_ancestor(&self.card.all);
+        if chosen < 2 || !self.main.keyboard().is_some_and(types) {
+            self.grouped();
+        }
     }
 
     // Leaves the apps in sight that the search finds and that pass each filter.
-    fn seek(&self) {
+    fn seek(self: &Rc<Self>) {
         let seeks = self.seeks.text().trim().to_lowercase();
         for line in &*self.rows.borrow() {
             let mut are = self.are.iter().zip(line.is);
@@ -460,7 +473,7 @@ impl Several {
     // Shows the settings of the chosen apps, however many there are, and above them what
     // SAM leaves out. The keyboard comes to them if it was `nowhere`, as after a button of
     // the bar turned grey.
-    fn show(self: &Rc<Self>, nowhere: bool) {
+    pub fn show(self: &Rc<Self>, nowhere: bool) {
         let (chosen, info) = (self.ids(false), self.info.borrow());
         let bare = |title: &str, says: &str| {
             (self.sheet).shows(&none(title, says, ID), None, None);
@@ -545,6 +558,7 @@ impl Several {
             );
             let table = Table {
                 main: &self.main,
+                group: self.group(),
                 apps: &apps,
                 settings: &info,
                 place: &self.place,
@@ -595,7 +609,7 @@ impl Several {
         let about = title(info.map_or(&[], |info| &info.rows), key, value);
         let words = [apps, &[format!("{key}={value}")]].concat();
         self.sheet.last.replace((key.into(), part.into()));
-        (self.main).alters(Some(self.sheet.clone()), words, about, None);
+        (self.main).alters(Some(self.sheet.clone()), words, about, None, None);
     }
 }
 

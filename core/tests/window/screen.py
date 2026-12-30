@@ -361,6 +361,19 @@ def box(part):
     return Box(*part.do("Component", "GetExtents", "(u)", int(Atspi.CoordType.WINDOW))[0])
 
 
+# Where each button `name` lies, once so `many` of them work and none moves any more.
+# Two can lie at the same place.
+def rests(name, many=1):
+    looks = []
+
+    def fits(_):
+        looks.append([box(part) for part in parts() if button(part, name, True)])
+        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
+
+    see("sam-jail-gui", fits, f"{many} × {name} at rest")
+    return looks[-1]
+
+
 # Goes to the part `name` with the Tab key, and in the list of settings with the arrow keys.
 def go(name):
     walk(lambda part: name in part.get_name(), leads(lambda row: name in row.get_name()), f"go to {name}")

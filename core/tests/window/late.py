@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 from screen import (
     Mouse, act, answer, at, away, back, below_heads, beside, box, button, choose, chosen, count, creates, ctrl, go, gone,
     halfway, has, in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on, page,
-    paints, parts, pick, press, run, see, see_all, since, size, stands, step, to, top, view, walk, widen, write, wrong,
+    paints, parts, pick, press, rests, run, see, see_all, since, size, stands, step, to, top, view, walk, widen, write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -680,7 +680,7 @@ at("Documents", "Read-only")
 # A preset that another program deleted meanwhile, or that SAM can read no more, loses
 # its page. The page of all says how it is, and has the keyboard. Once SAM can read
 # them again, they are back.
-empty, no = {"ok": True, "data": {"presets": []}}, {"ok": False, "error": "They are locked"}
+empty, no = {"ok": True, "data": {"presets": [], "groups": []}}, {"ok": False, "error": "They are locked"}
 for reply, says in (empty, "You have no presets yet"), (no, "They are locked"):
     write("stand-in/presets.json", json.dumps(reply))
     key("F5")
@@ -1012,19 +1012,6 @@ view("One App")
 see("Think twice: Network access, X11 / XWayland")
 press("Back")
 gone("Create Sandbox")
-
-
-# Where each button `name` lies, once so `many` of them work and none moves any more.
-# Two can lie at the same place.
-def rests(name, many=1):
-    looks = []
-
-    def fits(_):
-        looks.append([box(part) for part in parts() if button(part, name, True)])
-        return len(looks[-1]) >= many and looks[-1:] == looks[-2:-1]
-
-    see("sam-jail-gui", fits, f"{many} × {name} at rest")
-    return looks[-1]
 
 
 # Clicks twice, as fast as a hand does, where the button `name` at `above` lies over the one

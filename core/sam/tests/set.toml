@@ -17,7 +17,12 @@
 # where the granted folders led when the person confirmed them.
 #
 # `preset` changes the preset that it names, and `forget` deletes it, both as `ask`
-# does; `held` shows what is on in its file. type.py runs a command on a terminal
+# does; `held` shows what is on in its file. `group` saves the group that it names with
+# the apps behind the answer, `ungroup` deletes it, and `regroup` takes back what the last of
+# these did that SAM did not refuse, as the file `reply` says, so that the next one makes it
+# again. Of a reply they show "..." for the words of that. `groups` shows each group with
+# its apps and how many of their settings are others by now, or why SAM cannot use it.
+# type.py runs a command on a terminal
 # of its own, types an answer to its question, and shows how SAM asked for that,
 # and its exit code. `unused` ends the row where somebody listens on the socket it
 # names in the computer's own folder, before the row removes one that a killed
@@ -56,6 +61,24 @@ led() { grep ^granted $at/record.toml; }
 preset() { of=preset:$1; shift; python3 ask.py "$0" "$of" "$@"; }
 forget() { of=preset:$1; shift; verb=remove python3 ask.py "$0" "$of" "$@"; }
 held() { python3 stored.py "$presets/$1.toml"; }
+group() { of=group:$1 say=$2; shift 2; redo=1 python3 ask.py "$0" "$of" $say true "$@" | replied; }
+ungroup() { verb=remove redo=1 python3 ask.py "$0" "group:$1" $2 true | replied; }
+regroup() {
+    redo=1 python3 -c 'import json, os, sys
+with open("reply", encoding="utf-8") as file:
+    said = json.loads(file.read().splitlines()[-1])["data"]
+first, *words = [*said["undo"], "--where", *said["redo"]]
+os.execvp("python3", ["python3", "ask.py", sys.argv[1], first, "no", "true", *words])' "$0" | replied
+}
+replied() {
+    tee new | sed 's/"redo": \["group.*/.../'
+    ! tail -n 1 new | grep -q '"ok": true' || mv new reply
+}
+groups() {
+    "$0" --json presets | python3 -c 'import json, sys
+for one in json.load(sys.stdin)["data"]["groups"]:
+    print(one["says"] or " ".join([one["name"], *one["apps"], str(sum(one["changes"].values()))]))'
+}
 unused() {
     python3 -c 'import socket, sys
 socket.socket(socket.AF_UNIX).connect(sys.argv[1])' $1 2>/dev/null && echo "$1 is in use" && exit
@@ -82,7 +105,7 @@ for line in sam.stdout:
     keep = asked["keep"] and f" [{asked['keep']}]"
     print("{title} [{button}]".format(**asked) + keep, asked["says"])
     deletes = asked.get("deletes")
-    if deletes != (not asked["may"] and not asked["title"].startswith(("Some", "Set Back"))):
+    if deletes != (not asked["may"] and not asked["title"].startswith(("Some", "Set"))):
         print("deletes:", deletes)
     for grant in asked["may"]:
         print(f"- [{grant['rating'].replace('-', ' ').capitalize()}] {grant['words']}")
@@ -128,7 +151,8 @@ END
 # The replies of `info` and `list` have the fields of the examples the window
 # is built from, no more and no less, and of the same kinds, also of an app that
 # was removed with its files kept; each setting in the example of `info` is as
-# SAM really gives it; and `info` says the same of the app as `list`.
+# SAM really gives it; and `info` says the same of the app as `list`. So have the
+# groups in that of `presets`, also one that SAM cannot use.
 fields = ['''
 format = 1
 files.user_folders.documents = "read-only"
@@ -138,12 +162,15 @@ Name=Example
 ''', '''
 add; mkdir Applications Documents; cp App.AppImage Applications/App-2.AppImage; cp App.AppImage Other.AppImage
 { "$0" add Other.AppImage --yes; "$0" remove appimage-other-1 --keep-data; } >said 2>&1
+"$0" set group:Mine $app; echo secret >$presets/Broken.group
+printf 'format = 1\n[apps.%s]\nformat = 1\n' $app >$presets/Mine.group
 python3 - "$0" $app <<'END'
-import json, subprocess, sys
+import json, re, subprocess, sys
 
 def shape(of):
     if isinstance(of, dict):
-        return {name: shape(value) for name, value in of.items()}
+        # The changes of a group have the IDs of its apps in place of fields.
+        return {re.sub("^appimage-.*", "ID", name): shape(value) for name, value in of.items()}
     if isinstance(of, list):
         return sorted({json.dumps(shape(one), sort_keys=True) for one in of})
     return type(of).__name__
@@ -161,11 +188,16 @@ for name, real in ("info", info), ("list", apps):
             print("SAM does not say so:", row)
 one = apps["data"]["apps"][0]
 print("both", {name: info["data"][name] for name in one} == one)
+with open(f"{replies}/presets.json", encoding="utf-8") as file:
+    fixed, real = json.load(file)["data"]["groups"], reply("presets")["data"]["groups"]
+print("groups", shape(fixed) == shape(real) or (shape(fixed), shape(real)))
 END
 ''', '''
+SAM saved your group "Mine"
 info True
 list True
 both True
+groups True
 ''']
 
 # What a person reads of an app. Each setting is rated beside the others that
@@ -2072,7 +2104,7 @@ format=1
 files.extra_folders=[{'path': '/a=b', 'access': 'read-write'}] format=1
 
 You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the preset with --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes
 1
 Replace This Preset? [Replace] You have a preset "One" already. Its settings are replaced. Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -2102,7 +2134,7 @@ One.toml
 Two.toml
 
 SAM deletes your preset "New", and it cannot be brought back. Apps that used it keep their current settings.
-sam-jail: SAM changed nothing without your yes. Give it on a terminal, or remove the preset with --yes
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes
 1
 Delete This Preset? [Delete] SAM deletes your preset "New", and it cannot be brought back. Apps that used it keep their current settings.
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
@@ -2120,15 +2152,15 @@ SAM saved your preset "a=b"
 SAM saved your preset "a\"b"
 SAM saved your preset "-x"
 SAM saved your preset "Für zwei"
-sam-jail: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
-sam-jail: ".x" is no name for a preset.
-sam-jail: ".." is no name for a preset.
-sam-jail: "a/b" is no name for a preset.
-sam-jail: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" is no name for a preset.
-sam-jail: "<b>" is no name for a preset.
-sam-jail: "!" is no name for a preset.
-sam-jail: " a" is no name for a preset.
-sam-jail: "a\nb" is no name for a preset.
+sam-jail: "" is no name for a preset or a group. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
+sam-jail: ".x" is no name for a preset or a group.
+sam-jail: ".." is no name for a preset or a group.
+sam-jail: "a/b" is no name for a preset or a group.
+sam-jail: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" is no name for a preset or a group.
+sam-jail: "<b>" is no name for a preset or a group.
+sam-jail: "!" is no name for a preset or a group.
+sam-jail: " a" is no name for a preset or a group.
+sam-jail: "a\nb" is no name for a preset or a group.
 -x.toml
 Für zwei.toml
 a"b.toml
@@ -2225,6 +2257,418 @@ files.extra_folders=[{'path': '/var/none', 'access': 'read-only'}] format=1
 {"data": null, "error": "\"{root}/shelf/.local/share/sam-jail/presets\": SAM follows no link here", "ok": false}
 sam-jail: "{root}/shelf/.local/share/sam-jail/presets": SAM follows no link here
 it is as before
+''']
+
+# A person saves several apps under a name, to choose them again later, and with them
+# how each is set, but no start option, as its text may be a password. SAM asks nothing
+# for that, also not where another group had the name. The list says which apps a group
+# has and how many of their settings are others by now, also of those that were off, such
+# as a folder without access or the files that one opens with the app. Its apps lose
+# nothing with it, but SAM asks before it deletes one.
+#
+# Where SAM cannot save an app, as it needs a review, is broken, or is none of SAM's, it
+# saves none of them, and the group stays as it was. Such an app counts for no change.
+groups = ['''
+format = 1
+network.access = "full"
+files.user_folders.documents = "read-only"
+files.extra_folders = [{ path = "/work", access = "read-only" }]
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+sed /network/d permissions.toml >two.toml; add; add Two two.toml; add Three two.toml
+other launch.arguments=--secret folder:/old=read-only; other folder:/old=off; cp $at/permissions.toml was
+group Office no $app; python3 stored.py $presets/Office.group | sed 's/apps.appimage-//g'
+group Office no $two $app $three; groups; "$0" presets; cmp $at/permissions.toml was && echo "it is as before"
+other network.access=off desktop.gpu=true folder:/more=read-only launch.arguments=; groups
+other folder:/work=off files.user_folders.music=read-only files.opened_files=read-only; groups
+echo; echo "# mine" >>$apps/$two/permissions.toml; echo "format = 2" >$apps/$three/record.toml; groups
+group Office no $app $two | cut -c1-84; group Office no $app $three | cut -c1-67
+group Office no $app appimage-none-1; group None no appimage-none-1; groups; cp $at/permissions.toml was
+echo; "$0" remove group:Office </dev/null; echo $?; ungroup Office no; groups; ungroup Office yes; ungroup Office yes
+"$0" set group:a=b $app; "$0" remove group:a=b --yes; "$0" set group:a/b $app 2>&1 | cut -c1-53
+ls -A $presets; cmp $at/permissions.toml was && echo "it is as before"
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+app-1.files.extra_folders=[{'path': '/work', 'access': 'read-only'}] app-1.files.folders_off=['/old'] app-1.files.user_folders.documents=read-only app-1.format=1 app-1.network.access=full format=1
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 appimage-three-1 appimage-two-1 0
+group "Office": appimage-app-1, appimage-three-1, appimage-two-1
+it is as before
+Office appimage-app-1 appimage-three-1 appimage-two-1 3
+Office appimage-app-1 appimage-three-1 appimage-two-1 6
+
+Office appimage-app-1 appimage-three-1 appimage-two-1 6
+{"data": {"answer": "review"}, "error": "The settings of appimage-two-1 were changed
+{"data": null, "error": "SAM cannot read what it stored of this app
+{"data": null, "error": "SAM has no app appimage-none-1", "ok": false}
+{"data": null, "error": "SAM has no app appimage-none-1", "ok": false}
+Office appimage-app-1 appimage-three-1 appimage-two-1 6
+
+SAM deletes your group "Office". Its apps stay as they are.
+sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes
+1
+Delete This Group? [Delete] SAM deletes your group "Office". Its apps stay as they are.
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Office appimage-app-1 appimage-three-1 appimage-two-1 6
+Delete This Group? [Delete] SAM deletes your group "Office". Its apps stay as they are.
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": null, "error": "You have no group \"Office\"", "ok": false}
+SAM saved your group "a=b"
+SAM deletes your group "a=b". Its apps stay as they are.
+SAM deleted your group "a=b"
+sam-jail: "a/b" is no name for a preset or a group. S
+it is as before
+''']
+
+# The words of `undo` take back that a group was saved anew, over another or deleted,
+# and those of `redo` make it again, without a question, as no app changes by that. They
+# do so only where the group is still as they say, and there are none where nothing
+# changed.
+regroups = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two
+group Office no $app; regroup; groups; regroup; groups
+echo; group Office no $app $two; regroup; groups; regroup; groups
+echo; other desktop.gpu=true; groups; group Office no $app $two; groups; regroup; groups; regroup; groups
+echo; ungroup Office yes; groups; regroup; groups; regroup; ls -A $presets
+echo; group Office no $app; mv reply was; group Office no $two; mv was reply; regroup; groups
+"$0" remove group:Office --yes >said 2>&1; regroup; groups; group Office no $two; group Office no $two
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 0
+
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 0
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 appimage-two-1 0
+
+Office appimage-app-1 appimage-two-1 1
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 appimage-two-1 0
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 appimage-two-1 1
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 appimage-two-1 0
+
+Delete This Group? [Delete] SAM deletes your group "Office". Its apps stay as they are.
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Office appimage-app-1 appimage-two-1 0
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"answer": "changed-since"}, "error": "Your group \"Office\" was changed since, so it stays as it is", "ok": false}
+Office appimage-two-1 0
+{"data": {"answer": "changed-since"}, "error": "Your group \"Office\" was changed since, so it stays as it is", "ok": false}
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], "redo": [], "undo": []}, "ok": true}
+''']
+
+# An app that is removed with its files leaves every group, so that a later app with
+# its ID is in none, and a group goes with its last app. One whose files are kept stays
+# in its groups, but has no change while it is removed. No step gives a group an app back
+# that SAM does not have, and one that would only do that answers as where somebody changed
+# the group. Where SAM cannot write a group, it says so, and removes the app all the same.
+ungrouped = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; add Three
+"$0" set group:One $app; "$0" set group:Two $two; "$0" set group:Three $three $app; group Both no $app $two
+other desktop.gpu=true; python3 ask.py "$0" $two yes true desktop.gpu=true >/dev/null
+"$0" remove $two --keep-data; groups
+"$0" remove $app --yes; groups; grep -l $app $presets/*; add; groups; "$0" remove $app --yes
+regroup; groups; regroup; groups; grep -l $app $presets/*
+chmod 500 $presets; "$0" remove $three --yes; echo $?; ls -A $apps; chmod 700 $presets; groups
+"$0" remove $two --yes; regroup; ls -A $presets
+''', '''
+SAM saved your group "One"
+SAM saved your group "Two"
+SAM saved your group "Three"
+{"data": {"apps": [], "group": "Both", "left_out": [], ...
+SAM removed the app appimage-two-1 and kept what it saved
+Both appimage-app-1 appimage-two-1 1
+One appimage-app-1 1
+Three appimage-app-1 appimage-three-1 1
+Two appimage-two-1 0
+SAM removed the app appimage-app-1
+Both appimage-two-1 0
+Three appimage-three-1 0
+Two appimage-two-1 0
+Both appimage-two-1 0
+Three appimage-three-1 0
+Two appimage-two-1 0
+SAM removed the app appimage-app-1
+{"data": {"apps": [], "group": "Both", "left_out": [], ...
+Three appimage-three-1 0
+Two appimage-two-1 0
+{"data": {"apps": [], "group": "Both", "left_out": [], ...
+Both appimage-two-1 0
+Three appimage-three-1 0
+Two appimage-two-1 0
+sam-jail: SAM could not take appimage-three-1 out of your group "Three": "{root}/ungrouped/.local/share/sam-jail/presets/Three.group": Permission denied (os error 13)
+SAM removed the app appimage-three-1
+0
+appimage-two-1
+Both appimage-two-1 0
+Three 0
+Two appimage-two-1 0
+SAM removed the app appimage-two-1
+{"data": {"answer": "changed-since"}, "error": "Your group \"Both\" was changed since, so it stays as it is", "ok": false}
+Three.group
+''']
+
+# What an app gets back from a group SAM judges anew, whoever wrote it there: the question
+# says where a link leads by now, and a place rule that refuses one folder refuses it all.
+judged = ['''
+format = 1
+files.user_folders.documents = "read-only"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+without() { other files.user_folders.documents=off "folder:$PWD/shared=off"; }
+mkdir one two .ssh; ln -s one Documents; ln -s one shared; add; other "folder:$PWD/shared=read-only"
+group Office no $app; without; ln -sfn two Documents; ln -sfn two shared
+ask no true like=group:Office; ask yes true like=group:Office; stored; led
+echo; without; ln -sfn .ssh shared; ask yes true like=group:Office
+sed "s|/shared|/.ssh|" $presets/Office.group >$presets/Mine.group; ask yes true like=group:Mine; stored
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+Set "Office" Back as You Saved It? [Go Back] With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/judged/two" now
+- [Some access] read "{root}/judged/shared", which leads to "{root}/judged/two" now
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Set "Office" Back as You Saved It? [Go Back] With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/judged/two" now
+- [Some access] read "{root}/judged/shared", which leads to "{root}/judged/two" now
+{"data": {"app": "appimage-app-1"}, "ok": true}
+files.extra_folders=[{'path': '{root}/judged/shared', 'access': 'read-only'}] files.user_folders.documents=read-only format=1
+granted = ["{root}/judged/two", "{root}/judged/two"]
+
+{"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/judged/shared\", which leads to \"{root}/judged/.ssh\", is \"{root}/judged/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
+{"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/judged/.ssh\" is \"{root}/judged/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
+files.folders_off=['{root}/judged/shared'] format=1
+''']
+
+# The way back to how the person saved a group always asks, also where it only takes
+# something away. What was off then goes off again, also a folder and the files that the
+# person opens, and what was on comes back; start options stay as they are. Undo takes it
+# back. Which apps have a change since, `presets` tells; one that has none SAM leaves out,
+# as one that runs, and the person can keep those that would lose what SAM proposed. A
+# setting that a group's file lacks is off there and gives nothing, nor does a folder
+# without its full path. An app that is not in the group, or a group that is not there or
+# that SAM cannot use, changes nothing.
+returning = ['''
+format = 1
+network.access = "full"
+desktop = { wayland = true, dbus = true }
+files = { extra_folders = [{ path = "/own", access = "read-only" }], folders_off = ["/old"] }
+launch.arguments = "--new"
+''', '''
+[Desktop Entry]
+Name=App
+Categories=Music;
+''', '''
+changes() { "$0" --json presets | grep -o '"changes":{[^}]*}'; }
+add; add Two; group Office no $app $two; changes
+other network.access=off folder:/own=off folder:/old=read-only files.opened_files=read-only launch.arguments=--other
+changes; ask no true like=group:Office; stored
+undo=1 python3 ask.py "$0" $app yes true like=group:Office | tee reply; stored; changes
+back yes | tail -n 1; stored
+echo; ask no true $two like=group:Office
+python3 ask.py "$0" $two yes true network.access=off >/dev/null; changes; ask keep true $two like=group:Office; each $app $two
+ask yes true like=group:Office >/dev/null; ask yes true $two like=group:Office
+echo; cat >$presets/Bare.group <<'END'
+format = 1
+[apps.appimage-app-1]
+format = 1
+files.extra_folders = [{ path = "own", access = "read-write" }]
+END
+changes; ask no true like=group:Bare; ask yes true like=group:None
+ask yes true like=group:../Office | cut -c1-62; echo secret >$presets/Office.group; ask yes true like=group:Office; stored
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+"changes":{}
+"changes":{"appimage-app-1":4}
+Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
+Start options stay as they are
+With this change, appimage-app-1 may
+- [Some access] read "/own"
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
+Start options stay as they are
+With this change, appimage-app-1 may
+- [Some access] read "/own"
+- [Think twice] use every network, and services on this computer
+{"note": "There is no folder \"/own\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "files.opened_files=read-only", "folder:/old=read-only", "folder:/own=listed", "network.access=off"]}, "ok": true}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--other network.access=full
+"changes":{}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+
+Set "Office" Back as You Saved It? [Go Back] One app may stop working, as SAM takes away what it proposed for it:
+appimage-app-1: "Files you open with the app"
+SAM also takes from appimage-app-1: "/old"
+Start options stay as they are
+SAM leaves out appimage-two-1: SAM has nothing to set back
+With this change, the apps named in each line may
+- [Some access] read "/own": appimage-app-1
+- [Think twice] use every network, and services on this computer: appimage-app-1
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+"changes":{"appimage-app-1":4,"appimage-two-1":1}
+Set "Office" Back as You Saved It? [Go Back] [Change Only the Others] One app may stop working, as SAM takes away what it proposed for it:
+appimage-app-1: "Files you open with the app"
+SAM also takes from appimage-app-1: "/old"
+Start options stay as they are
+With this change, the apps named in each line may
+- [Some access] read "/own": appimage-app-1
+- [Think twice] use every network, and services on this computer: appimage-app-1, appimage-two-1
+{"data": {"apps": ["appimage-two-1"], "kept": 1, "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others"], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--new network.access=full
+{"data": null, "error": "SAM leaves out appimage-app-1: SAM has nothing to set back\nSAM leaves out appimage-two-1: SAM has nothing to set back", "ok": false}
+
+"changes":{"appimage-app-1":4}
+"changes":{}
+Set "Bare" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Network access", "Wayland", "Desktop services", "/own"
+Start options stay as they are
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{"data": null, "error": "This app is in no group of that name", "ok": false}
+{"data": null, "error": "\"../Office\" is no name for a preset
+{"data": null, "error": "SAM cannot use your group \"Office\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--other network.access=full
+''']
+
+# Other programs can write a group's file, and a newer SAM another form of it. SAM takes
+# such a file whole or not at all: not one with a value or a setting that it does not
+# know. It says so without a word of the file, changes it in no byte, also as it removes
+# an app, and saves over none, but the person can delete it, and of a link SAM deletes the
+# link. The words of `undo` are read in the same way, and a file without a group's name is
+# none. In a file that SAM can use, a setting that is missing is off, and counts as a
+# change once the app has it; a start option and an app that SAM does not have count for
+# nothing. None of all that changes an app.
+unusable = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+add; add Two; other desktop.gpu=true; cp $at/permissions.toml was; group Good no $app $two; good=$presets/Good.group
+echo secret >$presets/Broken.group; sed '1s/1/2/' $good >$presets/Newer.group; ln -s Newer.group $presets/Link.group
+{ cat $good; head -c 65536 /dev/zero | tr '\0' '#'; } >$presets/Large.group
+sed 's/^access = .*/access = "secret"/' $good >"$presets/Odd value.group"
+sed 's/^gpu = .*/secret = true/' $good >"$presets/Odd setting.group"
+sed 's|^extra_folders = .*|extra_folders = [{ path = "/secret", access = "off" }]|' $good >"$presets/Odd level.group"
+{ cat $good; echo '[secret]'; } >"$presets/Odd part.group"
+cksum $presets/[BLNO]*.group >sums; cp $good $presets/.x.group; cp $good $presets/Good.7
+cat >$presets/Mine.group <<'END'
+format = 1
+[apps.appimage-app-1]
+format = 1
+launch.arguments = "secret"
+[apps.appimage-none-1]
+format = 1
+network.access = "full"
+[apps."../../apps"]
+format = 1
+END
+groups; none=$(printf 'format = 1\n[apps]')
+echo; group Broken no $app; group Newer no $app; group Large no $app; "$0" remove $two --yes
+"$0" set group:Good "secret = 1" --where group:Good "$none"; "$0" set group:Good "$none" --where group:Good "secret = 1"
+cksum $presets/[BLNO]*.group | cmp - sums && echo "all are as before"
+cmp $at/permissions.toml was && echo "the app is as before"
+echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -c1-49
+''', '''
+{"data": {"apps": [], "group": "Good", "left_out": [], ...
+SAM cannot use your group "Broken": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+Good appimage-app-1 appimage-two-1 0
+SAM cannot use your group "Large": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Link": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+Mine appimage-app-1 1
+SAM cannot use your group "Newer": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Odd level": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Odd part": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Odd setting": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Odd value": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+
+{"data": null, "error": "SAM cannot use your group \"Broken\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+{"data": null, "error": "SAM cannot use your group \"Newer\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+{"data": null, "error": "SAM cannot use your group \"Large\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+SAM removed the app appimage-two-1
+sam-jail: SAM cannot use your group "Good": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+sam-jail: SAM cannot use your group "Good": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+all are as before
+the app is as before
+
+Delete This Group? [Delete] SAM deletes your group "Broken". Its apps stay as they are.
+{"data": {"apps": [], "group": "Broken", "left_out": [], "redo": [], "undo": []}, "ok": true}
+Delete This Group? [Delete] SAM deletes your group "Link". Its apps stay as they are.
+{"data": {"apps": [], "group": "Link", "left_out": [], "redo": [], "undo": []}, "ok": true}
+Delete This Group? [Delete] SAM deletes your group "Newer". Its apps stay as they are.
+{"data": {"apps": [], "group": "Newer", "left_out": [], "redo": [], "undo": []}, "ok": true}
+Good appimage-app-1 0
+SAM cannot use your group "Large": it is damaged,
+Mine appimage-app-1 1
+SAM cannot use your group "Odd level": it is dama
+SAM cannot use your group "Odd part": it is damag
+SAM cannot use your group "Odd setting": it is da
+SAM cannot use your group "Odd value": it is dama
+''']
+
+# SAM saves no group that it could not read again: one byte more than 64 KiB, and it
+# refuses, and the group stays as it was. Each that it saves can be taken back, also
+# where the two are as large as a group can be.
+largest = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+python3 - <<'END'
+for name in "permissions", "two":
+    with open(name + ".toml", "w", encoding="utf-8") as file:
+        print("format = 1\n[files]\nextra_folders = [", file=file)
+        for at in range(170):
+            print(f'  {{ path = "/one/{at:0100}", access = "read-only" }},', file=file)
+        print("]", file=file)
+END
+size() { stat -c %s $presets/Office.group; }
+is() { cmp -s $presets/Office.group $1 && echo "it is the $1"; }
+add; add Two two.toml; other folder:/none/0=read-only; group Office no $app $two
+last=$(printf "folder:/none/%0$((65536 - $(size) + 1))d" 0)
+other folder:/none/0=remove $last=read-only; group Office no $app $two; size; cp $presets/Office.group first
+other $last=remove ${last}0=read-only; group Office no $app $two; is first
+other ${last}0=remove ${last%0}1=read-only; group Office no $app $two; size; cp $presets/Office.group second
+is first; regroup; is first; regroup; is second; groups
+''', '''
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+65536
+{"data": null, "error": "These are too many apps for one group. Save them as two", "ok": false}
+it is the first
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+65536
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+it is the first
+{"data": {"apps": [], "group": "Office", "left_out": [], ...
+it is the second
+Office appimage-app-1 appimage-two-1 0
 ''']
 
 # An app gets what a preset holds through the same change and the same question as
@@ -2645,7 +3089,7 @@ sam-jail: SAM has no app appimage-none-1
 # can give and no other, each command's fields and no other, also those of a set
 # for several apps, those of an add that lacks a yes, and which the page of
 # several apps has more or lacks beside that of one. A change of a preset names
-# that in place of an app. The replies to three
+# that in place of an app, and so does one of a group, with the lists of `set`. The replies to three
 # things are not looked into: what add found, and the points of the check.
 contract = ['''
 format = 1
@@ -2675,7 +3119,9 @@ def keys(of):
         return set().union(*map(keys, of))
     if not isinstance(of, dict):
         return set()
-    deep = (keys(value) for name, value in of.items() if name not in ("entry", "facts", "points"))
+    # The changes of a group have the IDs of its apps in place of fields.
+    whole = "entry", "facts", "points", "changes"
+    deep = (keys(value) for name, value in of.items() if name not in whole)
     return set(of).union(*deep)
 
 def reply(*args):
@@ -2690,6 +3136,8 @@ said = reply("add", "App.AppImage", "--permissions", "risky.toml")
 print("add", said["ok"], [name for name in sorted(keys(said["data"])) if f"`{name}`" not in adding + "`answer`"])
 for words in ["set", "preset:One"], ["remove", "preset:One", "--yes"], ["set", "preset:Two"]:
     print(*words, reply(*words))
+for words in ["set", "group:One", app], ["remove", "group:One", "--yes"], ["set", "group:Two", app]:
+    print(*words, sorted(keys(reply(*words)["data"])))
 for line in re.findall(r"^\| (`.*) \|$", data, re.M):
     commands, *fields = (re.findall("`([^`]+)`", cell) for cell in line.split(" |"))
     for command in commands:
@@ -2711,6 +3159,9 @@ add False []
 set preset:One {'data': {'preset': 'One'}, 'ok': True}
 remove preset:One --yes {'data': {'preset': 'One'}, 'ok': True}
 set preset:Two {'data': {'preset': 'Two'}, 'ok': True}
+set group:One appimage-app-1 ['apps', 'group', 'left_out', 'redo', 'undo']
+remove group:One --yes ['apps', 'group', 'left_out', 'redo', 'undo']
+set group:Two appimage-app-1 ['apps', 'group', 'left_out', 'redo', 'undo']
 add True []
 set True []
 set for several True []
@@ -2740,10 +3191,12 @@ uninstall True []
 # that is no ID, such as a change. So it is with a variable without a "=", which SAM
 # would else take away, with `info` for an app named twice, and with a word that
 # could be no app's ID. And so it is with a preset for an app beside another change,
-# an app's settings for another app, or a preset's or SAM's proposal for a preset, a preset beside
-# an app, and a removal of one that says what to do with files, as a preset has none. The
+# an app's settings for another app, or a preset's, a group's or SAM's proposal for a
+# preset, a preset beside an app, and a removal of one that says what to do with files, as a preset has none. The
 # words behind --where name the very apps and settings before it, each with a value, or
-# SAM would change what it was to compare first; a preset has none of them.
+# SAM would change what it was to compare first; a preset has none of them. A group has
+# one app at least and nothing beside its apps, what it was is compared for the same
+# group, and a removal of one says as little of files.
 # Its version tells the contract's number, as docs/json.md does.
 help = ['''
 format = 1
@@ -2773,6 +3226,7 @@ for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "
     "set $app like=preset:One desktop.gpu=true" "set $app like=preset:One like=preset:Two" \
     "set $app like=$two" "set $app $two like=$app" "set preset:One like=preset:Two" \
     "set preset:One like=proposal" "set $app like=proposal desktop.gpu=true" \
+    "set preset:One like=group:Two" "set $app like=group:One desktop.gpu=true" "set group:One like=group:Two" \
     "set preset:One like=$app network.access=off" "set preset:One $app network.access=off" \
     "remove preset:One --keep-data" "remove preset:One --yes --yes" "lst --help" "add App.AppImage --help" \
     "set $app --where $app desktop.gpu=off" "set $app desktop.gpu=true --where" \
@@ -2785,7 +3239,9 @@ for words in "" lst "list all" add "add App.AppImage --yess" "run $app --open" "
     "set $app $two desktop.gpu=true --where $app desktop.gpu=off" \
     "set $app desktop.gpu=true --where $app desktop.gpu=off --where $app desktop.gpu=off" \
     "set $app like=preset:One --where $app like=preset:Two" \
-    "set preset:One desktop.gpu=true --where preset:One desktop.gpu=off"; do
+    "set preset:One desktop.gpu=true --where preset:One desktop.gpu=off" \
+    "set group:One" "set group:One $app desktop.gpu=true" "set group:One format=1 --where group:Two format=1" \
+    "remove group:One --keep-data" "remove group:One --yes --yes" "info group:One"; do
     "$0" --json $words >said 2>/dev/null; printf '%s %s\n' $? "$(python3 said.py <said)"
 done | sort | uniq -c
 "$0" --ask lst </dev/null 2>/dev/null | python3 said.py; ls $at 2>/dev/null
@@ -2795,10 +3251,10 @@ print("sam-jail {version}, contract {contract}".format(**json.load(sys.stdin)["d
 tr '\n' ' ' <"{replies}/../../../../docs/json.md" | grep -o 'It is now [0-9]*'
 ''', '''
 {"data": {"help": "HELP"}, "ok": true}
-  add  list  locations  info  set  presets  set  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
+  add  list  locations  info  set  presets  set  set  set  remove  set  set  remove  review  run  open  stop  logs  remove  uninstall  doctor  version  help
 2, 0
 sam-jail: SAM does not know this command, or one of its arguments.
-     47 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
+     56 2 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 {"data": {"answer": "usage"}, "error": "SAM does not know this command, or one of its arguments.\n\nHELP", "ok": false}
 1
 True

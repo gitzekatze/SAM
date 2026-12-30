@@ -30,6 +30,8 @@ button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }
 .sam-dim { opacity: 0.75; }
 .sam-sign { min-width: 1.15em; min-height: 1.15em; }
 .sam-says { padding: 10px 12px; }
+.sam-chosen { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+#sam-groups .header { min-height: 30px; }
 .sam-list list { background: none; }
 .sam-list row { padding: 0; }
 .sam-band, .sam-list expander-widget > box > title {

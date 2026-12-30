@@ -1362,12 +1362,25 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   reaches that folder. An app that got a preset does not change with it.
 - **Removing an app,** and removing all: always, and whether what the app saved
   goes too. Here a "y" is no yes, but only the word "delete" or "keep". SAM also
-  asks before it deletes a preset, or replaces one, for which you type "replace".
+  asks before it deletes a preset or a group, or replaces a preset, for which you type
+  "replace".
 
 Enter alone is a no. The question and the answer both need a terminal, and
 what you typed before the question answers nothing. Where SAM can ask nobody,
 it changes nothing. It stores exactly the text and the places it showed, also
 where a file or a link changed in the meantime.
+
+**SAM does not ask when you save apps as a group,** also over one with this name, as no
+app changes by that. A group's file holds the settings of its apps, but no launch
+argument and no variable, and SAM reads it as it reads a preset. Before SAM sets apps
+back as you saved them in a group, it always asks, and judges the file for each app as
+for any other change. An app that you remove with its files leaves every group that SAM
+can use.
+
+**Other users of the computer** can read the words of each change while SAM makes it, as
+every program's arguments stand in its command. So they see which app gets what, with
+the paths of folders. When you take back that you saved or deleted a group, they see
+how each of its apps is set there.
 
 **For scripts**, `--yes` stands for your answer. In an add it is enough alone
 only for a new app, or for the same AppImage added again, where no permission
@@ -1464,8 +1477,8 @@ mounted in the app's folder. If the app runs, SAM closes it first, but only
 after a question that said so. If the ID stands for another app by the time of
 your answer, SAM closes and removes nothing. `sam-jail uninstall` does this for
 all apps, but leaves, and names, those that run and those that are another app
-by then. Where none stays, it removes SAM's own folders too. Your presets go with
-them, or stay with what the apps saved; the question says so. They also stay
+by then. Where none stays, it removes SAM's own folders too. Your presets and groups go
+with them, or stay with what the apps saved; the question says so. They also stay
 where SAM could not remove an app, and SAM says so. Once there is no app, SAM
 asks nothing, and only `sam-jail uninstall --yes` deletes them.
 
@@ -1612,6 +1625,7 @@ No test proves that SAM never tries. What there is:
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
 | `~/.local/share/sam-jail/presets/NAME.toml` | The permissions that you saved under this name, with the paths of the folders in them |
+| `~/.local/share/sam-jail/presets/NAME.group` | The IDs of the apps that you saved as this group, with the permissions that each had then |
 | `~/.local/state/sam-jail/logs/ID/` | The logs of the last five starts, and an empty file `failed` where the last one failed at once |
 | `applications/` in your data folder | The menu entry, `sam-ID.desktop`. The desktop's own tool then lists the file types there anew |
 | `applications/` in your data folder and `autostart/` in your settings folder | The entries of other programs that SAM hides, renamed to `NAME.sam-ID-NUMBER`, and a file of SAM's own as `NAME.desktop` where it covers an entry. SAM's folder of the app, above, holds a link for each |

@@ -8,10 +8,10 @@ import contextlib, glob, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
 from screen import (
-    act, answer, at, back, bar, beside, box, button, chosen, ctrl, first, go, gone, halfway, has, key, label, leads_to,
-    line_at, line_of, lines, listed, lists, low, message, named, none, nothing, on, page, parts, passes, pick,
-    press, removes, run, sam, see, size, stands, step, still, switches, table, takes, to, top, turn, view, walk, widen,
-    write,
+    Mouse, act, answer, at, back, bar, beside, box, button, chosen, ctrl, first, go, gone, halfway, has, key, label,
+    leads_to, line_at, line_of, lines, listed, lists, low, message, named, none, nothing, on, page, parts, passes, pick,
+    press, removes, rests, run, sam, see, size, stands, step, still, switches, table, takes, to, top, turn, view, walk,
+    widen, write,
 )
 
 from gi.repository import GLib
@@ -387,6 +387,157 @@ press("Redo")
 lists("appimage-calm-1")
 press("Changed")
 lists(*both)
+
+# Several apps can be saved as a group, with how each is set now. The button for that is
+# there for more than one, and gives way to a field for the name, from which Escape leads
+# back. What is no name SAM refuses in its own words. Then the group stands above the apps,
+# and the table names it. No app changed, and still it is a step.
+saves, of, cross = "Save These 2 as a Group…", 'the group "Office"', "Delete the group Office"
+groups = lambda: [(one["name"], one["apps"], len(one["changes"])) for one in sam("presets")["groups"]]
+
+
+# The row of the group says how many `apps` it has, and which, and whether they are selected
+# or what a click `does`. It is low, as five of them leave the apps in sight then.
+def grouped(part, does, *apps):
+    says = str(len(apps)) in lines(part) and part.get_description() == f"{does}: {', '.join(apps)}"
+    return listed(part, "Office") and says and box(part).height <= 36
+
+
+# The message says `text`, the keyboard is on the group, and no change is left since.
+def settled(text):
+    message(text)
+    at("Office")
+    gone("since you saved")
+
+
+see("Select several apps to save them as a group.")
+gone("Save These")
+go("Select all 2 apps")
+key("space")
+press(saves)
+at("Name of the group")
+see("You can go back to these settings later.")
+run("grim", "group-name.png")
+key("Escape")
+at(saves)
+key("Return")
+at("Name of the group")
+run("wtype", "Office/")
+key("Return")
+see("SAM Did Not Change Your Groups")
+see('"Office/" is no name for a preset or a group')
+answer("Close", "Return")
+at("Name of the group")
+key("End BackSpace space Return")  # A space at the end does no harm.
+settled('SAM saved the group "Office"')
+see("Office", lambda part: grouped(part, "The apps of this group are selected", "asks", "calm"))
+see("Office: 2 apps, ")
+gone(saves)
+assert groups() == [("Office", [*both], 0)], groups()
+press("Undo")
+see(f"Undone: {of}")
+see(saves)
+step("Redo", of)
+assert groups() == []
+press("Redo")
+see(f"Done again: {of}")
+see(cross, lambda part: min(box(part).height, box(part).width) >= 24)
+
+# A change of one of its apps works at once, as ever, and the group says that there is one
+# since. "Go Back…" asks once, also after a double click, and names the app that has it, no
+# other, with what that gets back, here something risky. Then the app is as the group was
+# saved. "Keep It" has the group remember the change. Each is a step of its own, and one
+# that gives the risky thing back asks, too.
+since, way = "1 change since you saved this group. It already works.", 'back as saved in the group "Office"'
+to("asks, Network access: Full network, Think twice")
+key("space")
+see(since)
+run("grim", "group-changed.png")
+go("Go Back…")
+key("Return")
+see('Set "Office" Back as You Saved It?')
+see("With this change, appimage-asks-1 may")
+see("use every network, and services on this computer")
+run("grim", "group-back.png")
+answer("Cancel", "Escape")
+[back_at] = rests("Go Back…")
+with Mouse() as mouse:
+    mouse.twice(back_at.x + back_at.width // 2, back_at.y + back_at.height // 2)
+press("Go Back")
+settled(f'SAM changed "asks": {way}')
+press("Undo")
+see(f'Undone: {way} for "asks"')
+see(since)
+press("Redo")
+press("Allow")
+see(f'Done again: {way} for "asks"')
+gone(since)
+press("Undo")
+see(since)
+go("Keep It")
+key("Return")
+settled('The group "Office" remembers the settings as they are now')
+press("Undo")
+see(since)
+press("Undo")
+press("Allow")
+see('Undone: Network access for "asks"')
+gone(since)
+
+# A click on a group, or Enter, chooses its apps. The cross deletes it once SAM asked, and
+# that is a step, too. The field begins with the name of the last one, and Enter alone
+# saves it.
+press("Clear the selection")
+see("Select an app on the left to see what it may access.")
+on("Office", "Tab")
+key("Return")
+see("2 apps selected")
+at("Office")
+press(cross)
+see("Delete This Group?")
+answer("Cancel", "Escape")
+press(cross)
+press("Delete")
+message('SAM deleted the group "Office". Its apps stay as they are')
+gone(cross)
+at("Search apps")
+press(saves)
+at("Name of the group")
+key("Return")
+settled('SAM saved the group "Office"')
+press("Undo")
+gone(cross)
+press("Undo")
+see(cross)
+assert groups() == [("Office", [*both], 0)], groups()
+
+# What somebody changed since stays. A group that SAM cannot use says so, spoils nothing,
+# and can be deleted, which nothing brings back.
+run("sam-jail", "set", "group:Office", both[0])
+press("Undo")
+see("SAM Did Not Change Your Groups")
+see('Your group "Office" was changed since, so it stays as it is')
+answer("Close", "Return")
+see("Office", lambda part: grouped(part, "Choose only the apps of this group", "asks"))
+write("home/.local/share/sam-jail/presets/Office.group", "damaged")
+key("F5")
+see('SAM cannot use your group "Office": ')
+run("grim", "group-damaged.png")
+press(cross)
+press("Delete")
+message('SAM deleted the group "Office". Its apps stay as they are', back=False)
+see("Select several apps to save them as a group.")
+
+# A name may end as the words do by which SAM takes a folder off the list.
+press(saves)
+at("Name of the group")
+key("End")
+run("wtype", "=remove")
+key("Return")
+see('SAM saved the group "', lambda part: part.get_name() == 'SAM saved the group "Office=remove"')
+press("Undo")
+see('Undone: the group "Office=remove"')
+press("Clear the selection")
 
 # "Running" leaves the app that runs. A change of both is one of the other then: SAM
 # leaves out what runs, and the message says so, without a box to close. To take a change

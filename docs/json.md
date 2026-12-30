@@ -59,7 +59,7 @@ window or for people, and may change or go at any time.
 | `list` | `apps` and `left`: `app`, `name`, `running`, `state`; `found`: `path`, `for` | `icon`, `says`, `failed`, `lost`, `shown`; in `apps` and `left` `path`, `terminal` |
 | `locations` | `locations`: `path` | `added`, `shown` |
 | `info` | `app`, `name`, `running`, `state`, `path`; `rows`: `key`, `value`, `rating`, `choices` with `value` | `icon`, `says`, `shown`, `terminal`, `failed`, `lost`, `others`, `risk`, `areas` with `title` and `reached`; in `rows` `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps`, and the `title` and `rating` of a choice |
-| `presets` | `presets`: `name` | in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
+| `presets` | `presets`: `name` | `groups`: `name`, `says`, `apps`, `changes`; in `presets` `says`, `risk`, `areas` with `title` and `reached`, and `rows` with `key`, `value`, `rating`, `choices`, `area`, `title`, `line`, `short`, `more` with `with`, `without` and `know`, `words`, `usual`, `changed`, `proposal`, `hint`, `lacks`, `reached`, `through` with `value` and `rating`, `apps` |
 | `run`, `open` | `exit_code`, `success` | `app`, `summary`, `reason`, `soon`, `layers` |
 | `stop` | `asked` | |
 | `logs` | `text` | |
@@ -76,8 +76,8 @@ window or for people, and may change or go at any time.
 - `left` is, in `list`, the apps that the person removed and whose files they
   kept, each with the `state` `add-again`, or `review` or `broken` as above. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
-  `uninstall` also whether the presets do. Where it is false but `kept` is not
-  empty, the presets stay all the same, and `error` says so.
+  `uninstall` also whether the presets and groups do. Where it is false but `kept` is
+  not empty, these stay all the same, and `error` says so.
 - `path` is exact, to hand back to SAM, or empty where SAM cannot tell it. In
   `found`, `for` is the ID of the app that the file may be a newer version of,
   or empty.
@@ -174,6 +174,25 @@ window or for people, and may change or go at any time.
   stays in the list, switched off. This always needs the person's yes, also where it only
   takes something away. `ok` is false where SAM has no proposal for the app, and where
   nothing is other than proposed. Of several apps, such a one is in `left_out`.
+- `set` with `like=group:NAME` does the same with what each of the apps had when the
+  person saved it in this group. `menu.hide_others` is in no group, so it stays as it is
+  and counts for no change. `ok` is false where the app is in no group of that name,
+  where SAM cannot use the group, and where all is as saved.
+- `groups` lists the person's groups of apps by name, for SAM's own window. `apps`
+  are the IDs of a group's apps, and `changes` holds how many settings are others now
+  than when the person saved it, by the ID of each app that has any, so it is empty
+  where all is as saved. It names no app that needs a review, that SAM cannot read, or
+  that the person removed, with its files kept. `says` tells why SAM cannot use a
+  group, and is empty for any other. `set` with `group:NAME` and the IDs of apps saves
+  these with their settings, unasked, also over a group with this name.
+  `remove group:NAME` deletes one, and a script needs `--yes` for that. No app changes
+  by either. Both give `group`, its name, `apps` and `left_out`, which are empty, and
+  `undo` and `redo` as above, or two empty lists where nothing changed. After
+  `group:NAME` these two hold the group as a text: TOML with the settings of each app,
+  but no start option. Others who use this computer can read it while `set` runs with
+  it. A setting that is missing there, also as SAM did not know it yet, is off, as in an
+  app's own settings, so it never gives an app anything. Of a text or a file with
+  anything that it does not know, SAM takes nothing.
 - `rating` is `harmless`, `some-access`, `think-twice` or `dangerous`; `refused`
   where SAM never allows a folder; and empty where there is nothing to rate.
   Take one you do not know as `dangerous`.

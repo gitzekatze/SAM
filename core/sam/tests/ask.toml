@@ -457,7 +457,7 @@ SAM saved your preset "Mine"
 - [Some access] read and change files you open with it
 not changed: You have no preset "None"
 - [Some access] read and change files you open with it
-not changed: "" is no name for a preset. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
+not changed: "" is no name for a preset or a group. SAM takes up to 64 visible signs, with a letter or digit, but no /, < or >, no dot at the start, and no space at an end or beside another
 - [Some access] read and change files you open with it
 undo: desktop.sound off files.user_folders.documents off network.access off
 - [Some access] read and change files you open with it
@@ -866,7 +866,7 @@ appimage-app-1
 done: appimage-app-1
 Remove All Apps? [Remove All, Delete Their Files] [Remove All, Keep Their Files]
 SAM deletes all its apps, each with its menu entry and its logs: appimage-app-1. The AppImages they came from stay. Files in your own folders, such as Documents, stay too.
-What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
+What the apps saved in their private homes, such as logins, settings and files, goes too, also of apps that you removed before, and so do your presets and groups, unless you keep it all for a later add. If you do not trust an app, delete its files too. What SAM deletes cannot be brought back.
 refused, needs-yes: SAM changed nothing without your yes.
 appimage-app-1
 refused, something-stays: SAM removed appimage-app-1. Not all is gone:

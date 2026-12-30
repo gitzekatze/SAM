@@ -64,13 +64,16 @@ pub fn choice(title: &str, subtitle: &str, choices: &[&str], now: usize) -> adw:
     row
 }
 
-// A field for a text, with a pencil, and with a button once the person types; `title` is
-// the window's own.
+// A field for a text, with a pencil, and with the toolkit's button once the person types;
+// `title` is the window's own. Then Enter does the same as the button, which goes as SAM is
+// asked. Enter alone does it too, after a no, or where a text stands there already.
 pub fn entry(title: &str) -> adw::EntryRow {
-    adw::EntryRow::builder()
+    let row = adw::EntryRow::builder()
         .title(title)
         .show_apply_button(true)
-        .build()
+        .build();
+    row.connect_apply(|row| row.emit_by_name("entry-activated", &[]));
+    row
 }
 
 pub fn group(title: &str) -> adw::PreferencesGroup {

@@ -71,7 +71,8 @@ impl Main {
     }
 
     // Reads them anew, and shows the page of them that the person has before them where
-    // something changed. `stop` ends the read.
+    // something changed. `stop` ends the read. The groups of apps, which SAM tells with
+    // them, go to the page for several (groups.rs).
     pub async fn presets(self: &Rc<Self>, stop: &gio::Cancellable) {
         let now = sam::<Presets>(&self.window, &["presets"], stop).await;
         let both = self.shelf();
@@ -79,7 +80,13 @@ impl Main {
         if stop.is_cancelled() || self.asked.get() || self.changes.get() > 0 {
             return;
         }
-        let mut now = now.map(|now| now.presets).map_err(|e| e.why);
+        let now = now.map(|now| {
+            if let Some(several) = self.several() {
+                several.groups(now.groups);
+            }
+            now.presets
+        });
+        let mut now = now.map_err(|e| e.why);
         for one in now.iter_mut().flatten() {
             // A preset is no app, which could miss something.
             (one.settings.rows.iter_mut()).for_each(|row| row.hint.clear());
@@ -179,9 +186,6 @@ impl Main {
 // does the name where SAM does not save it.
 fn field(main: &Rc<Main>, like: Option<String>) -> impl IsA<gtk::Widget> + IsA<gtk::Editable> {
     let row = ask::entry("Name for the new preset");
-    // The toolkit's button shows once the person types, and Enter does the same then. It
-    // goes as SAM is asked: after a no, Enter alone tries it again.
-    row.connect_apply(|row| row.emit_by_name("entry-activated", &[]));
     let main = main.clone();
     row.connect_entry_activated(move |row| {
         let (main, row, like) = (main.clone(), row.clone(), like.clone());

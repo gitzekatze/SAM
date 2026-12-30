@@ -333,6 +333,8 @@ same.
 - SAM asks again where that gives an app something risky. If you say no, the step is
   still there.
 - A setting that was changed in another way since then stays as it is, and SAM names it.
+- To save, change or delete a [group of apps](#save-apps-as-a-group) is a step, too. One
+  that SAM could not use does not come back.
 - The page of an app that you have not added yet has steps of its own, which go with it.
 - Removing an app cannot be undone here, nor can a change of its launch arguments or
   variables, or of a preset itself. In a text field, Ctrl+Z is about the text.
@@ -450,6 +452,55 @@ Both in the window and on the command line:
   with it, your SSH agent, all of `/usr`, and the options for each start (below).
   So an app that may use your SSH agent still may after you gave it a preset. SAM
   says which risky ones of these stay on.
+
+### Save apps as a group
+
+A group is a set of apps under a name that you choose, to change them together again
+later. With the apps SAM saves how each of them is set now, but not its launch arguments
+and variables, as these can hold a password. No app changes by that. The setting *Hide
+other menu entries for this AppImage* is in no group either: SAM does not save it there,
+counts no change of it, and does not set it back.
+
+**In the window,** your groups stand under *Several Apps*, above the apps:
+
+- **To save one,** choose two or more apps and press *Save These 2 as a Group…*. Type a
+  name, and press Enter or the button with the check mark. Escape leaves the name.
+- **To choose its apps,** and no others, click the group. It has the colour of what is on
+  as long as they are chosen, and its name stands above the table.
+- **After a change of these apps** the group says how many settings differ from what you
+  saved. The change works already. *Keep It* has the group remember the settings as they
+  are now. *Go Back…* sets the apps as they were when you saved the group. SAM first
+  shows what they get and lose by that, and asks. Launch arguments and variables stay.
+- **The cross** deletes a group, after a question. Its apps stay as they are.
+- *Undo* also takes back that you saved or deleted a group, *Keep It* and *Go Back…*.
+
+**On the command line:**
+
+```sh
+sam-jail set group:Office appimage-example-1 appimage-other-1
+sam-jail presets
+sam-jail set appimage-example-1 appimage-other-1 like=group:Office
+sam-jail remove group:Office
+```
+
+- The first line saves two apps as a group. If you have a group with this name already,
+  the new one takes its place, without a question.
+- `presets` shows each group with its apps, after your presets.
+- The third line sets the apps back as you saved them there, and always asks. Name one
+  app or several. SAM leaves out each that has no change since.
+- The last line deletes the group, after a question. Its apps stay as they are.
+- A name follows the same rules as that of a preset, and a preset and a group may have
+  the same one.
+- A group has room for about 70 apps, or fewer where they have many folders that you
+  added. SAM says so where it has none.
+- An app counts for no change while its settings need a review, while SAM cannot read
+  them, and while it is removed with its files kept.
+- A newer SAM may know a permission that yours did not know when you saved a group. It
+  counts as off in that group.
+- If you remove an app with all that it saved, it leaves every group that SAM can use,
+  and a group goes with its last app. Adding the app again does not bring that back.
+- If SAM cannot use a group, for example because its file is damaged, it says so and
+  saves none over it. Delete it first.
 
 ### Give an app options for each start
 
@@ -767,11 +818,11 @@ sam-jail uninstall
 This removes every app as described above, and then SAM's own folders. SAM asks
 once before that, and here too you can keep what the apps saved, for example to
 install SAM anew: it stays in `~/.local/share/sam-jail`, with your
-[presets](#save-settings-as-a-preset) and the
+[presets](#save-settings-as-a-preset), your [groups](#save-apps-as-a-group) and the
 [places where you had SAM look for AppImages](#where-sam-looks-for-appimages).
-If you keep nothing, these go too. But where an app cannot go, your presets stay,
-and SAM says so. Where SAM has no app any more, it asks nothing and keeps your
-presets; `sam-jail uninstall --yes` deletes them. Outside the apps' private homes
+If you keep nothing, these go too. But where an app cannot go, your presets and groups
+stay, and SAM says so. Where SAM has no app any more, it asks nothing and keeps
+them; `sam-jail uninstall --yes` deletes them. Outside the apps' private homes
 SAM leaves every file that it did not make, and so your AppImages. If something
 cannot go, for example because an app still runs, SAM goes on with the rest and
 names what stays and why.
@@ -810,6 +861,7 @@ grep -l -e --app-id ~/.local/share/applications/sam-*.desktop
 | Each app: its copy, its private home, its permissions; of a removed app, what you kept | `~/.local/share/sam-jail/apps/ID/` |
 | Where you had SAM look for AppImages | `~/.local/share/sam-jail/searched/` |
 | Your presets | `~/.local/share/sam-jail/presets/NAME.toml` |
+| Your groups of apps | `~/.local/share/sam-jail/presets/NAME.group` |
 | Logs | `~/.local/state/sam-jail/logs/ID/` |
 | Menu entries | `~/.local/share/applications/sam-ID.desktop` |
 | Entries of other programs that SAM hid | `NAME.sam-ID-NUMBER` in `~/.local/share/applications/` or `~/.config/autostart/`; where SAM covers one, a file of SAM's own as `NAME.desktop` |

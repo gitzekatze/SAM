@@ -21,38 +21,52 @@ use crate::permissions::Permissions;
 use crate::places::Host;
 use crate::record::{AppId, Record, PRESETS};
 use crate::risk::{Question, Yes};
-use crate::{private_folders, quoted, read_text, readable_in, replace, Error};
+use crate::{groups, private_folders, quoted, read_text, readable_in, replace, Error};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind::NotFound;
 use std::path::{Path, PathBuf};
 
-// Whether a preset can be called `name`. A "/" would lead to another folder. A name
-// that clean() would change does not show as it is, and none is left of an empty one.
+// How the name of a preset's file ends.
+const END: &str = ".toml";
+
+// Whether a preset or a group can be called `name`. A "/" would lead to another folder. A
+// name that clean() would change does not show as it is, and none is left of an empty one.
 fn fits(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains('/') && clean(name, 64) == name
 }
 
-// The file of the preset `name`.
-fn file(home: &Path, name: &str) -> Result<PathBuf, Error> {
+// The file of the preset `name`, or with the ending of a group (groups.rs) that group's.
+pub(crate) fn file(home: &Path, name: &str, end: &str) -> Result<PathBuf, Error> {
     if !fits(name) {
         return Err(failed(format!(
-            "{} is no name for a preset. SAM takes up to 64 visible signs, with a letter or \
-             digit, but no /, < or >, no dot at the start, and no space at an end or beside another",
+            "{} is no name for a preset or a group. SAM takes up to 64 visible signs, with a \
+             letter or digit, but no /, < or >, no dot at the start, and no space at an end or \
+             beside another",
             quoted(name)
         )));
     }
     let all = home.join(PRESETS);
     match all.is_symlink() {
         true => Err(crate::failed(&all, "SAM follows no link here")),
-        false => Ok(all.join(format!("{name}.toml"))),
+        false => Ok(all.join(format!("{name}{end}"))),
     }
+}
+
+// The names of all whose file ends so, in their order. A file whose name is none for a
+// preset is left out: it is not the person's, but for example what a SAM that was killed
+// left (replace).
+pub(crate) fn names(home: &Path, end: &str) -> BTreeSet<String> {
+    readable_in(&home.join(PRESETS))
+        .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(end)?.to_owned()))
+        .filter(|name| fits(name))
+        .collect()
 }
 
 // What the preset `name` holds.
 pub(crate) fn read(home: &Path, name: &str) -> Result<Permissions, Error> {
-    let text = read_text(&file(home, name)?, false);
+    let text = read_text(&file(home, name, END)?, false);
     let name = quoted(name);
     if matches!(&text, Err(e) if e.kind() == NotFound) {
         return Err(failed(format!("You have no preset {name}")));
@@ -62,18 +76,13 @@ pub(crate) fn read(home: &Path, name: &str) -> Result<Permissions, Error> {
         .map_err(|why| failed(format!("SAM cannot use your preset {name}: {why}")))
 }
 
-// All presets in the order of their names, each with its page, in the form of
-// apps::info: what it would give an app that has nothing else. Of one that SAM cannot
-// use, `says` tells why, and it has no rows. A file whose name is none for a preset is
-// left out: it is not the person's, but for example what a SAM that was killed left
-// (replace).
+// All presets, each with its page, in the form of apps::info: what it would give an app
+// that has nothing else. Of one that SAM cannot use, `says` tells why, and it has no
+// rows. Beside them stand the person's groups.
 pub fn list(host: &Host) -> Value {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
-    let names: BTreeSet<_> = readable_in(&host.home().join(PRESETS))
-        .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(".toml")?.to_owned()))
-        .filter(|name| fits(name))
-        .collect();
+    let names = names(host.home(), END);
     let presets = names.iter().map(|name| {
         let (rows, says) = match read(host.home(), name) {
             Ok(preset) => (apps::sheet(host, &preset), String::new()),
@@ -83,7 +92,7 @@ pub fn list(host: &Host) -> Value {
         apps::tell(&mut data, rows);
         data
     });
-    json!({"presets": presets.collect::<Vec<_>>()})
+    json!({"presets": presets.collect::<Vec<_>>(), "groups": groups::list(host.home())})
 }
 
 // Saves the preset `name`: a new one, which holds nothing, where `changes` are empty;
@@ -99,7 +108,7 @@ pub fn set(
     changes: Option<&[(&str, &str)]>,
     agreed: impl FnOnce(&Question) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let file = file(home, name)?;
+    let file = file(home, name, END)?;
     let there = file.symlink_metadata().is_ok();
     let called = quoted(name);
     let agreed = |yes, title, button, says: String| {

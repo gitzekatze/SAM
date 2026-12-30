@@ -16,6 +16,7 @@ use adw::prelude::*;
 use adw::{gio, glib, gtk};
 use serde::de::{Deserialize, DeserializeOwned};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fmt::Display;
 use std::mem::take;
@@ -184,6 +185,17 @@ pub struct Info {
 #[derive(serde::Deserialize)]
 pub struct Presets {
     pub presets: Vec<Preset>,
+    pub groups: Vec<Group>,
+}
+
+// Apps that the person saved together: why SAM cannot use the group, if so, the IDs of
+// the apps, and how many settings were changed since, by the ID of each app that has any.
+#[derive(serde::Deserialize, PartialEq, Clone)]
+pub struct Group {
+    pub name: String,
+    pub says: String,
+    pub apps: Vec<String>,
+    pub changes: BTreeMap<String, usize>,
 }
 
 // One of the person's own: why SAM cannot use it, if so, and what it holds.

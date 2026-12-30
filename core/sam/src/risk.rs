@@ -329,7 +329,7 @@ impl Launch {
 // instead of an answer (apps::page), and null for any other question.
 pub struct Question {
     pub yes: Yes,
-    pub title: &'static str,
+    pub title: String,
     pub button: &'static str,
     pub keep: &'static str,
     pub says: String,
@@ -349,7 +349,7 @@ pub enum Yes {
 impl Question {
     pub fn new(
         yes: Yes,
-        title: &'static str,
+        title: impl Into<String>,
         button: &'static str,
         says: String,
         mut may: Vec<(Risk, String)>,
@@ -357,7 +357,7 @@ impl Question {
         may.sort_by_key(|g| g.0);
         Question {
             yes,
-            title,
+            title: title.into(),
             button,
             keep: "",
             says,
