@@ -390,22 +390,34 @@ def leads(wanted):
 # the focus is `there`. After each key it waits until that part lost the focus, a
 # second at most, so that a slow computer gets no second key before the first one's
 # work. At the end the focus has a moment, in which a page that just came may take it.
+#
+# A key mostly moves the focus alone, and a picture takes far longer than a key. So one
+# picture does for a second of keys, and only the states of what can have the focus are
+# asked anew after each. If one of these parts is gone, or none that shows has the focus,
+# as on a page that came, there is a new picture before the next key. The end is always
+# seen on a new one.
 def walk(there, by, step):
     moved = False
 
     def comes():
         nonlocal moved
+        can, until = [part for part in parts() if has(part, "FOCUSABLE")], time.monotonic() + 1
         here = [part for part in parts() if has(part, "FOCUSED")]
-        if any(there(part) for part in here):
-            if not moved:
-                return True
-            moved = False
-            time.sleep(0.2)
-        elif here and (name := by(here[0])):
+        while here and time.monotonic() < until:
+            if any(there(part) for part in here):
+                if not moved:
+                    return True
+                moved = False
+                time.sleep(0.2)
+                break
+            if not (name := by(here[0])):
+                break
             run("wtype", "-k", name)
             moved, end = True, time.monotonic() + 1
             while holds(here[0].do("Accessible", "GetState")[0], "FOCUSED") and time.monotonic() < end:
                 time.sleep(0.01)
+            states = [one.unpack()[0] for one in ask([(part, "Accessible", "GetState", None) for part in can])]
+            here = [part for part, now in zip(can, states) if holds(now, "FOCUSED") and holds(now, "SHOWING")]
         return False
 
     see("", lambda part: part is parts()[0] and comes(), step)
