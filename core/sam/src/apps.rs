@@ -729,13 +729,13 @@ pub fn changed(
 // `words` say so, and why. Each choice has the `rating` that it would bring in
 // the same way, and "off" an empty one, but where the app could then change
 // what it may only read now. The folders that the person added, on or off, stand in
-// the order of their paths. `short` is the path of a folder, where that leads elsewhere, and why SAM shows it read-only all the
-// same, and is empty for all else (tell()). A row without choices only says something,
-// but for the one by which the person adds a folder, and those that take a text
-// (takes_text()): the start options, each with its whole text and the question's own
-// line (starts()), and the one that adds a variable. The links in the settings folders
-// and the start places are followed once for all rows; where that fails, each folder's
-// row tries it itself and says why.
+// the order of their paths. `short` is the path of a folder, where that leads elsewhere,
+// and why SAM shows it read-only all the same, and is empty for all else (tell()). A row
+// without choices only says something, but for the one by which the person adds a folder,
+// and those that take a text (takes_text()): the start options, each with its whole text
+// and the question's own line (starts()), and the one that adds a variable. The links in
+// the settings folders and the start places are followed once for all rows; where that
+// fails, each folder's row tries it itself and says why.
 //
 // `proposed` is the permissions text that SAM proposed for the app (record.rs).
 // Where a setting is another there, `proposal` says so: SAM recommends only to
