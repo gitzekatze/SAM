@@ -163,13 +163,17 @@ impl Several {
                 move |_| several.seek()
             ));
         }
-        // The keyboard goes along, at once.
+        // The keyboard goes along, at once. Where the toolkit has taken it there already, one
+        // more step would lead past the first row.
         self.leads.connect_clicked(clone!(
             #[weak(rename_to = several)]
             self,
             move |_| {
                 several.split.set_show_content(true);
-                (several.sheet.content).child_focus(gtk::DirectionType::TabForward);
+                let content = &several.sheet.content;
+                if content.focus_child().is_none() {
+                    content.child_focus(gtk::DirectionType::TabForward);
+                }
             }
         ));
         self.every.connect_toggled(clone!(
@@ -504,11 +508,12 @@ impl Several {
             };
             warn(says, &format!("{}, {}", app.name, app.app));
         }
+        let (mut top, mut changed) = (None, None);
         if !runs.is_empty() || apps.iter().any(|app| !app.says.is_empty() || !known(app)) {
             page.add(&warns);
+            top = Some(warns.upcast());
         }
         let apps: Vec<_> = apps.iter().filter(|app| known(app)).cloned().collect();
-        let (mut top, mut changed) = (warns.clone().upcast(), None);
         if !apps.is_empty() {
             // Also those without a column: SAM says why it leaves one out.
             let all = chosen.clone();
@@ -535,7 +540,9 @@ impl Several {
                 does: &does,
                 only: Rc::new(only),
             };
-            (top, changed) = table.shows(&page);
+            let first;
+            (first, changed) = table.shows(&page);
+            top = top.or(first);
             let set: Set = Rc::new(move |key: &str, _: &[String], value: &str| {
                 does("", key, &[], value);
             });
@@ -565,7 +572,7 @@ impl Several {
         let here = !last.0.is_empty()
             || self.sheet.content.focus_child().is_some()
             || self.split.is_collapsed() && self.split.shows_content();
-        (self.sheet).shows(&page.bin, changed, here.then_some(top));
+        (self.sheet).shows(&page.bin, changed, top.filter(|_| here));
     }
 
     // Sets one permission of the `apps`, by one question, if any. The `part` of its line that

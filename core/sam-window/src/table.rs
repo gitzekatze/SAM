@@ -198,7 +198,7 @@ impl Table<'_> {
 
     // Adds all of it to `page`. Gives the row that has the keyboard first, and what was
     // changed last, if anything.
-    pub fn shows(&self, page: &Page) -> (gtk::Widget, Option<gtk::Widget>) {
+    pub fn shows(&self, page: &Page) -> (Option<gtk::Widget>, Option<gtk::Widget>) {
         let (rows, many) = (&self.settings.rows, self.apps.len());
         let (columns, areas) = (Columns::new(), self.settings.areas());
         let (turns, views) = (Turns::default(), adw::ToggleGroup::new());
@@ -273,14 +273,11 @@ impl Table<'_> {
                 warns.add(&ask::warning(&self.of(&one.apps, &one.lacks), ""));
             }
         }
+        let mut top = list.first_child();
         if rows.iter().any(|one| refused(one) || !one.lacks.is_empty()) {
             page.add(&warns);
+            top = Some(warns.upcast());
         }
-        if rows.iter().any(|one| !one.hint.is_empty()) {
-            page.add(&advice);
-        }
-        let (says, top) = panel::states(rows, panel::rated(rows, false, |of| self.risky(of)), &[]);
-        page.add(&says);
         page.add(&self.tools(&views, &turns, &columns, differ));
         page.add(&self.whole(&list, page, &columns));
         let legend = panel::legend(&seen);
@@ -291,6 +288,12 @@ impl Table<'_> {
             legend.append(&beside(6, &[frame.upcast_ref(), says.upcast_ref()]));
         }
         page.add(&legend);
+        // The signs say in the table what is risky, so the table stands above this.
+        let rated = panel::rated(rows, false, |of| self.risky(of));
+        page.add(&panel::states(rows, rated, &[]).0);
+        if rows.iter().any(|one| !one.hint.is_empty()) {
+            page.add(&advice);
+        }
         columns.follow(page);
         climbs(&list, &parts);
         turn(&turns);

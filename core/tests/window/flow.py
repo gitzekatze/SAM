@@ -756,12 +756,14 @@ def tight(row):
 see("asks", lambda part: listed(part, both[0]) and tight(part))
 
 # "Select all" chooses both. Beside them stands a table with a line for each setting and a
-# column for each app, whose cells say what SAM says of that app alone.
+# column for each app, whose cells say what SAM says of that app alone. Nothing takes the
+# table's room at the top: what is risky in all stands below it, once more in words.
 go("Select all 2 apps")
 key("space")
 see("2 apps selected")
-see("2 apps, different in ")
+see("2 apps, different in ", lambda part: box(part).y < 100)
 table(*both)
+see("Risk of these settings: ", lambda part: box(part).y > 600 and "(asks)" in part.get_name())
 gone("Its AppImage")  # That is about one app alone.
 run("grim", "manager.png")
 
