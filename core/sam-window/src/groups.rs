@@ -109,6 +109,7 @@ impl Several {
             None if many > 1 => {
                 let save = ask::button(&format!("_Save These {many} as a Group…"), "");
                 save.set_tooltip_text(Some(SAVES));
+                save.set_can_shrink(true);
                 all.append(&save);
                 if at.is_none() {
                     to = save.clone().upcast();
