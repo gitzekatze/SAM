@@ -5,110 +5,34 @@
 # checks, so a change here applies from the next pull request on: a raise
 # is a pull request of its own and the owner's decision. Every limit below
 # states its reason, and every later raise is written down here with its
-# reason.
+# reason. Once the work that a raise was made for is done, the next pull
+# request lowers the limit to what the code then counts, and its text here
+# gets short again; the history of this file keeps the long one. The size check
+# cannot tell what a raise is used for, so review holds it to its purpose.
 
 # Core: SAM's shipped code, as folders or single files, named by its design,
 # and all of .github: the workflow that judges it, the issue forms and the
 # settings of Dependabot and zizmor.
 #
-# The budget was first set as the design's product share, 12,500 in the unit
-# the design measured with, the old rule's weighted lines (one per 100
-# characters begun), restated in code units with the ratio of SAM's whole tree
-# then in both units (217,152 weighted lines, 249,547 code units): 14,365. It
-# is kept tight on purpose, because this is the code an attacker meets.
+# The budget is kept tight on purpose, because this is the code an attacker
+# meets. It warns early, and it never keeps out code that SAM needs.
 #
-# Moved and moved back (the owner's decisions): after the core's first seven
-# pull requests, 1,000 of it went to the core's tests. In those seven,
-# shipped code came in about 14% under its estimates, because the libraries
-# the core reuses (libseccomp, landlock, goblin) do much of the work,
-# which put the shipped code's end at about 11,700. The parts built
-# since then are mostly SAM's own logic, which no library does. Re-estimated
-# from what the first fifteen pull requests cost, shipped code ends at about
-# 14,200, so the 1,000 is back here, and the budget stood at 14,365 again.
+# It was first set as the design's product share, 14,365. The raises since then
+# served three purposes, each decided by the owner:
+# - functions and a look that SAM had before its core was built anew, most of
+#   which Flatpak offers for its own apps too, to 18,900;
+# - repairs that readers asked for who had not written the code, and read all
+#   of it, together with the rest of those functions, to 19,900;
+# - a new design of the window, which shows at one glance what an app can do, with
+#   undo, one table for several apps and groups of apps, to 22,980 in three steps.
 #
-# Raised once, for one purpose: the owner decided that SAM gets back functions
-# that its window and its core had before the core was built anew, most of
-# which Flatpak offers for its own apps too, and that the code may grow for
-# them. They are the window's look with the apps beside their settings, the
-# page on which a person changes an app's settings before adding it, the page
-# for several apps, presets of one's own, the missing openings (camera, screen
-# sharing, printers, USB and others), start options, folders of one's own to
-# search, hiding a menu entry that starts an app without SAM, and keeping an
-# app's files when it is removed. In code units, when this was written:
-# - the shipped code, counted: 13,955;
-# - three parts of this work that were built by then, counted: 360;
-# - the parts that exist as drafts that compile, at their estimates, which
-#   already allow for growth, plus 20%, because the three built parts came out
-#   above theirs (360 in place of 280): 3,670;
-# - the parts that are estimated without a draft, plus 40%: 835, less 100 for
-#   simpler forms chosen since;
-# - what it costs more to give the page for several apps its earlier form,
-#   over the whole window, estimated: 185.
-# Together 18,905, rounded down to 18,900. This raise serves nothing else. The
-# size check cannot tell, so review holds it to this list. When the last part
-# of the list is merged or dropped, the next pull request lowers both budgets
-# to what the code and the tests then count.
-#
-# Raised a second time, by 1,000: the owner had all of this code read anew by
-# readers who had not written it, and decided that this limit warns early and
-# never keeps out code that SAM needs. In code units, when this was written:
-# - the shipped code with the parts of the list above that are finished,
-#   counted: 18,883;
-# - the repairs, most of them from that reading, counted: 491. The largest are
-#   that a running app follows a new network or VPN (183), and ten faults of the
-#   window (120);
-# - folders of one's own that stay in an app's list while they are switched off,
-#   counted: 110;
-# - the parts of the list above that are not built yet, estimated: 625, less 70
-#   for simpler forms found since.
-# Together 20,039. The limit is 19,900 all the same, so that the parts not built
-# yet are held to the smaller side of their estimates. What stands above about the
-# first raise holds for this one too: it serves nothing else, and both budgets are
-# lowered at the end.
-#
-# Raised a third time, by 2,500, for one purpose: the owner decided that the window
-# gets a new design, which shows at one glance what an app can do, and approved up to
-# 3,000 more for it than the 19,484 counted before. Its parts are an app's settings as
-# one list with signs and explanations, one bar with undo and redo, one table for
-# several apps, a search for the apps that have a permission, marks for a person's own
-# changes with a way back to what SAM proposed, and groups of apps that remember their
-# settings. In code units, when this was written:
-# - the shipped code with the list and its explanations, which are written but not
-#   merged yet, counted: 20,979, so 1,495 for them. A reader who had not written them
-#   wrote the window's part anew to find what can be spared, which was about 45;
-# - the repairs that this reading asks for, estimated: 100;
-# - the parts that are not written yet: 710 lines of code by their plan. The list and
-#   its explanations were planned at 510 lines and came to almost three units for each,
-#   so each planned line counts as two units here: 1,420.
-# Together 22,499. The limit is 22,400 all the same: about 270 of today's code can go
-# when the table for several apps replaces its page. Parts of the first raise's list
-# that are still open, such as printers and USB, are not in this number. This raise
-# serves nothing else either. It also moves the day on which the budgets are lowered to
-# what the code and the tests then count: once for all three raises, when the last part
-# of the new design is merged or dropped.
-#
-# Raised a fourth time, by 550, for the last part of that design: groups of apps that
-# remember their settings. The third raise counted the groups too, but the parts before
-# them came out larger and fill it. The owner decided that groups belong in the first
-# release, and approved up to 3,500 for the whole design in place of 3,000. In code
-# units, when this was written:
-# - the shipped code with the list, which is merged, and the bar and the table, which
-#   are written but not merged yet, counted: 22,221;
-# - marks for a person's own changes, with the way back and a filter for them, written
-#   but not tested yet, counted: 179;
-# - groups with the steps that undo and redo them, counted by their author from a sketch
-#   that was not compiled: 409, with a quarter for growth 510.
-# Together 22,910, rounded up to 22,950. This raise serves nothing else either, and the
-# budgets are lowered once for all raises.
-#
-# Raised a fifth time, by 30, for the same groups, which are the last part. In code
-# units, when this was written:
-# - the shipped code with everything that comes before them, counted: 22,441;
-# - the groups, written, with their last review still open, counted: 522.
-# Together 22,963. The other 17 are for repairs before the groups are merged. The limit
-# allows 3,496 of the 3,500 that the owner approved for the whole design.
+# What was built of this is merged, so the budget is what the code counts now: 7,128
+# for the window, 14,535 for `sam-jail`, and 1,243 for what builds and checks them.
+# No room is left on purpose: a change that adds code saves as much elsewhere, or
+# needs a raise first. That holds too for the openings that the first purpose
+# reckoned with and that are not built, such as those for printers and USB devices.
 core_paths = ["core", ".github"]
-core_budget = 22980
+core_budget = 22906
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -117,52 +41,13 @@ core_budget = 22980
 # shipped files (no test module inside a source file), and every test
 # folder of the core is listed here. The longest listed path decides a
 # file's area, so a test folder inside a crate under core/ needs its own
-# entry. A test that sits elsewhere counts as shipped code.
+# entry. A test that sits elsewhere counts as shipped code. The size check's
+# own cases (core/ci/tests) count here as well.
 #
-# The budget was first set as the sum of what the core's tests were planned to
-# hold, plus 10% headroom:
-# - the attack harness as it was then: 4,677;
-# - its projected growth during the next steps of the core's build-out:
-#   about 1,890;
-# - the tests that pin the behaviour of a part before it is built anew: 690;
-# - each part's own tests: 6,665.
-# Together 13,922; with 10% headroom 15,314, rounded down to the hundred:
-# 15,300. The earlier raise of the core budget by 1,100 for the attack
-# harness (the old `core_budget` of 26,497) now lies within this limit.
-# The size check's own cases (core/ci/tests) count here as well.
-#
-# Moved and moved back: after the core's first seven pull requests this
-# budget got 1,000 from the shipped code's budget and stood at 16,300; the
-# reason stands above `core_budget`. Re-estimated from what the first fifteen
-# pull requests cost, the tests were to reach about 14,700 at their peak,
-# about 600 under the 15,300.
-#
-# Raised once by 10%, to 16,830, for the tests of the work for which
-# `core_budget` was raised. With them, all of the core's tests are estimated at
-# 16,800, of which 14,259 existed when this was written.
-#
-# Raised a second time, by 870, together with `core_budget`. The tests with all
-# finished parts and repairs, counted: 17,457. Those of what is still to be
-# written, estimated: 240. Together 17,697, rounded to 17,700.
-#
-# Raised a third time, by 700, together with `core_budget`. The tests with those of
-# the list, counted: 17,734. Those of the repairs, estimated: 60. Those of the parts
-# not built yet, estimated: 570, which is 40 for every 100 of shipped code. The list
-# took 19, but undo and groups change what apps may do and need more cases. Together
-# 18,364, rounded up to 18,400.
-#
-# Raised a fourth time, by 600, together with `core_budget`. The tests with those of the
-# list, the bar and the table, counted: 18,662. That is more than the third raise reckoned
-# with, as the table is tested at several widths of the window, and as its test now
-# runs in three parts at the same time, because the longer of its two came near its time
-# limit. Corrections of its steps, estimated: 60, less 16 for steps that repeat others.
-# Those of the marks, estimated: 60. Those of the groups, estimated: 200. Together 18,966,
-# rounded up to 19,000.
-#
-# Raised a fifth time, by 150, together with `core_budget`. The tests of everything that
-# comes before the groups, counted: 18,950. That is more than the fourth raise reckoned
-# with, as the table's test got steps for faults that it found. Those of the groups,
-# counted: 138. Together 19,088. The other 62 are for steps that the last review of the
-# groups may ask for.
+# The budget was first set as the sum of what these tests were planned to hold,
+# plus 10% headroom: 15,300. It was raised together with `core_budget`, for the
+# tests of the same work, to 19,150 in the end. The window's test took more of that
+# than planned, as it goes through the table for several apps at several widths of
+# the window, and got steps for faults that it found. Now it is what the tests count.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 19150
+core_test_budget = 19116
