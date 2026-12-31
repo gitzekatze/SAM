@@ -326,10 +326,16 @@ pub fn calm(shown: &impl IsA<gtk::Widget>) -> glib::JoinHandle<()> {
     })
 }
 
+// The signs that look like a double quote, as sam-jail knows them (QUOTES in its lib.rs),
+// but for the straight one, which Rust escapes. A test compares the two (crates.rs there).
+const QUOTES: &str = "“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˵˶〃״";
+
 // The name of `file` in quotes, where whatever could pass for SAM's own words,
-// such as a line break, is escaped.
+// such as a line break or what seems to end the quotes, is escaped.
 pub fn named(file: &Path) -> String {
-    format!("{:?}", file.file_name().unwrap_or_default())
+    let name = format!("{:?}", file.file_name().unwrap_or_default());
+    let escaped = |name: String, sign| name.replace(sign, &format!("\\{sign}"));
+    QUOTES.chars().fold(name, escaped)
 }
 
 // Asks the question of sam-jail, whose words `above` stand right above the list of

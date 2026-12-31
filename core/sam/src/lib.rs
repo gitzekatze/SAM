@@ -135,7 +135,8 @@ pub fn quoted(text: impl AsRef<OsStr>) -> String {
 // into quotes: the quotes of Unicode, the double primes and accents that look the
 // same, the ditto mark and the one of Hebrew abbreviations. Not the single ones, as
 // names such as "L’Équipe" have them, nor «, 「 and the like, which look different.
-const QUOTES: &str = "\"“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˶〃״";
+// The window has the same list (ask.rs there); a test compares the two (crates.rs).
+const QUOTES: &str = "\"“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˵˶〃״";
 
 // The same without the quotes, as for what another tool said: each character
 // that a person sees stands as it is (log::seen), whatever the compiler's own
