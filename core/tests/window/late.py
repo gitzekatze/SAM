@@ -19,9 +19,16 @@ write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=fa
 size("480x860")
 run("sed", "-i", '/"appimage-old-1"/,+1d', "stand-in/list.json")  # flow.py shows a removed app.
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+
+# SAM counts what an app saved beside its page, which is there at once, and no longer than
+# the person is on that.
+run("touch", "stand-in/counts")
 pick("appimage-example-1")
 top("<b> & _x")
+none("Files This App Saved")
 back("appimage-example-1")
+see("", lambda _: os.path.exists("stand-in/ended"), "the count ends")
+run("rm", "stand-in/counts")
 size()
 see("Select an AppImage")
 chosen()
@@ -640,6 +647,7 @@ label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
 see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
+see("At least 1.3 GB. Files that you saved")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
 for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
@@ -648,6 +656,8 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     see(name, lambda part: line_of(part) is part and has(part, "FOCUSED"))
     see(name, lambda part, on=state: part.get_role_name() == "switch" and stands(part, on) and in_sight(part))
 run("grim", "large-text-advice.png")
+go("Open the files this app saved")
+run("grim", "large-text-disk.png")
 key("Escape")
 see("AppImages found")
 gone("Risk of these settings")
@@ -1492,19 +1502,6 @@ see("Log of appimage-example-1")
 none("Select an AppImage")
 key("Escape")
 see("Select an AppImage")
-
-# SAM counts what an app saved beside its page, which is there at once, and no longer than
-# the person is on that.
-run("rm", "-f", "stand-in/ended")
-run("touch", "stand-in/counts")
-pick("appimage-example-1")
-top("<b> & _x")
-none("Files This App Saved")
-key("Escape")
-see("", lambda _: os.path.exists("stand-in/ended"), "the count ends")
-run("rm", "stand-in/counts")
-pick("appimage-example-1")
-see("At least 1.3 GB. Files that you saved")
 
 # Nor does the way to that log and back end the question on the page of a new app.
 pick("appimage-example-1")
