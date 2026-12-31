@@ -346,7 +346,8 @@ To find and choose apps:
 - The buttons *Running*, *Changed*, *Needs review* and *May not start* each leave the
   apps in the list of which that is true. *Changed* are those with a blue pen on their
   own page, so it does not find an app without a proposal. An app may not start where
-  it failed at once the last time, is damaged, or has a changed AppImage.
+  it failed at once the last time, is damaged, needs a newer SAM, or has a changed
+  AppImage.
 - SAM leaves out apps that run, and names them at the top. There it also says why an app
   has no column, for example as it is damaged: click that line to open the app's page.
 - SAM asks once before several apps get something risky, or *Sandboxes of its own*,
@@ -454,7 +455,8 @@ one is, unless it allows nothing:
 - Click a preset to see and change what it holds.
 - The red bin deletes one, after a question.
 - If SAM cannot use a preset, for example because its file is damaged, it says why
-  there. You can delete it then, or replace it: save settings under its name.
+  there. If a newer SAM saved it, use that one again. Else you can delete it, or
+  replace it: save settings under its name.
 
 **On the command line:**
 
@@ -542,7 +544,7 @@ sam-jail remove group:Office
 - If you remove an app with all that it saved, it leaves every group that SAM can use,
   and a group goes with its last app. Adding the app again does not bring that back.
 - If SAM cannot use a group, for example because its file is damaged, it says so and
-  saves none over it. Delete it first.
+  saves none over it. If a newer SAM saved it, use that one again. Else delete it first.
 
 ### Give an app options for each start
 
@@ -880,7 +882,9 @@ for the second.
 
 SAM offers only to delete everything if it cannot read what it stored of the app, or if
 the settings [were changed outside SAM](#when-sam-asks-for-a-review) and you have not
-confirmed them.
+confirmed them. Where the app is still there, its question then begins with why, and with
+what helps. If a newer SAM wrote what is stored of the app, do not remove it here: use
+that SAM again, which can keep what the app saved.
 
 The [menu entries of other programs](#menu-entries-of-other-programs) that SAM
 hid for the app come back with both answers. They start the AppImage **without a

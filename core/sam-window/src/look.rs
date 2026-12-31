@@ -49,6 +49,7 @@ pub fn state(state: &str) -> gtk::Label {
         "running" => ("Running", "sam-good"),
         "review" => ("Needs review", "sam-warn"),
         "add-again" => ("Changed", "sam-warn"),
+        "newer-sam" => ("Newer SAM needed", "sam-warn"),
         "broken" => ("Damaged", "sam-bad"),
         "lost" => ("Protection missing", "sam-bad"),
         // SAM's word, if this window does not know it.

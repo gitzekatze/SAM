@@ -105,13 +105,13 @@ pub fn toast(title: &str) -> adw::Toast {
         .build()
 }
 
-// A toast that stays while SAM does what it `says`, with the way to `stop`
-// that, if there is one: its button dismisses it, and so does its ×. Also gives what
-// then stops it.
-pub fn waits(
-    says: &str,
-    stop: Option<&gio::Cancellable>,
-) -> (adw::Toast, Option<glib::SignalHandlerId>) {
+// A toast that stays while SAM does something, and what stops that once it is
+// dismissed, if anything does.
+pub type Waits = (adw::Toast, Option<glib::SignalHandlerId>);
+
+// One that `says` what SAM does, with the way to `stop` that, if there is one: its
+// button dismisses it, and so does its ×.
+pub fn waits(says: &str, stop: Option<&gio::Cancellable>) -> Waits {
     let waits = toast(says);
     waits.set_timeout(0);
     let stops = stop.cloned().map(|stop| {
@@ -326,10 +326,21 @@ pub fn calm(shown: &impl IsA<gtk::Widget>) -> glib::JoinHandle<()> {
     })
 }
 
-// The name of `file` in quotes, where whatever could pass for SAM's own words,
-// such as a line break, is escaped.
+// The signs that look like a double quote, as sam-jail knows them (QUOTES in its lib.rs),
+// but for the straight one, which Rust escapes. A test compares the two (crates.rs there).
+const QUOTES: &str = "“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˵˶〃״";
+
+// The name of `file` in quotes.
 pub fn named(file: &Path) -> String {
-    format!("{:?}", file.file_name().unwrap_or_default())
+    quoted(file.file_name().unwrap_or_default())
+}
+
+// A name or path that comes from outside, as an app gives itself its name, in quotes,
+// where whatever could pass for SAM's own words, such as a line break or what seems to
+// end the quotes, is escaped.
+pub fn quoted(text: impl std::fmt::Debug) -> String {
+    let escaped = |text: String, sign| text.replace(sign, &format!("\\{sign}"));
+    QUOTES.chars().fold(format!("{text:?}"), escaped)
 }
 
 // Asks the question of sam-jail, whose words `above` stand right above the list of

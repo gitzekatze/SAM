@@ -172,4 +172,4 @@ error = { contains = '/permissions.toml": the permissions file, line 2: unknown 
 [then.expect]
 started = false
 exit = "code 1"
-reply = { ok = false, error = { contains = "Put this right, or remove the app, or add its AppImage again under another path, as a new app" } }
+reply = { ok = false, error = { contains = "If a newer SAM wrote it, use that one again. Else put this right, or remove the app, or add its AppImage again under another path, as a new app" } }

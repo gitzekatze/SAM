@@ -231,9 +231,9 @@
 //   this computer lacks for it; and `reached`, through which folder that is on the
 //   app still reaches one that is off, and at which level, which `through` holds as
 //   a `value` with the `rating` of that. `changed` is whether the person changed the
-//   setting, and it is not as SAM proposed (apps::marks). A broken app has no rows and
-//   no risk. The `path` and the `key` are exact, to hand back and
-//   not to show; the rest may be shown. No field of list's or info's reply is
+//   setting, and it is not as SAM proposed (apps::marks). An app whose files SAM cannot
+//   read has no rows and no risk. The `path` and the `key` are exact, to hand back
+//   and not to show; the rest may be shown. No field of list's or info's reply is
 //   missing or null; an empty text means none. Of several apps there are only `risk`,
 //   `areas`, `rows` and `left_out`, a sentence for each app that SAM cannot show. A row
 //   that is the same for several of them is one, with the `apps` for which it holds;
@@ -1492,10 +1492,11 @@ fn seen(home: &Path, id: &AppId) -> Option<(PathBuf, String, bool)> {
 // that the question named: another that got its ID meanwhile runs on. A script's
 // yes knows nothing of an app that runs, nor does one from before the app began
 // to run, so SAM then refuses. It offers to keep the files only where it could
-// (Record::kept), and else says how to get at them. Of an app that was removed
-// before, only what it saved is left, so then the question is about that alone;
-// but where its program is still there, as that remove or a later add was
-// stopped (run::remove), SAM asks as the first time.
+// (Record::kept), and else first says why not and what helps, such as a newer SAM,
+// and then how to get at them. Of an app that was removed before, only what it
+// saved is left, so then the question is about that alone; but where its program
+// is still there, as that remove or a later add was stopped (run::remove), SAM
+// asks as the first time.
 fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
     let (home, runtime) = (needed("HOME")?, needed("XDG_RUNTIME_DIR")?);
     let data = places::data(session_var, &home);
@@ -1527,25 +1528,20 @@ fn removed(id: &str, keep: Option<bool>) -> Result<(String, Value), Error> {
                          still there.\n"
                     }
                     false => "",
-                },
+                }
+                .into(),
                 "unless you keep it for a later add. If you do not trust the app, delete its \
                  files too."
                     .into(),
                 "Remove, Keep Its Files",
             ),
             Err(e) => {
-                let first = match e {
-                    Error::Declined { .. } => {
-                        "The settings of this app were changed outside SAM. Confirm them first, \
-                         then you can keep what it saved.\n"
-                    }
-                    _ => "",
-                };
                 let at = quoted(app.folder(&home).join("home"));
                 let goes = format!(
-                    "as SAM cannot keep it for a later add. Take what you need out of {at} first."
+                    "as SAM cannot keep it for a later add until this is put right. Take what you \
+                     need out of {at} first."
                 );
-                (first, goes, "")
+                (format!("{e}\n"), goes, "")
             }
         };
         // A record that SAM cannot read names no AppImage, and the app goes all

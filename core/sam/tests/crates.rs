@@ -64,6 +64,17 @@ fn the_window_names_the_folders_where_sam_always_looks() {
     assert!(window.contains(&says), "{says}");
 }
 
+// The window has a list of its own of the signs that look like a double quote: the
+// core's, but for the straight one, which Rust escapes there.
+#[test]
+fn the_window_knows_the_quotes_that_sam_knows() {
+    let mut core = include_str!("../src/lib.rs").lines();
+    let list = core.find(|line| line.starts_with("const QUOTES: "));
+    let list = list.unwrap().replace("\\\"", "");
+    let window = include_str!("../../sam-window/src/ask.rs");
+    assert!(window.contains(&list), "{list}");
+}
+
 // Also in a release, a number read from an AppImage that does not fit stops
 // SAM, and the first program of a room, and does not wrap round.
 #[test]

@@ -762,13 +762,17 @@ impl Main {
         let (says, stop) = (says.to_owned(), stop.cloned());
         // Below 0 the note has shown already.
         let seconds = Rc::new(Cell::new(seconds));
-        let note = Rc::new(RefCell::new(None::<Box<dyn FnOnce()>>));
+        let note = Rc::new(RefCell::new(None::<ask::Waits>));
         let hides = glib::clone!(
             #[strong]
             note,
             move || {
-                if let Some(ends) = note.take() {
-                    ends();
+                if let Some((waits, cancel)) = note.take() {
+                    // Only the person stops it.
+                    if let Some(cancel) = cancel {
+                        waits.disconnect(cancel);
+                    }
+                    waits.dismiss();
                 }
             }
         );
@@ -783,34 +787,22 @@ impl Main {
             }
         ));
         let late = glib::clone!(
-            // Gone at the end.
-            #[weak]
-            seconds,
             #[strong]
             window,
-            #[upgrade_or]
-            glib::ControlFlow::Break,
             move || {
-                let asks = window.visible_dialog().is_some();
-                if !asks && seconds.replace(seconds.get() - 1) == 0 {
-                    let (waits, cancel) = ask::waits(&says, stop.as_ref());
-                    toasts.add_toast(waits.clone());
-                    note.replace(Some(Box::new(move || {
-                        // Only the person stops it.
-                        if let Some(cancel) = cancel {
-                            waits.disconnect(cancel);
-                        }
-                        waits.dismiss();
-                    })));
+                if window.visible_dialog().is_none() && seconds.replace(seconds.get() - 1) == 0 {
+                    let shown = ask::waits(&says, stop.as_ref());
+                    toasts.add_toast(shown.0.clone());
+                    note.replace(Some(shown));
                 }
                 glib::ControlFlow::Continue
             }
         );
         let _ = late();
-        glib::timeout_add_local(Duration::from_secs(1), late);
+        let timer = glib::timeout_add_local(Duration::from_secs(1), late);
         move || {
             window.disconnect(asks);
-            drop(seconds);
+            timer.remove();
             hides();
         }
     }

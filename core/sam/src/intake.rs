@@ -453,10 +453,7 @@ pub struct Asked {
 
 impl Asked {
     pub fn read(host: &Host, file: &Path) -> Result<Asked, Error> {
-        Asked::of(
-            host,
-            crate::read_text(file, true).map_err(|e| failed(file, e))?,
-        )
+        Asked::of(host, crate::read_permissions(file, true)?)
     }
 
     pub fn of(host: &Host, text: String) -> Result<Asked, Error> {
