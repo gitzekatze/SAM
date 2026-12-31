@@ -5,9 +5,8 @@
 //
 // The app only gives words that the desktop shows, sorts by or knows windows
 // by, cleaned (inspect::Entry::cleaned): Name, Comment, Categories,
-// StartupWMClass, Terminal, and, where the app may be handed files, MimeType.
-// Every other key of its own entry is left out, known or not. SAM writes what
-// starts:
+// StartupWMClass, Terminal and MimeType. Every other key of its own entry is left
+// out, known or not. SAM writes what starts:
 //
 //   Exec=/usr/bin/sam-jail open ID %F
 //   TryExec=/usr/bin/sam-jail
@@ -19,11 +18,13 @@
 // takes for files. A comment that ends with "(sandboxed by SAM)" tells the
 // entry from another of the same name.
 //
-// An add writes the entry once the app is stored, and no other start or
-// command changes it, so what the person changes in it stays. A remove takes
-// it only while its command is as SAM wrote it. While anything lies at its
-// name, no new app gets that ID (intake.rs), so within one data folder an
-// entry left over never starts another app.
+// In the entry of an app that may not be handed files, %F is missing, and the file
+// types stand under a key that no desktop reads (TAKES). An add writes the entry once
+// the app is stored. After that SAM changes only those two, when the person turns the
+// switch for opened files, so what the person changes in it stays. This and a remove
+// touch it only while its command is as SAM wrote it (turn()). While anything lies at
+// its name, no new app gets that ID (intake.rs), so within one data folder an entry
+// left over never starts another app.
 //
 // An entry of another program (AppImageLauncher, Gear Lever, appimaged, the
 // app itself) or of the person's own hand may start the same AppImage with no
@@ -75,7 +76,7 @@
 // AppImage. In a menu folder SAM hides none with a name that it gives,
 // sam-appimage-NAME-N.desktop (intake.rs, commit()), of whichever app, or that
 // app would have no entry at all. So shown() never finds one in "hidden", and
-// remove() names a changed one. In the login folder SAM has no entries, so one of
+// turn() names a changed one. In the login folder SAM has no entries, so one of
 // such a name there is hidden like any other.
 
 use crate::apps::{title, HIDE};
@@ -91,8 +92,9 @@ use std::{env, fs, os::unix::fs::symlink, sync::mpsc, thread, time::Duration};
 
 const SAM: &str = "/usr/bin/sam-jail";
 
-// What follows an entry's command where the app may be handed files.
-const FILES: &str = " %F";
+// How the command ends, and under which key the app's file types stand: first in the
+// entry of an app that may not be handed files, then of one that may.
+const TAKES: [(&str, &str); 2] = [("", "X-SAM-MimeType"), (" %F", "MimeType")];
 
 // The menu folder in the data folder.
 const MENU: &str = "applications";
@@ -155,18 +157,19 @@ pub(crate) fn write(
     let types = entry.file_types.iter().map(|t| t.to_ascii_lowercase());
     let types = types.filter(|t| {
         let never = |n: &&str| t == n || n.ends_with('/') && t.starts_with(n);
-        files && !NEVER.iter().any(never)
+        !NEVER.iter().any(never)
     });
+    let (ends, offers) = TAKES[usize::from(files)];
     let keys = [
         ("Type", "Application".to_owned()),
         ("Name", value(&entry.name)),
         ("Comment", value(comment) + " (sandboxed by SAM)"),
-        ("Exec", exec(id) + if files { FILES } else { "" }),
+        ("Exec", exec(id) + ends),
         ("TryExec", SAM.to_owned()),
         ("Icon", value(icon.unwrap_or("application-x-executable"))),
         ("Terminal", entry.terminal.to_string()),
         ("Categories", list(&entry.categories)),
-        ("MimeType", list(&types.collect::<Vec<_>>())),
+        (offers, list(&types.collect::<Vec<_>>())),
         ("StartupWMClass", value(&entry.wm_class)),
     ];
     let mut text = "[Desktop Entry]\n".to_owned();
@@ -180,28 +183,35 @@ pub(crate) fn write(
     Ok(())
 }
 
-// Deletes the entry of the app `id`, or says why it stays: its command, the
-// first in it, is not one of the two that write() gives it, so the person
-// changed it; a link lies there, which SAM does not follow; or it cannot be
-// read or deleted. None there is as good.
-pub(crate) fn remove(data: &Path, id: &AppId) -> Option<String> {
+// Has the entry of the app `id` offer it for files or not, as `files` says, and leaves
+// all else in it; or deletes it, where that is none. Or says why it stays, and "Open
+// With" as it was: its command, the first in it, is not one of the two that write()
+// gives it, so the person changed it; a link lies there, which SAM does not follow; or
+// it cannot be read, written or deleted. None there is as good. The caller has the
+// desktop list the types anew (refresh()), which may take seconds.
+pub(crate) fn turn(data: &Path, id: &AppId, files: Option<bool>) -> Option<String> {
     let at = file(data, id);
-    let deleted = read_text(&at, false).and_then(|text| {
+    let turned = read_text(&at, false).and_then(|text| {
         let command = text.lines().find_map(|l| l.strip_prefix("Exec="));
         let command = command.unwrap_or_default();
-        if command.strip_suffix(FILES).unwrap_or(command) != exec(id) {
+        if command.strip_suffix(TAKES[1].0).unwrap_or(command) != exec(id) {
             return Err(io::Error::other("its command was changed"));
         }
-        fs::remove_file(&at)
+        let Some(files) = files else {
+            return fs::remove_file(&at);
+        };
+        let [(_, had), (ends, offers)] = [!files, files].map(|on| TAKES[usize::from(on)]);
+        let is = format!("\nExec={}{ends}", exec(id));
+        let text = text.replacen(&format!("\nExec={command}"), &is, 1);
+        let text = text.replacen(&format!("\n{had}="), &format!("\n{offers}="), 1);
+        replace(&at, text).map_err(io::Error::other)
     });
-    match deleted {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => Some(format!("the menu entry {} stays: {e}", quoted(at))),
-        Ok(()) => {
-            refresh(data);
-            None
-        }
-    }
+    let why = turned
+        .err()
+        .filter(|e| e.kind() != io::ErrorKind::NotFound)?;
+    let follows = "\"Open With\" in your file manager stays as it was, as ";
+    let says = files.map_or("", |_| follows);
+    Some(format!("{says}the menu entry {} stays: {why}", quoted(at)))
 }
 
 // The entries of others that start the AppImage of the app `id` without SAM (see

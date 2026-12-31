@@ -13,6 +13,9 @@
 # each with its mode and checksum, and `same` compares that with the file
 # `before`, and that no kept file is left. `offers` asks GLib, by whose rules
 # desktops go, which it offers.
+#
+# `files` turns the switch for the files that the person opens with the app, and
+# `shows` tells what the entry then says of them, and what the desktop's list does.
 tools = '''
 exec 2>&1
 app=appimage-app-1 menu=.local/share/applications
@@ -41,6 +44,11 @@ same() { { sums; find $menu $login -name '*.sam-*'; } | diff before - && echo "a
 offers() {
     python3 -c 'from gi.repository import Gio
 print("offers", *sorted(a.get_id() for a in Gio.AppInfo.get_all() if a.get_id()[:4] != "sam-"))'
+}
+files() { "$0" set $app files.opened_files=$1 2>&1 | grep -e ' entry' -e '^SAM' -e running; }
+shows() {
+    desktop-file-validate --no-hints $entry; grep -e ^Name= -e ^Exec= -e MimeType= $entry
+    grep -qs "$app" $menu/mimeinfo.cache && echo "the desktop offers it" || echo "nothing offers it"
 }
 '''
 
@@ -155,8 +163,8 @@ StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
 ''']
 
 # An app that says nothing of itself but that it is a terminal program and
-# opens pictures, which its permissions do not let it: the entry offers none.
-# A data folder counts only by a whole path, and there the entry goes with the
+# opens pictures, which its permissions do not let it: the entry offers none, and
+# keeps their types under a key that no desktop reads. A data folder counts only by a whole path, and there the entry goes with the
 # app too. Where SAM cannot write the entry, here as a file lies in the menu
 # folder's place, it adds the app and says so. The second app is a copy of the
 # AppImage, as SAM knows an app by its AppImage's path.
@@ -181,6 +189,7 @@ Exec=/usr/bin/sam-jail open appimage-app-1
 TryExec=/usr/bin/sam-jail
 Icon=application-x-executable
 Terminal=true
+X-SAM-MimeType=image/png;
 data/applications/sam-appimage-app-2.desktop
 SAM removed the app appimage-app-2
 data/applications/*.desktop
@@ -482,6 +491,107 @@ SAM removed the app appimage-app-2
 permissions.toml
 sam-jail: the menu entry "{root}/own/.local/share/applications/sam-appimage-app-3.desktop" stays: Permission denied (os error 13)
 SAM removed the app appimage-app-3
+''']
+
+# The switch for the files that the person opens with the app, turned after the add. The
+# entry then offers the app for its file types or not, also in the desktop's own list of
+# them, and is else as the person made it, here with a name and a type of their own. It
+# stays whole where the switch goes from one level to the other, and while the app runs, as
+# SAM then changes nothing at all. An entry whose command the person changed stays too, and
+# so does a link: SAM says so. One that they deleted is not made anew.
+turned = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+MimeType=image/png;text/html;
+''', '''
+kept() { cmp $entry mine && echo "as the person made it"; }
+add; shows; sed -i 's/^Name=.*/Name=Mine/' $entry; files read-only; shows
+sed -i 's/^MimeType=/&image\/gif;/' $entry; cp $entry mine; files read-write; kept
+flock -s "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" "$0" set $app files.opened_files=off; kept
+files off; shows; files read-only; kept
+sed -i 's/^Exec=.*/& more/' $entry; cp $entry mine; files off; kept
+ln -sf "$PWD/mine" $entry; files read-only; kept; readlink $entry
+rm $entry; files off; echo $menu/*.desktop
+''', '''
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+nothing offers it
+SAM changed the settings of appimage-app-1
+Name=Mine
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+MimeType=image/png;
+the desktop offers it
+SAM changed the settings of appimage-app-1
+as the person made it
+sam-jail: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.
+as the person made it
+SAM changed the settings of appimage-app-1
+Name=Mine
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/gif;image/png;
+nothing offers it
+SAM changed the settings of appimage-app-1
+as the person made it
+sam-jail: "Open With" in your file manager stays as it was, as the menu entry "{root}/turned/.local/share/applications/sam-appimage-app-1.desktop" stays: its command was changed
+SAM changed the settings of appimage-app-1
+as the person made it
+sam-jail: "Open With" in your file manager stays as it was, as the menu entry "{root}/turned/.local/share/applications/sam-appimage-app-1.desktop" stays: Too many levels of symbolic links (os error 40)
+SAM changed the settings of appimage-app-1
+as the person made it
+{root}/turned/mine
+SAM changed the settings of appimage-app-1
+.local/share/applications/*.desktop
+''']
+
+# The same switch in a permissions file that an add hands in for the app that SAM has: the
+# entry follows it there too, or it would offer an app that takes no files. Where SAM may
+# write nothing in the menu folder, the entry stays, and SAM says so; it follows as the
+# person turns the switch again. A line with file types that they wrote beside SAM's own
+# stays under its name, so by that the desktop offers the app also while the switch is off.
+handed = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+MimeType=image/png;
+''', '''
+add; echo 'files.opened_files = "read-only"' >>permissions.toml; add; shows
+echo 'format = 1' >permissions.toml; add; shows
+chmod a-w $menu; files read-only; chmod u+w $menu; shows
+files off; files read-only; shows; files off
+echo 'MimeType=image/gif;' >>$entry; files read-only; files off; shows
+''', '''
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+MimeType=image/png;
+the desktop offers it
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+nothing offers it
+sam-jail: "Open With" in your file manager stays as it was, as the menu entry "{root}/handed/.local/share/applications/sam-appimage-app-1.desktop" stays: "{root}/handed/.local/share/applications/sam-appimage-app-1.desktop": Permission denied (os error 13)
+SAM changed the settings of appimage-app-1
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+nothing offers it
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1 %F
+MimeType=image/png;
+the desktop offers it
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+Name=App
+Exec=/usr/bin/sam-jail open appimage-app-1
+X-SAM-MimeType=image/png;
+MimeType=image/gif;
+the desktop offers it
 ''']
 
 # The entries of others that start the AppImage without SAM, each named by the
