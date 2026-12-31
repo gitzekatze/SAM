@@ -936,7 +936,10 @@ fn sized(id: &str) -> Result<(String, Value), Error> {
         None => "SAM could not count them".into(),
     };
     if let Some(bytes) = unpacked {
-        says += &format!(", and {} for the unpacked app", gio::glib::format_size(bytes));
+        says += &format!(
+            ", and {} for the unpacked app",
+            gio::glib::format_size(bytes)
+        );
     }
     Ok((
         format!("Files this app saved: {says}\n{path}")
