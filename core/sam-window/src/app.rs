@@ -398,7 +398,10 @@ impl AppPage {
                 if there {
                     let open = opens(&size.path);
                     ask::call(&open, "Open the files this app saved");
-                    group.set_header_suffix(Some(&open));
+                    // Beside the text it would be as high as that, and with large text higher
+                    // than the window. A click then scrolls the page, and opens nothing.
+                    open.set_halign(gtk::Align::Start);
+                    group.add(&open);
                 }
                 disk.set_child(Some(&group));
             }
