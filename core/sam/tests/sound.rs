@@ -93,6 +93,8 @@ fn the_sound_relay_runs_in_a_box_that_shows_nothing_of_the_person() {
     let hole = fs::File::options().append(true).open(&large).unwrap();
     hole.set_len(1 << 42).unwrap();
     let record = Record {
+        format: 1,
+        check: String::new(),
         id,
         appimage: large.clone(),
         fingerprint,

@@ -84,6 +84,8 @@ fn an_app_gets_a_display_and_graphics_cards_only_by_their_switches() {
     // An AppImage that is gone, so its fingerprint is never compared.
     let fingerprint = Fingerprint::of(&fs::metadata(&root).unwrap());
     let record = Record {
+        format: 1,
+        check: String::new(),
         id,
         appimage,
         fingerprint,
