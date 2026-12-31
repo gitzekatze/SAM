@@ -133,15 +133,15 @@ fn every_permission_has_its_rating() {
     } else {
         "S"
     };
-    assert_eq!(letters, format!("HSSTDDDDSTHTSSTTHDHTDDHHST{nested}TTT"));
+    assert_eq!(letters, format!("HSSTDDDDSTHTSSTTHDHDDDHHST{nested}TTT"));
     // The keyring without a way out.
     let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
     let said = "\n- [Harmless] read files you open with it\
-                \n- [Think twice] read and change all passwords in your keyring";
+                \n- [Dangerous] read and change all passwords in your keyring";
     let may = Permissions::parse(text).unwrap();
     let may = may.grants("/h".as_ref(), &[], &[]);
     let asked = Question::new(Yes::Allow, "", "", String::new(), may);
-    assert_eq!((asked.risk(), &*asked.text()), (Risk::ThinkTwice, said));
+    assert_eq!((asked.risk(), &*asked.text()), (Risk::Dangerous, said));
 }
 
 // A text in a newer format, with a key of its own, is in a row of apps.toml ("states").

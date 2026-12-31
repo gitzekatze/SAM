@@ -93,8 +93,8 @@ tells = { contains = '''
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
-- [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
+- [Dangerous] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
 ''' }
 
@@ -110,8 +110,8 @@ reply = { ok = true }
 tells = { contains = '''
 - [Harmless] open folders in your file manager
 - [Some access] run 32-bit programs, with more of the kernel in reach
-- [Think twice] read and change all passwords in your keyring
 - [Think twice] have your file manager open any address, also on the network
+- [Dangerous] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
 ''' }
 
@@ -127,8 +127,8 @@ reply = { ok = true }
 tells = { contains = '''
 - [Harmless] open links, use dialogs, notifications and the tray
 - [Some access] run 32-bit programs, with more of the kernel in reach
-- [Think twice] read and change all passwords in your keyring
 - [Dangerous] start other programs and send data out by links, without a question
+- [Dangerous] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone
 ''' }
 
