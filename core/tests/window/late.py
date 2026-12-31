@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     Mouse, act, answer, at, away, back, below_heads, beside, box, button, choose, chosen, count, creates, ctrl, go, gone,
-    halfway, has, in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on, page,
-    paints, parts, pick, press, rests, run, see, see_all, since, size, stands, step, to, top, view, walk, whole, widen,
+    halfway, has, hears, in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on,
+    page, paints, parts, pick, press, rests, run, see, see_all, since, size, stands, step, to, top, view, walk, widen,
     write, wrong,
 )
 
@@ -511,8 +511,8 @@ step("Undo", its)
 
 # It goes, too, once SAM has the app that it names no more: its button would take back the
 # change before, in another app. As here the two call themselves the same, SAM's own names
-# tell them apart, for as long as both are there. The message has room in the smallest
-# window, too, beside its button, though the text is twice as large.
+# tell them apart, for as long as both are there. The smallest window has no room for all of
+# the message, as the text is twice as large, but a screen reader hears it.
 other = many["data"]["apps"][3]
 other["name"] = f"Example of {ids[0]}"
 write("stand-in/list.json", json.dumps(many))
@@ -523,10 +523,10 @@ to("X11 / XWayland")
 key("space")
 press("Allow")
 at("Close")
-size("360x660")
+size("360x294")
 key("Escape")  # The toolkit took the keyboard off the button as the question got narrow.
 message(says := f'SAM changed "Example of {ids[0]}" ({other["app"]}): X11 / XWayland')
-whole(says)
+hears(says)
 run("grim", "large-text-message.png")
 size()
 step("Undo", f"{its} ({other['app']})")

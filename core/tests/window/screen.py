@@ -362,11 +362,20 @@ def message(text, back=True):
     see("sam-jail-gui", lambda _: any(map(offers, parts())) == back and not grey(), f"{text}: Undo {back}")
 
 
-# The message `text` is whole in a window 360 pixels wide: it has the width that it asked for
-# beside its buttons, and more than one line. A screen reader hears it once.
-def whole(text):
-    see(text, lambda part: box(part).width == 140 and box(part).height > 40, f"all of {text}")
+# A screen reader has heard the message `text` once.
+def hears(text):
     assert [one for one in heard if text in one] == [text], heard
+
+
+# The message `text` is whole on the screen, too: its last four letters have their width, which
+# they lack where it ends in "…", and lie within it.
+def whole(text):
+    def fits(part):
+        end = part.do("Text", "GetRangeExtents", "(iiu)", len(text) - 4, len(text), int(Atspi.CoordType.WINDOW))
+        return end[2] > 25 and end[1] + end[3] <= box(part).y + box(part).height
+
+    see(text, fits, f"all of {text}")
+    hears(text)
 
 
 # Answers a question or a message with a key, once its button `name` has the

@@ -666,14 +666,19 @@ impl Main {
     pub fn says(&self, says: &str, back: bool) -> Rc<dyn Fn()> {
         self.hush(true);
         let toast = ask::toast(says);
-        // The toolkit's own label would cut a long message off. This one wraps where its
-        // buttons need the room, also with large text.
-        let room = (self.toasts.width() - 220).max(140);
+        // The toolkit's own label would cut a long message off after one line. This one has up
+        // to four, for which the smallest window has room, also with large text. The toolkit
+        // makes a message as high as its text is at the width that it asks for, so it asks
+        // for no more than its buttons leave.
+        let label = text(says, &["heading"]);
+        label.set_lines(4);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let room = (self.toasts.width() - 180).max(180);
         let wraps = adw::Clamp::builder()
             .unit(adw::LengthUnit::Px)
             .maximum_size(room)
             .tightening_threshold(room);
-        toast.set_custom_title(Some(&wraps.child(&text(says, &["heading"])).build()));
+        toast.set_custom_title(Some(&wraps.child(&label).build()));
         // The toolkit tells a screen reader only of its own.
         let calm = gtk::AccessibleAnnouncementPriority::Medium;
         self.toasts.announce(says, calm);

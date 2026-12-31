@@ -595,13 +595,18 @@ see(long, lambda part: part.get_role_name() == "switch" and stands(part, "Read &
 
 # The way back to SAM's proposal always asks, and takes all marks along, but Undo brings them
 # back, with SAM's question. The button is gone then, and the keyboard is in its sentence.
+# The message has room beside Undo in a narrow window, too.
 assert marked("appimage-calm-1")
 press(BACK)
 see("Set Back to SAM's Proposal?")
 see("SAM takes from appimage-calm-1: ")
 run("grim", "set-back.png")
+size("360x660")
 press("Set Back")
-message('SAM changed "calm": back to SAM\'s proposal')
+message(says := 'SAM changed "calm": back to SAM\'s proposal')
+whole(says)
+run("grim", "undo-narrow.png")
+size()
 page("appimage-calm-1")
 at("Risk of these settings")
 assert not marked("appimage-calm-1")
@@ -696,8 +701,8 @@ for texts, then, *held in (
         message(f'SAM changed "calm": {starts}', back=False)
         run("grim", "starts.png")
 
-# To take one away needs no question, so the message says which are gone. In a narrow window
-# it has as many lines as that takes.
+# To take one away needs no question, so the message says which are gone, on up to four lines
+# in a narrow window.
 size("360x660")
 types({0: "", 2: ""})
 press("Store…")
