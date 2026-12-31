@@ -684,7 +684,7 @@ none(opens)
 # variable, the last two for a new one. SAM asks each time, with each new text whole. Any user
 # of the computer can read the commands of all programs, and there is none of it. Whatever the
 # person typed is still there after a no, and where SAM refuses it.
-starts, secret = "Start options", "s3cret text"
+starts, made_up = "Start options", "s3cret text"
 
 
 # The fields for them, while their line is open.
@@ -711,12 +711,12 @@ def types(texts):
 line_at(starts)
 key("Return")
 holds("", "", "")
-proxy, pasted = "--proxy=a b", f"TOKEN={secret}"
+proxy, pasted = "--proxy=a b", f"TOKEN={made_up}"
 
 # A click of the mouse into a field, or between two, does not fold the line, and one on the
 # button or in the question does what that says. Nor does it fold where the mouse goes on
 # before it is let go, which marks the text of a field. Left of them all a click folds it.
-types({0: proxy, 1: "TOKEN", 2: secret})
+types({0: proxy, 1: "TOKEN", 2: made_up})
 key("Tab")  # The button comes into sight.
 with Mouse() as mouse:
     (store,), (arguments, name, value) = rests("Store…"), map(box, fields())
@@ -731,12 +731,12 @@ with Mouse() as mouse:
     time.sleep(1)  # More than a line takes to fold.
     marked_text = lambda _: fields()[1].do("Text", "GetSelection", "(i)", 0) == (0, 5)
     see("sam-jail-gui", marked_text, "the text is marked")
-    holds(proxy, "TOKEN", secret)
+    holds(proxy, "TOKEN", made_up)
     mouse.clicks(store)
     see(f'"{proxy}"')
     see(f'"{pasted}"')
     said = run("sh", "-c", "cat /proc/[0-9]*/cmdline 2>/dev/null; true")
-    assert b"\0set\0appimage-calm-1\0-\0" in said and secret.encode() not in said, said
+    assert b"\0set\0appimage-calm-1\0-\0" in said and made_up.encode() not in said, said
     run("grim", "starts-question.png")
     mouse.clicks(*rests("Cancel"))
     gone(f'"{proxy}"')
@@ -744,22 +744,22 @@ with Mouse() as mouse:
     see(starts, shut, "the line is folded")
 line_at(starts)
 key("Return")
-holds(proxy, "TOKEN", secret)
+holds(proxy, "TOKEN", made_up)
 
 for texts, then, *held in (
     ({1: pasted, 2: ""}, "Close", proxy, pasted, ""),
-    ({1: "TOKEN", 2: secret}, "Allow", proxy, "TOKEN", secret, "", ""),
-    ({3: "LANG", 4: "de"}, "Allow", proxy, "LANG", "de", "TOKEN", secret, "", ""),
+    ({1: "TOKEN", 2: made_up}, "Allow", proxy, "TOKEN", made_up, "", ""),
+    ({3: "LANG", 4: "de"}, "Allow", proxy, "LANG", "de", "TOKEN", made_up, "", ""),
     # Two variables can swap their names, but not have the same one.
-    ({1: "TOKEN"}, "Each variable needs a name of its own", proxy, "TOKEN", "de", "TOKEN", secret, "", ""),
-    ({3: "LANG"}, "Allow", proxy, "LANG", secret, "TOKEN", "de", "", ""),
-    ({0: proxy}, "Nothing to store", proxy, "LANG", secret, "TOKEN", "de", "", ""),
+    ({1: "TOKEN"}, "Each variable needs a name of its own", proxy, "TOKEN", "de", "TOKEN", made_up, "", ""),
+    ({3: "LANG"}, "Allow", proxy, "LANG", made_up, "TOKEN", "de", "", ""),
+    ({0: proxy}, "Nothing to store", proxy, "LANG", made_up, "TOKEN", "de", "", ""),
 ):
     types(texts)
     press("Store…")
     if then == "Close":
         see("the name of a variable")
-        none(secret)
+        none(made_up)
     see(then, lambda part, then=then: " " in then or button(part, then, True) and act(part))
     holds(*held)
     if then == "Allow":
