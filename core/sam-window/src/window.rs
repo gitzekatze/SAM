@@ -670,6 +670,7 @@ impl Main {
         // buttons need the room, also with large text.
         let room = (self.toasts.width() - 220).max(140);
         let wraps = adw::Clamp::builder()
+            .unit(adw::LengthUnit::Px)
             .maximum_size(room)
             .tightening_threshold(room);
         toast.set_custom_title(Some(&wraps.child(&text(says, &["heading"])).build()));
