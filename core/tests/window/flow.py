@@ -604,9 +604,11 @@ agree("Allow")
 see(BACK)
 page("appimage-calm-1")
 
-# An app that never started has saved nothing that could be opened.
+# An app that never started takes room, but has saved nothing that could be opened.
 saved, opens = "Files This App Saved", "Open the files this app saved"
-none(saved, opens)
+see(saved)
+see("Nothing, and ", lambda part: part.get_name().endswith("B for the app itself"))
+none(opens)
 
 # The app runs on without the window, which finds it again, and closes it. As
 # it starts, the person reads on undisturbed where they are; but nothing can be
@@ -664,8 +666,8 @@ see(opens, lambda part: has(part, "SENSITIVE"))
 run("fallocate", "-l", "5000000", f"{apps}calm-1/home/more")
 press("Close the App")
 gone("The app runs")
-much = "5.0\xa0MB. Files that you saved to a folder the app may not use are here, too. Open only what you know"
-see(much)
+too = ". Files that you saved to a folder the app may not use are here, too. Open only what you know"
+see("5.0\xa0MB, and ", lambda part: "B for the app itself" + too in part.get_name())
 go(opens)
 run("grim", "disk.png")
 assert not os.path.exists("home/opened")
@@ -758,9 +760,9 @@ pick("appimage-calm-1")
 at("You removed it and kept what it saved.")
 label("Removed")
 see("Update from a File…")
-see(much)
+see("5.0\xa0MB" + too)
 see(opens)
-none("Launch", "Documents", "Show the Log")
+none("Launch","Documents", "Show the Log")
 run("grim", "kept.png")
 press("Add Again…")
 see("Add This App With What It Saved?")

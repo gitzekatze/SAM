@@ -530,12 +530,13 @@ sam-jail: SAM has no app appimage-app-1
 sam-jail: SAM has no app appimage-app-1
 ''']
 
-# How much an app saved, and where: one that never started has saved nothing. A file with
-# two names counts once, one with a hole of 1 GB by what it takes, and what a link leads
-# to, and what is mounted there, not at all. Of a folder that is closed to SAM it says so
-# by "At least", and leaves it closed. An app that was removed still has what it saved. A
-# link in the place of its home is no folder to open. `size` shows the space that the
-# library sets between a number and its unit, which does not break a line, as any other.
+# How much an app saved, and where, and what it takes itself: one that never started has
+# saved nothing. A file with two names counts once, one with a hole of 1 GB by what it
+# takes, and what a link leads to, and what is mounted there, not at all. Of a folder that
+# is closed to SAM it says so by "At least", and leaves it closed. An app that was removed
+# has only what it saved. A link in the place of its home is no folder to open. `size` shows
+# the space that the library sets between a number and its unit, which does not break a
+# line, as any other.
 takes = ['''
 format = 1
 ''', '''
@@ -544,27 +545,28 @@ Name=App
 ''', '''
 fill() { head -c $1 /dev/urandom >"$2"; }
 size() { "$0" "$@" size $app | sed "s/$(printf '\302\240')/ /g"; }
-add App.AppImage; size
+json() { size --json | sed 's/:[0-9]\{7\}\([,}]\)/:N\1/g'; }
+link() { mv $at/home home; ln -s "$PWD/home" $at/home; json; rm $at/home; mv home $at/home; }
+add App.AppImage; fill 7000000 $at/app/more; size
 mkdir -p $at/home/.in/at; fill 5000000 $at/home/.in/one; ln $at/home/.in/one $at/home/two
-truncate -s 1G $at/home/hole; fill 9000000 big; ln -s "$HOME/big" "$HOME" $at/home
-size --json | sed 's/:[0-9]\{7\},/:N,/'
+truncate -s 1G $at/home/hole; fill 9000000 big; ln -s "$HOME/big" "$HOME" $at/home; json; link
 unshare -Urm /bin/sh -c 'mount -t tmpfs none $2/home/.in/at; cp big $2/home/.in/at; "$0" --json size $1' "$0" $app $at |
     grep -o '"all":true.*"saved":5[0-9]\{6\},' | cut -c 1-10
 mkdir -m 0 $at/home/closed; size; stat -c %a $at/home/closed; size --json | grep -o '"all":[a-z]*'
-"$0" remove $app --keep-data; size
-mv $at/home home; ln -s "$PWD/home" $at/home; size; "$0" size appimage-no-1
+"$0" remove $app --keep-data; size; link; "$0" size appimage-no-1
 ''', '''
-sam-jail: The app saved nothing
-{"data":{"all":true,"path":"{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home","saved":N,"says":"5.0 MB"},"ok":true}
+Files this app saved: Nothing, and 7.0 MB for the app itself
+{"data":{"all":true,"path":"{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home","saved":N,"says":"5.0 MB, and 7.0 MB for the app itself","unpacked":N},"ok":true}
+{"data":{"all":true,"path":"","saved":null,"says":"Nothing, and 7.0 MB for the app itself","unpacked":N},"ok":true}
 "all":true
-Files this app saved: At least 5.0 MB
+Files this app saved: At least 5.0 MB, and 7.0 MB for the app itself
 {root}/takes/.local/share/sam-jail/apps/appimage-app-1/home
 0
 "all":false
 SAM removed the app appimage-app-1 and kept what it saved
 Files this app saved: At least 5.0 MB
 {root}/takes/.local/share/sam-jail/apps/appimage-app-1/home
-sam-jail: The app saved nothing
+{"data":{"all":true,"path":"","saved":null,"says":"Nothing","unpacked":null},"ok":true}
 sam-jail: SAM has no app appimage-no-1
 ''']
 
@@ -605,7 +607,7 @@ SAM removed the app appimage-app-1
 # A drive in what the app saved that never answers. Who ends SAM's count there, as the
 # window does once the person leaves the page, ends the system's tool with it: nobody
 # waits for the drive any more. Else SAM itself ends it after 30 seconds, and says that it
-# could not count.
+# could not count. It has a number for the app itself only where the tool came to that first.
 waits = ['''
 format = 1
 ''', '''
@@ -633,17 +635,18 @@ print("the tool waits", asks.poll(20_000) != [])
 sam.terminate()
 print("code", sam.wait(), "and the tool ended", ends(), flush=True)
 start = time.monotonic()
-subprocess.run(count)
+says, path = subprocess.run(count, stdout=subprocess.PIPE, text=True).stdout.splitlines()
 print("after 30 seconds", 29 < time.monotonic() - start < 40, "the tool ended", ends())
+print(says.split(", and ")[0], path, sep="\n")
 END
 add App.AppImage; mkdir -p $at/home/drive
 unshare -Urm python3 waits.py "$0" $app $at/home/drive
 ''', '''
 the tool waits True
 code -15 and the tool ended True
+after 30 seconds True the tool ended True
 Files this app saved: SAM could not count them
 {root}/waits/.local/share/sam-jail/apps/appimage-app-1/home
-after 30 seconds True the tool ended True
 ''']
 
 # An uninstall takes every app, with what an add that was ended left, and the
