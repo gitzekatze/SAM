@@ -95,6 +95,8 @@ fn a_start_goes_through_no_link_in_the_apps_folder_with_32_bit_calls_only_for_a_
         fs::write(folder.join("permissions.toml"), permissions).unwrap();
         let (id, appimage) = (AppId::new(name).unwrap(), appimage.clone());
         let record = Record {
+            format: 1,
+            check: String::new(),
             id,
             appimage,
             fingerprint: fingerprint.clone(),

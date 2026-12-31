@@ -627,6 +627,8 @@ impl Prepared {
         let (marked, was) = was.unzip();
         let marked = marked.unwrap_or_default();
         Record {
+            format: 1,
+            check: String::new(),
             id: id.clone(),
             appimage: self.appimage.clone(),
             fingerprint: self.fingerprint.clone(),
@@ -1178,6 +1180,11 @@ fn waited(
     }
 }
 
+// What failed around the unpack box, as SAM built it or waited for it.
+fn box_failed(e: io::Error) -> Error {
+    apps::failed(format!("SAM's unpack box: {e}"))
+}
+
 // The unpack box (see the top of this file) for the AppImage copy `image`
 // and the empty folder `out`, under `limits`, the box in which `tool`
 // unpacks: Bubblewrap's command, which starts `program` by SAM's helper
@@ -1224,15 +1231,14 @@ pub fn unpack_box(
         memory: Some(limits.memory.max(floor)),
         file_size: Some(limits.file_size),
     };
-    let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
-    let (report, write) = io::pipe().map_err(fail)?;
+    let (report, write) = io::pipe().map_err(box_failed)?;
     let tasks = 64 + 4 * thread::available_parallelism().map_or(1, |n| n.get());
     let tasks = tasks.to_string();
     let mut inside = b.helper(write)?;
     let (mut more, mut run, mut sam) = (vec!["--write", OUT], None, None);
     if itself {
         more.extend(["--tasks", &tasks]);
-        sam = Some(b.stays(&mut inside, false).map_err(fail)?.0);
+        sam = Some(b.stays(&mut inside, false).map_err(box_failed)?.0);
         (b.wrap, run) = group(limits.memory, &tasks).unwrap_or_default();
     }
     let more = more.iter().chain(&["--"]).chain(program);
@@ -1288,9 +1294,8 @@ pub fn unpack(
         Tool::Itself => vec![IMAGE, "--appimage-extract"],
         Tool::Inspection => vec![boxes::HELPER, "--look", IMAGE, OUT],
     };
-    let fail = |e: io::Error| Error::Failed(format!("SAM's unpack box: {e}"));
     if matches!(tool, Tool::Bsdtar | Tool::Dwarfsextract) {
-        new_private_folder(out.join("app")).map_err(fail)?;
+        new_private_folder(out.join("app")).map_err(box_failed)?;
     }
     let copy = File::open(image).map_err(|e| failed(image, e))?;
     // dwarfsextract maps the image, from `offset` on, which its box's
@@ -1305,7 +1310,7 @@ pub fn unpack(
     };
     let itself = tool == Tool::Itself;
     let mut watch = Watch {
-        out: open_folder(out, 0).map_err(fail)?,
+        out: open_folder(out, 0).map_err(box_failed)?,
         limits,
         next: Instant::now(),
         lost: 0,
@@ -1317,7 +1322,7 @@ pub fn unpack(
         _ => Stdio::null(),
     };
     let streams = command.stdin(input).stdout(Stdio::null());
-    let mut child = streams.stderr(Stdio::piped()).spawn().map_err(fail)?;
+    let mut child = streams.stderr(Stdio::piped()).spawn().map_err(box_failed)?;
     // The box keeps what it was handed; SAM's own copies close now.
     drop(command);
     let (errors, (tx, rx)) = (child.stderr.take(), mpsc::channel());
@@ -1329,7 +1334,7 @@ pub fn unpack(
         within = watch.look();
         within.is_err()
     });
-    let status = status.map_err(fail)?;
+    let status = status.map_err(box_failed)?;
     // Its errors end when the last process in the box has ended. SAM waits
     // for that, so that nothing writes there any more, but only so long: where
     // Bubblewrap ended before it let the box's first process go on, that one

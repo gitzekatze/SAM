@@ -279,6 +279,45 @@ write*. *Add a Folder…* adds one, at first for reading only. Switched off, it 
 list, and you can switch it on again. *Remove* at the end of its line takes it off the
 list, where a narrow window shows an ×. That never deletes the folder itself.
 
+### All your visible folders at once
+
+*Add My Visible Folders…*, right below, adds each folder that you see in your home today,
+for reading only. SAM asks once and names them all. Then each has a line of its own, with
+its switch and its two choices, and one *Undo* takes them all back. What the app has
+already stays as it is.
+
+Together these are nearly all your files, also the hidden ones inside these folders. An
+app with the network can send them to anyone. If the app needs only one or two folders,
+use *Add a Folder…*.
+
+SAM leaves the folders below out. After your yes it names up to five and counts the rest:
+
+- **A drive, a network folder, and a folder with one of them inside,** as what lies there
+  is not part of your home.
+- **A folder that is empty or holds only empty folders.** A closed encrypted folder looks
+  like that, and so does the place of a drive that is not connected. Once you open it, an
+  app that runs sees at once what is in it, and may even be able to change it. That also
+  holds for what you [open or connect](#start-and-close-an-app) later inside a folder that
+  the app has.
+- **A link,** as it leads somewhere else.
+- **A folder that SAM shows to no app,** such as `~/snap`.
+- **Some folders that are switched off:** each of your own, and of the usual ones, such as
+  Documents, those that SAM proposed for the app. A folder with one of these inside stays
+  out, too. Switch them on in the list if you want them.
+
+The first three you can add one by one with *Add a Folder…*. The other usual folders come
+along, also where they are empty or their switch is off. The question names each before
+your yes. SAM adds at most 50 folders at once.
+
+Not included are hidden folders, files that lie directly in your home, and a folder that
+you make later. Press the button again to add what is new since. That also brings back a
+folder of your own that you took off the list with *Remove*, so switch it off instead if it
+should stay out.
+
+If SAM refuses one of these folders later, for example because a link to your keys leads
+into it by then, the app does not start. SAM names the folder. Switch it off, and the
+app starts again.
+
 ### Several apps at once
 
 *Several Apps*, at the top of the window, shows all sandboxed apps at once. In a narrow
@@ -370,6 +409,9 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
   list. There you can switch it on again, and SAM looks anew at where it leads.
   `folder:PATH=remove` takes it off the list, too. Neither deletes the folder
   itself.
+- `sam-jail set appimage-example-1 visible_folders=read-only` adds
+  [all your visible folders at once](#all-your-visible-folders-at-once), and always
+  asks. It takes no other value, and no other change beside it.
 - The last line above changes two apps at once. Where such a change needs your
   yes, SAM asks one question for all, and each line of it names the apps that get
   something new. It also asks before two or more apps get *Sandboxes of its own*, as

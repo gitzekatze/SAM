@@ -115,6 +115,8 @@
 // as set does for apps, but no app is in `apps`: `undo` and `redo` hold the group's name and
 // a text of what it held, and set takes one behind the other and --where, too. "like" with
 // "group:NAME" gives apps of the group the settings that they had then, and always asks.
+// visible_folders=read-only, alone, adds each folder that the person sees in the home and
+// the app lacks, by the key of that folder, and always asks (apps::set).
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
 // or with N of the Nth last, up to 5. size counts what the app saved in its private home,
@@ -718,7 +720,8 @@ fn page<'a>(rows: impl Iterator<Item = &'a Value>) -> Vec<String> {
 //
 // Behind --where come the same apps and settings again, each setting with the value
 // that it must still have for SAM to change it. Any slip there makes it None too, as
-// SAM would else not compare what the caller wants compared.
+// SAM would else not compare what the caller wants compared, and so does a word that
+// stands for settings: "like", and the one for all visible folders.
 fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a>>> {
     let preset = |name: &str| name.starts_with("preset:");
     if let Some(at) = words.iter().position(|word| *word == "--where") {
@@ -732,11 +735,12 @@ fn changes<'a>(first: &'a str, words: &[&'a str]) -> Option<Vec<apps::Changes<'a
             (app.0.clone(), keys)
         };
         let has = |(key, value): &(&str, &str)| !value.is_empty() || apps::takes_text(key);
+        let sets = |is| has(is) && !matches!(is.0, "like" | apps::VISIBLE);
         let right = !preset(first)
             && all.iter().map(named).eq(still.iter().map(named))
             && still
                 .iter()
-                .all(|app| app.2.is_empty() && app.1.iter().all(|is| is.0 != "like" && has(is)));
+                .all(|app| app.2.is_empty() && app.1.iter().all(sets));
         for (app, still) in all.iter_mut().zip(still) {
             app.2 = still.1;
         }

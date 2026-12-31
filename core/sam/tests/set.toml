@@ -29,7 +29,8 @@
 # of its own, types an answer to its question, and shows how SAM asked for that,
 # and its exit code. `unused` ends the row where somebody listens on the socket it
 # names in the computer's own folder, before the row removes one that a killed
-# test left there.
+# test left there. `fills` makes folders with a file in each, and `visible` is the word for
+# all folders that the person sees in the home, which here holds a folder "appdir", too.
 tools = '''
 exec 2>&1
 app=appimage-app-1 two=appimage-two-1 three=appimage-three-1 four=appimage-four-1
@@ -61,6 +62,8 @@ other() { python3 ask.py "$0" $app yes true "$@" >said || cat said; }
 typed() { line=$1; shift; line=$line python3 ask.py "$0" $app "$@" -; }
 stored() { python3 stored.py $at/permissions.toml $1; }
 each() { for one in "$@"; do python3 stored.py $apps/$one/permissions.toml; done; }
+visible=visible_folders=read-only
+fills() { for one in "$@"; do mkdir -p "$one"; echo >"$one/file"; done; }
 led() { grep ^granted $at/record.toml; }
 preset() { of=preset:$1; shift; python3 ask.py "$0" "$of" "$@"; }
 forget() { of=preset:$1; shift; verb=remove python3 ask.py "$0" "$of" "$@"; }
@@ -309,7 +312,7 @@ Menu Entries
 Always
     Its AppImage: [Harmless] read its AppImage, "{root}/page/App.AppImage"
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH, and with remove takes it off this list. The key launch.arguments takes options for each start, and variable:NAME the value of the variable NAME.
-ready False {root}/page/App.AppImage {root}/page/App.AppImage 30
+ready False {root}/page/App.AppImage {root}/page/App.AppImage 31
 "folder:/var/no\u001b\u202e\nne" "folder:"
 Network access, Open the file manager, Documents, Passwords & keyring, /var/no\u{1b}\u{202e}\nne, Game controllers
 appimage-app-1 (review): App
@@ -383,7 +386,7 @@ add; tells | grep -c proposal
 echo "format = 2" >$at/record.toml; tells
 ''', '''
 think-twice
-without a line: folder:
+without a line: folder: visible_folders
 network.access ['', 'think-twice'] The internet, your local network and services on this computer.
 files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
 desktop.saved_logins ['', 'dangerous'] Your keyring or KWallet. The app can read and change every password in it.
@@ -630,6 +633,7 @@ in Your files and passwords
 - folder:/a | /a
 - folder:{root}/areas/bin | "~/bin"; SAM shows the extra folder "{root}/areas/bin" read-only, because it is "{root}/areas/bin", from which other programs load files or run commands
 - folder: | no choice
+- visible_folders | no choice
 in Your computer
 - desktop.wayland | Shows its windows, apart from other apps
 - desktop.gpu | Fast graphics, for games, films and web pages
@@ -980,6 +984,267 @@ files.folders_off=['/a'] format=1
 folder:{root}/listed/a | read-only | some-access | read "{root}/listed/a" | A folder beside those above. |  | some-access | think-twice
 folder:{root}/listed/b | off | refused | place rule 2: the extra folder "{root}/listed/b", which leads to "{root}/listed/.ssh", is "{root}/listed/.ssh", an entry at the top of the home whose name starts with a dot; SAM never shows those | A folder beside those above, which leads to "{root}/listed/.ssh" now. |  | refused | refused
 {"data": {"answer": "refused-place"}, "error": "place rule 2: the extra folder \"{root}/listed/b\", which leads to \"{root}/listed/.ssh\", is \"{root}/listed/.ssh\", an entry at the top of the home whose name starts with a dot; SAM never shows those", "ok": false}
+"ok":true
+''']
+
+# All folders that the person sees in the home come by one word: Documents and the like by
+# their own switch, wherever user-dirs.dirs has them and also empty, and any other by its
+# path. SAM stores these and nothing of the home itself, so a folder made later is in none.
+# It always asks, as its line on all of them together is "Think twice", and names each
+# folder that is new; one that is on keeps its level. After the yes it names what it left
+# out. `undo` takes all back in one step, and `redo` gives the same folders again. Where
+# nothing is new, that is the error.
+visible = ['''
+format = 1
+files.user_folders.downloads = "read-write"
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fills Downloads Work a=b .hidden snap; mkdir -p Dokumente .config; ln -s Work link
+echo 'XDG_DOCUMENTS_DIR="$HOME/Dokumente"' >.config/user-dirs.dirs
+add; ask no true $visible; stored; does $visible; stored; led
+echo; turn no; stored; fills Later; turn no; stored
+echo; ask yes true $visible; ask no true $visible
+''', '''
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/visible/Dokumente" now
+- [Some access] read "{root}/visible/Work"
+- [Some access] read "{root}/visible/a=b"
+- [Some access] read "{root}/visible/appdir"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+files.user_folders.downloads=read-write format=1
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Harmless] read your Documents folder, which leads to "{root}/visible/Dokumente" now
+- [Some access] read "{root}/visible/Work"
+- [Some access] read "{root}/visible/a=b"
+- [Some access] read "{root}/visible/appdir"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"note": "SAM left out \"link\", \"snap\". Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder"}
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "files.user_folders.documents=read-only", "folder:{root}/visible/Work=read-only", "folder:{root}/visible/a=b=read-only", "folder:{root}/visible/appdir=read-only"], "undo": ["appimage-app-1", "files.user_folders.documents=off", "folder:{root}/visible/Work=remove", "folder:{root}/visible/a=b=remove", "folder:{root}/visible/appdir=remove"]}, "ok": true}
+files.extra_folders=[{'path': '{root}/visible/Work', 'access': 'read-only'}, {'path': '{root}/visible/a=b', 'access': 'read-only'}, {'path': '{root}/visible/appdir', 'access': 'read-only'}] files.user_folders.documents=read-only files.user_folders.downloads=read-write format=1
+granted = ["{root}/visible/Dokumente", "{root}/visible/Downloads", "{root}/visible/Work", "{root}/visible/a=b", "{root}/visible/appdir"]
+
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "files.user_folders.documents=off", "folder:{root}/visible/Work=remove", "folder:{root}/visible/a=b=remove", "folder:{root}/visible/appdir=remove"], "undo": ["appimage-app-1", "files.user_folders.documents=read-only", "folder:{root}/visible/Work=read-only", "folder:{root}/visible/a=b=read-only", "folder:{root}/visible/appdir=read-only"]}, "ok": true}
+files.user_folders.downloads=read-write format=1
+{"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "files.user_folders.documents=read-only", "folder:{root}/visible/Work=read-only", "folder:{root}/visible/a=b=read-only", "folder:{root}/visible/appdir=read-only"], "undo": ["appimage-app-1", "files.user_folders.documents=off", "folder:{root}/visible/Work=remove", "folder:{root}/visible/a=b=remove", "folder:{root}/visible/appdir=remove"]}, "ok": true}
+files.extra_folders=[{'path': '{root}/visible/Work', 'access': 'read-only'}, {'path': '{root}/visible/a=b', 'access': 'read-only'}, {'path': '{root}/visible/appdir', 'access': 'read-only'}] files.user_folders.documents=read-only files.user_folders.downloads=read-write format=1
+
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/visible/Later"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"note": "SAM left out \"link\", \"snap\". Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder"}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+{"data": null, "error": "There is no other folder in your home that SAM can add. SAM left out \"link\", \"snap\". Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder", "ok": false}
+''']
+
+# What SAM leaves out, by name: a mounted place, and a folder with one in it, however deep,
+# as a drive or a network folder is another thing than the home; a closed vault or a share
+# that is not connected, which is an empty folder then, or one with only empty folders in it,
+# also here however deep; one with so many empty folders that SAM gives up before it finds
+# the file; one that it cannot read; a folder that a place rule refuses, here as the keys lie
+# in it; a link; and a name that is no valid text. It names five of them at most, says how
+# many more there are, and gives the reasons in one sentence that is true for each. A line
+# break and a sign that turns text around are written out in the question.
+unseeing = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fills .drive drive outer dots/ssh "$(printf '\377')" "$(printf 'a\nb\342\200\256')"
+fills "deep$(printf '/d%.0s' $(seq 500))"
+mkdir -p vault NAS/photos outer/in mnt/nas/music; ln -s outer link; ln -s dots/ssh .ssh; add
+unshare -Urm /bin/sh -c 'for at in drive outer/in mnt/nas/music; do mount --bind .drive $at; done
+    python3 ask.py "$0" appimage-app-1 yes true visible_folders=read-only' "$0"
+rm -r "$(printf '\377')" deep dots .ssh; fills locked; chmod 0 locked; ask yes true $visible
+chmod 700 locked
+''', '''
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/unseeing/a\nb\u{202e}"
+- [Some access] read "{root}/unseeing/appdir"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"note": "SAM left out \"NAS\", \"deep\", \"dots\", \"drive\", \"link\", and 4 more. Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder"}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/unseeing/drive"
+- [Some access] read "{root}/unseeing/outer"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"note": "SAM left out \"NAS\", \"link\", \"locked\", \"mnt\", \"vault\". Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder"}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+''']
+
+# The way to the home may hold a link of the system's, as /home does on Fedora Atomic. No
+# folder in the home counts as a link for that, and one that is on is still known.
+atomic = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fills Work Own; add; ln -s "$HOME" "$HOME.link"; export HOME="$HOME.link"
+ask no true "folder:$HOME/Own=read-only"; ask yes true $visible
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/atomic/Work"
+- [Some access] read "{root}/atomic/appdir"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"data": {"app": "appimage-app-1"}, "ok": true}
+''']
+
+# Nothing that is on gets less, and nothing comes over a no that SAM knows of. A folder that
+# is on stays as it is, also where another path leads to it, and is not in the question, but
+# one around it is. One of the person's own that is off stays off, and so does one around it,
+# also where the other was named by another path. A folder that SAM proposed for the app and
+# that is off is such a no, too, wherever user-dirs.dirs has it. What the person took off the
+# list is none, nor is any other folder such as Documents that is off (`visible`).
+noes = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Categories=TextEditor;
+''', '''
+fills Own Same Shut Projects/private Other/deep Media/Papers inner/on
+mkdir -p .config Dokumente; ln -s Same same; ln -s Other/deep way
+echo 'XDG_DOCUMENTS_DIR="$HOME/Media/Papers"' >.config/user-dirs.dirs; add
+ask yes true "folder:$PWD/Own=read-write" "folder:$PWD/same=read-only" "folder:$PWD/inner/on=read-write" >/dev/null
+ask no true "folder:$PWD/Shut=listed" "folder:$PWD/Projects/private=listed" "folder:$PWD/way=listed"
+ask yes true $visible; stored
+echo; echo 'XDG_DOCUMENTS_DIR="$HOME/Dokumente"' >.config/user-dirs.dirs
+ask no true "folder:$PWD/Projects/private=remove"; ask yes true $visible
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/noes/appdir"
+- [Some access] read "{root}/noes/inner"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"note": "SAM left out \"Dokumente\", \"Media\", \"Other\", \"Projects\", \"Shut\", and 1 more. Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder"}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+files.extra_folders=[{'path': '{root}/noes/Own', 'access': 'read-write'}, {'path': '{root}/noes/same', 'access': 'read-only'}, {'path': '{root}/noes/inner/on', 'access': 'read-write'}, {'path': '{root}/noes/appdir', 'access': 'read-only'}, {'path': '{root}/noes/inner', 'access': 'read-only'}] files.folders_off=['{root}/noes/Projects/private', '{root}/noes/Shut', '{root}/noes/way'] format=1
+
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let the App Do This? [Allow] These are the folders that you see in your home today.
+With this change, appimage-app-1 may
+- [Some access] read "{root}/noes/Media"
+- [Some access] read "{root}/noes/Projects"
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
+{"note": "SAM left out \"Dokumente\", \"Other\", \"Shut\", \"way\". Each is a link, a drive, switched off, never shown to apps or looks empty, or holds such a folder"}
+{"data": {"app": "appimage-app-1"}, "ok": true}
+''']
+
+# SAM adds 50 folders at once at most. Of more it adds none, and says how many there are and
+# what helps.
+fifty = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+for n in $(seq 50); do fills Work-$n; done
+add; ask no true $visible; stored; rm -r Work-50; ask yes true $visible | grep -c '^- .Some access. read "'
+stored | grep -o "'access': 'read-only'" | wc -l; ask no true $visible
+''', '''
+{"data": null, "error": "Your home has 51 folders that SAM could add, and SAM adds at most 50 at once. Add the ones that the app needs with \"Add a Folder\u2026\"", "ok": false}
+format=1
+50
+50
+{"data": null, "error": "There is no other folder in your home that SAM can add", "ok": false}
+''']
+
+# Each of several apps gets the folders that it lacks, in one question, and SAM leaves out
+# an app that has them all. Where the network comes after the folders, SAM asks about it as
+# always.
+together = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fills Work; add; add Two; ask no true "folder:$PWD/Work=read-only"
+ask yes true $two $visible; echo $?; each $app $two
+ask no true "folder:$PWD/Work=remove"; ask yes true $two $visible; echo $?
+ask no true network.access=full
+''', '''
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let These Apps Do This? [Allow] These are the folders that you see in your home today.
+With this change, the apps named in each line may
+- [Some access] read "{root}/together/Work": appimage-two-1
+- [Some access] read "{root}/together/appdir": appimage-app-1, appimage-two-1
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network: appimage-app-1, appimage-two-1
+{"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "folder:{root}/together/appdir=remove", "appimage-two-1", "folder:{root}/together/Work=remove", "folder:{root}/together/appdir=remove"]}, "ok": true}
+0
+files.extra_folders=[{'path': '{root}/together/Work', 'access': 'read-only'}, {'path': '{root}/together/appdir', 'access': 'read-only'}] format=1
+files.extra_folders=[{'path': '{root}/together/Work', 'access': 'read-only'}, {'path': '{root}/together/appdir', 'access': 'read-only'}] format=1
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Let These Apps Do This? [Allow] SAM leaves out appimage-two-1: There is no other folder in your home that SAM can add
+These are the folders that you see in your home today.
+With this change, the apps named in each line may
+- [Some access] read "{root}/together/Work": appimage-app-1
+- [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network: appimage-app-1
+{"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: There is no other folder in your home that SAM can add"], "undo": ["appimage-app-1", "folder:{root}/together/Work=remove"]}, "ok": true}
+3
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] use every network, and services on this computer
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+''']
+
+# That word is no setting: SAM takes it only for reading, alone, and for an app that it has,
+# and stores nothing of it. A new app's page refuses it, too (ask.toml).
+alone = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+fills Work; add; preset One no true
+{
+    for word in visible_folders=read-write visible_folders=off "$visible desktop.gpu=true" "$visible $visible"; do
+        ask no true $word
+    done
+    preset One no true $visible
+} | sed 's/ It can set .*//'
+for still in $visible visible_folders=off; do
+    ask no true $visible --where $app $still | grep -o '"answer": "[a-z-]*"'
+done
+stored; held One
+''', '''
+{"data": {"preset": "One"}, "ok": true}
+{"data": null, "error": "SAM can set no \"visible_folders\".
+{"data": null, "error": "SAM can set no \"visible_folders\".
+{"data": null, "error": "SAM can set no \"visible_folders\".
+{"data": null, "error": "SAM can set no \"visible_folders\".
+{"data": null, "error": "SAM can set no \"visible_folders\".
+"answer": "usage"
+"answer": "usage"
+format=1
+format=1
+''']
+
+# A folder that a place rule refuses only later, here as a link leads the keys there, stops
+# the app, whatever else it has. So SAM says first what helps, and then which folder it is.
+stops = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+start() { "$0" --json run $app 2>/dev/null | grep -o -e '"error":.*' -e '"ok":true'; }
+fills Work; add; ask yes true $visible >/dev/null; start; ln -s Work .keys; start
+ask no true "folder:$PWD/Work=off"; start
+''', '''
+"ok":true
+"error":"place rule 2: to start the app, switch this folder off for it: the extra folder \"{root}/stops/Work\" is \"{root}/stops/Work\", where \"{root}/stops/.keys\" leads, which may hold keys; SAM never shows those","ok":false}
+{"data": {"app": "appimage-app-1"}, "ok": true}
 "ok":true
 ''']
 

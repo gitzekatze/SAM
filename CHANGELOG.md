@@ -65,6 +65,15 @@ words.
   reaches it, and whether that one is Read-only or Read & write. An older copy of
   this new SAM can read neither the settings of an app with a folder that is off nor
   a preset with one.
+- "Add My Visible Folders…", below "Add a Folder…", adds each folder that you see in
+  your home today to an app, for reading only, after one question that names them all.
+  Each then has a line of its own, and one Undo takes them all back. Hidden folders,
+  drives and links stay out, and so do folders of your own that are empty or switched
+  off. On the command line it is `sam-jail set ID visible_folders=read-only`.
+  [The guide](docs/guide.md#all-your-visible-folders-at-once) says what to consider
+  before.
+- Where SAM refuses a folder of an app only at a start, it now says first what helps:
+  to switch this folder off for the app.
 - You can save the settings of an app as a preset with a name of your own, and
   give them to other apps: under "My Presets" on an app's page and under "Several
   Apps". The page of a new app applies a preset, too. "My Presets" in the menu shows
