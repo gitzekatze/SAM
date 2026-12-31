@@ -826,7 +826,7 @@ that takes it from there agrees to whatever file lies there.
    | No window appears | X11 / XWayland |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
-   | You do not find a file that you saved in it | The folder that you chose, with "Read & write". Without it, a file saved to Documents, for example, lies in [the app's private home](#see-what-an-app-saved). One saved to `/tmp` is gone once the app closes |
+   | You do not find a file that you saved in it | The folder that you chose, with "Read & write". If it is off, a file saved to Documents, for example, lies in [the app's private home](#see-what-an-app-saved). One saved to `/tmp` is gone once the app closes |
    | It finds no printer | Desktop services. If that is on, the app may have a print window of its own, which often finds none in the sandbox: save as a PDF there, and print that with another program |
    | It does not find your camera | Webcam. If that is on, start the app again while the camera is plugged in |
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
