@@ -208,10 +208,10 @@ notice. An app that opens the camera itself, as most do, still gets it.
 
 | Key | Name in SAM | In a few words | Rating |
 |---|---|---|---|
-| `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | The folder's path | read: Harmless; change: Some access |
+| `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | The folder's path | read: Harmless; change: Some access; [with the network](#all-folders) both Think twice |
 | `files.opened_files` | Files you open with the app | Each file that you hand to it | read: Harmless; change: Some access |
 | `desktop.saved_logins` | Passwords & keyring | Can read and change every password | Dangerous |
-| `folder:PATH` | The folder's path | The folder's path | read: Some access; change: Think twice |
+| `folder:PATH` | The folder's path | The folder's path | read: Some access; change: Think twice; [with the network](#all-folders) both Think twice |
 
 The values of folders and files are `off`, `read-only` and `read-write`.
 
@@ -290,18 +290,23 @@ You add these yourself:
 
 ### All folders
 
-A folder gets a higher rating in two cases:
+A folder gets a higher rating in three cases:
 
 - It is Dangerous where it lies in `/root` or `/var`, which belong to the
   system and its administrator. `/var/home`, `/var/mnt` and `/var/srv` are
   excepted, as some systems keep people's own folders there.
 - It is at least "Think twice" where it leads to another place than the one
   that you agreed to, because a link on the way changed.
+- It is at least "Think twice" where the app also has "Network access", as the app
+  can then send the files in it to anyone. The folder's line says so. When you turn
+  the network on for an app that has folders, SAM's question names each of them again,
+  and is Dangerous where one of them is. Other ways out, such as "Open links without
+  asking", do not change a folder's rating.
 
 SAM also asks, whatever the rating, before it gives an app a new folder by a path
 that leads to another place, as a link does, and names that place. This does not
 hold for [your folders](#your-folders), such as Documents: SAM names the place
-there too, but gives such a folder without a question. Nor does it hold where only
+there too, but does not ask for that reason alone. Nor does it hold where only
 the way to your home is a link of the system's, as on Fedora Atomic.
 
 Some folders are never shown to an app, and some are shown read-only although

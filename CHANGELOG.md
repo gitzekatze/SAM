@@ -159,6 +159,10 @@ words.
   [the guide](docs/guide.md#update-an-app) says.
 - SAM rates "Passwords & keyring" as Dangerous, whatever else the app may do, as the app
   can then read and change every password that your programs keep there.
+- Where an app has the network, SAM now rates each of its folders at least "Think twice",
+  as the app can send the files in it to anyone. SAM asks before such an app gets a
+  folder, and names the app's folders when you turn the network on.
+  [Permissions](docs/permissions.md#all-folders) says more.
 - An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
   permission, for example an editor that starts compilers. It can change nothing
   there, but reach a program that listens there. The permission is rated "Think

@@ -1340,9 +1340,9 @@ as your fonts, has none.
 
 | Rating | What has it |
 |---|---|
-| **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
-| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own, unless the system refuses them to an app without SAM; 32-bit programs |
-| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; *Open the file manager* without the network; sandboxes of its own where the system refuses them to an app without SAM, as Ubuntu does; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Harmless** | Reading a user folder, without the network, or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
+| **Some access** | Changing a user folder, or reading another folder, both without the network; changing files you open; graphics card; sound and microphone; game controllers; sandboxes of its own, unless the system refuses them to an app without SAM; 32-bit programs |
+| **Think twice** | Changing another folder; any folder of an app that also has the network, as it can send the files to anyone; all of `/usr`; the network; X11; the camera; screen sharing; *Open the file manager* without the network; sandboxes of its own where the system refuses them to an app without SAM, as Ubuntu does; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; the SSH agent; saved passwords, for which SAM adds a line of its own where the app can also send them away (with the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
@@ -1364,9 +1364,9 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
 - **Adding an app:** always, whatever the ratings. SAM lists what the app may
   do, the riskiest last. What is *Dangerous* takes the word "yes" in full.
 - **Changing a setting:** where the app could do something new that is rated
-  *Think twice* or *Dangerous*, also only together with another setting, or would
-  get a new folder whose path leads to another place, unless it is one of your
-  user folders. SAM stores what is rated lower, or takes something away, without a
+  *Think twice* or *Dangerous*, also only together with another setting, as a folder is
+  with the network, or would get a new folder whose path leads to another place, unless
+  it is one of your user folders. SAM stores what is rated lower, or takes something away, without a
   question. Launch arguments and variables count as new with each change of their
   text, and the question shows the whole text. To take away a variable, or all launch
   arguments, needs no question either, also where they protect you, such as a proxy or an
