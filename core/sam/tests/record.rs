@@ -182,16 +182,15 @@ fn a_record_is_read_for_its_own_folder_only() {
          `id`, `appimage`, `x86_32`, `terminal`, `own_names`, `granted`, \
          `name`, `proposed`, `changed`, `adding`, `removed`, `fingerprint`"
     );
-    let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let another = format!("{at}: the app id \"other\" {ignored}");
     let line = |n: u8, why: &str| format!("{at}: the record, line {n}: {why}");
     let unsafe_id = "the app ID is not a safe name; the record is ignored";
+    // One in a newer format is a row of ask.toml ("kept").
     let changed = [
-        (1, "id = '../../victim'", line(2, unsafe_id)),
-        (1, "id = 'other'", another),
-        (1, "", line(1, "missing field `id`")),
-        (1, "id = 'app'\nroot = '/'", unknown),
-        (2, "id = 'app'\nroot = '/'", other),
+        ("id = '../../victim'", line(2, unsafe_id)),
+        ("id = 'other'", another),
+        ("", line(1, "missing field `id`")),
+        ("id = 'app'\nroot = '/'", unknown),
     ];
     // The record of a SAM that kept none of these yet.
     let newer = "terminal = true\nown_names = [\"org.example.App\"]\nname = \"App\"\n\
@@ -201,8 +200,8 @@ fn a_record_is_read_for_its_own_folder_only() {
     fs::write(&file, older).unwrap();
     assert_eq!(unsealed(Record::read(&home, &id).unwrap()), next);
     let rest = written.split_once("\nid = \"app\"\n").unwrap().1;
-    for (format, text, said) in changed {
-        fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();
+    for (text, said) in changed {
+        fs::write(&file, format!("format = 1\n{text}\n{rest}")).unwrap();
         assert_eq!(Record::read(&home, &id).unwrap_err().to_string(), said);
     }
 }

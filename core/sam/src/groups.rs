@@ -47,8 +47,8 @@ struct Stored {
 fn parse(home: &Path, name: &str, text: &str) -> Result<Group, Error> {
     let Ok(mut group) = crate::format_1::<Stored>("", text) else {
         return Err(failed(format!(
-            "SAM cannot use your group {}: it is damaged, or a newer SAM saved it. Delete it \
-             before you save another by this name",
+            "SAM cannot use your group {}. If a newer SAM saved it, use that one again. Else it is \
+             damaged: delete it before you save another by this name",
             quoted(name)
         )));
     };

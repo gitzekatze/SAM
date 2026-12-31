@@ -221,8 +221,8 @@ groups True
 # says why, also one that is only offered, and one that is on but not there says
 # that. A row says whether almost every app has it, so that the window can name what
 # else is on. The setting that hides other menu entries gives the app nothing, so it has
-# no rating. Settings changed outside SAM are shown as they are now, and a broken app has
-# none.
+# no rating. Settings changed outside SAM are shown as they are now, and an app that
+# a newer SAM wrote has none.
 page = ['''
 format = 1
 network.access = "full"
@@ -317,9 +317,9 @@ ready False {root}/page/App.AppImage {root}/page/App.AppImage 31
 Network access, Open the file manager, Documents, Passwords & keyring, /var/no\u{1b}\u{202e}\nne, Game controllers
 appimage-app-1 (review): App
     X11 / XWayland: true
-appimage-app-1 (broken): appimage-app-1
-    SAM cannot read what it stored of this app: "{root}/page/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
-broken False   0
+appimage-app-1 (newer sam): appimage-app-1
+    A newer SAM wrote this, so use that one again: "{root}/page/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1
+newer-sam False   0
 
 
 sam-jail: SAM has no app appimage-none-1
@@ -1698,7 +1698,7 @@ appimage-app-1 (ready): App
 {"data": {"answer": "review"}, "error": "The settings of appimage-app-1 were changed
 desktop.gpu=True files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 {"data": {"app": "appimage-app-1"}, "ok": true}
-sam-jail: SAM cannot read what it stored of this app: "{root}/held/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+sam-jail: A newer SAM wrote this, so use that one again: "{root}/held/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record is in format 2; this SAM reads format 1
 files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] format=1
 ''']
 
@@ -1846,11 +1846,11 @@ echo; ask no '"$0" set appimage-app-1 appimage-two-1 desktop.sound=true </dev/nu
 ''', '''
 Let These Apps Do This? [Allow] SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.
 SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
-SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: "{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+SAM leaves out appimage-three-1: A newer SAM wrote this, so use that one again: "{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml": the record is in format 2; this SAM reads format 1
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
 With this change, the apps named in each line may
 - [Think twice] read your typing in all X11 apps, capture and control them: appimage-four-1
-{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: \"{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "SAM leaves out appimage-none-1: SAM has no app appimage-none-1"], "running": 1, "undo": ["appimage-four-1", "desktop.x11=off"]}, "ok": true}
+{"data": {"apps": ["appimage-four-1"], "left_out": ["SAM leaves out appimage-app-1: appimage-app-1 is running (maybe only in the system tray). Close it first, then change what it may do.", "SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.", "SAM leaves out appimage-three-1: A newer SAM wrote this, so use that one again: \"{root}/leaves/.local/share/sam-jail/apps/appimage-three-1/record.toml\": the record is in format 2; this SAM reads format 1", "SAM leaves out appimage-none-1: SAM has no app appimage-none-1"], "running": 1, "undo": ["appimage-four-1", "desktop.x11=off"]}, "ok": true}
 3
 format=1
 format=1
@@ -2417,7 +2417,7 @@ nothing is changed
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 
 > SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
-> SAM leaves out appimage-three-1: SAM cannot read what it stored of this app: "{root}/views/.local/share/sam-jail/apps/appimage-three-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+> SAM leaves out appimage-three-1: A newer SAM wrote this, so use that one again: "{root}/views/.local/share/sam-jail/apps/appimage-three-1/record.toml": the record is in format 2; this SAM reads format 1
 > SAM leaves out appimage-none-1: SAM has no app appimage-none-1
 
 sam-jail: SAM leaves out appimage-two-1: The settings of appimage-two-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-two-1`.
@@ -2554,7 +2554,8 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.toml
 # All presets, each by its name with what it turns on, as an app's page tells it.
 # Other programs can write such a file. So what no preset holds counts for nothing,
 # and goes with the next change. One that SAM cannot use says why, spoils no other,
-# and changes in no byte; only a yes replaces or deletes it. Of a link SAM deletes
+# and changes in no byte; only a yes replaces or deletes it. Of one that a newer SAM
+# wrote it says to use that SAM again. Of a link SAM deletes
 # the link. What has no name of a preset is none, and through a link in the place of
 # the folder SAM reads, writes and deletes nothing. No app may have that folder.
 shelf = ['''
@@ -2571,7 +2572,7 @@ network.access = "full"
 desktop = { x11 = true, gpu = true }
 files.extra_folders = [{ path = "/var/none", access = "read-only" }]
 END
-printf 'format = 1\nhome = true\n' >$presets/Broken.toml
+printf 'format = 1\nhome = true\n' >$presets/Broken.toml; echo "format = 2" >$presets/Newer.toml
 { echo "format = 1"; head -c 65536 /dev/zero | tr '\0' '#'; } >$presets/Large.toml
 ln -s Good.toml $presets/Link.toml; cp $presets/Good.toml $presets/.x.toml; cp $presets/Good.toml $presets/Good.7
 "$0" presets | short
@@ -2602,6 +2603,7 @@ Your files and passwords
         There is no folder "/var/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 SAM cannot use your preset "Large": not a regular file of at most 64 KiB
 SAM cannot use your preset "Link": Too many levels of symbolic links (os error 40)
+SAM cannot use your preset "Newer": A newer SAM wrote this, so use that one again: the permissions file is in format 2; this SAM reads format 1
 "Zero"
 
 Broken | True |  | 0
@@ -2614,6 +2616,9 @@ Large | True |  | 0
 -
 -
 Link | True |  | 0
+-
+-
+Newer | True |  | 0
 -
 -
 Zero | False |  | 16
@@ -2684,7 +2689,7 @@ Office appimage-app-1 appimage-three-1 appimage-two-1 6
 
 Office appimage-app-1 appimage-three-1 appimage-two-1 6
 {"data": {"answer": "review"}, "error": "The settings of appimage-two-1 were changed
-{"data": null, "error": "SAM cannot read what it stored of this app
+{"data": {"answer": "newer-sam"}, "error": "A newer SAM wrote this,
 {"data": null, "error": "SAM has no app appimage-none-1", "ok": false}
 {"data": null, "error": "SAM has no app appimage-none-1", "ok": false}
 Office appimage-app-1 appimage-three-1 appimage-two-1 6
@@ -2993,7 +2998,7 @@ Start options stay as they are
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 {"data": null, "error": "This app is in no group of that name", "ok": false}
 {"data": null, "error": "\"../Office\" is no name for a preset
-{"data": null, "error": "SAM cannot use your group \"Office\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+{"data": null, "error": "SAM cannot use your group \"Office\". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name", "ok": false}
 desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/own', 'access': 'read-only'}] files.folders_off=['/old'] format=1 launch.arguments=--other network.access=full
 ''']
 
@@ -3035,26 +3040,26 @@ echo; group Broken no $app; group Newer no $app; group Large no $app; "$0" remov
 "$0" set group:Good "secret = 1" --where group:Good "$none"; "$0" set group:Good "$none" --where group:Good "secret = 1"
 cksum $presets/[BLNO]*.group | cmp - sums && echo "all are as before"
 cmp $at/permissions.toml was && echo "the app is as before"
-echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -c1-49
+echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -d. -f1
 ''', '''
 {"data": {"apps": [], "group": "Good", "left_out": [], ...
-SAM cannot use your group "Broken": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Broken". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
 Good appimage-app-1 appimage-two-1 0
-SAM cannot use your group "Large": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
-SAM cannot use your group "Link": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Large". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
+SAM cannot use your group "Link". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
 Mine appimage-app-1 1
-SAM cannot use your group "Newer": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
-SAM cannot use your group "Odd level": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
-SAM cannot use your group "Odd part": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
-SAM cannot use your group "Odd setting": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
-SAM cannot use your group "Odd value": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+SAM cannot use your group "Newer". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
+SAM cannot use your group "Odd level". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
+SAM cannot use your group "Odd part". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
+SAM cannot use your group "Odd setting". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
+SAM cannot use your group "Odd value". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
 
-{"data": null, "error": "SAM cannot use your group \"Broken\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
-{"data": null, "error": "SAM cannot use your group \"Newer\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
-{"data": null, "error": "SAM cannot use your group \"Large\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "ok": false}
+{"data": null, "error": "SAM cannot use your group \"Broken\". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name", "ok": false}
+{"data": null, "error": "SAM cannot use your group \"Newer\". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name", "ok": false}
+{"data": null, "error": "SAM cannot use your group \"Large\". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name", "ok": false}
 SAM removed the app appimage-two-1
-sam-jail: SAM cannot use your group "Good": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
-sam-jail: SAM cannot use your group "Good": it is damaged, or a newer SAM saved it. Delete it before you save another by this name
+sam-jail: SAM cannot use your group "Good". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
+sam-jail: SAM cannot use your group "Good". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
 all are as before
 the app is as before
 
@@ -3065,12 +3070,12 @@ Delete This Group? [Delete] SAM deletes your group "Link". Its apps stay as they
 Delete This Group? [Delete] SAM deletes your group "Newer". Its apps stay as they are.
 {"data": {"apps": [], "group": "Newer", "left_out": [], "redo": [], "undo": []}, "ok": true}
 Good appimage-app-1 0
-SAM cannot use your group "Large": it is damaged,
+SAM cannot use your group "Large"
 Mine appimage-app-1 1
-SAM cannot use your group "Odd level": it is dama
-SAM cannot use your group "Odd part": it is damag
-SAM cannot use your group "Odd setting": it is da
-SAM cannot use your group "Odd value": it is dama
+SAM cannot use your group "Odd level"
+SAM cannot use your group "Odd part"
+SAM cannot use your group "Odd setting"
+SAM cannot use your group "Odd value"
 ''']
 
 # SAM saves no group that it could not read again: one byte more than 64 KiB, and it

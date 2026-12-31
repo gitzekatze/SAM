@@ -8,5 +8,5 @@
   {"name": "Quiet", "says": "", "risk": "harmless", "areas": [], "rows": []}
 ], "groups": [
   {"name": "Mine", "says": "", "apps": ["appimage-example-1"], "changes": {"appimage-example-1": 1}},
-  {"name": "Old", "says": "SAM cannot use your group \"Old\": it is damaged, or a newer SAM saved it. Delete it before you save another by this name", "apps": [], "changes": {}}
+  {"name": "Old", "says": "SAM cannot use your group \"Old\". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name", "apps": [], "changes": {}}
 ]}}

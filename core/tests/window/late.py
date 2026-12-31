@@ -13,6 +13,10 @@ from screen import (
     write, wrong,
 )
 
+# What the window says after an add of stand-in.sh, whose app has a name that seems to end
+# SAM's quotes.
+updated = 'SAM updated "Example\\”"'
+
 # Without the toolkit's animations the way back ends in another order. The
 # toolkit asks the desktop first: GDK_DEBUG has it read the file.
 run("mkdir", "-p", "home/.config/gtk-4.0")
@@ -430,15 +434,16 @@ for name in "/home/u/own for all 3 apps: 1 of 3", f"Example of {three}, /home/u/
 
 # SAM would change none of them while all run, so nothing there works. Of two that call
 # themselves the same it says which is which. They stand one after the other then. What an app
-# calls itself stands in quotes as a whole, also where that ends as SAM's own words do.
+# calls itself stands in quotes as a whole, also where that seems to end them and goes on
+# as SAM's own words do.
 busy = json.loads(json.dumps(many))
 for app in busy["data"]["apps"][19:22]:
     app["running"] = True
 busy["data"]["apps"][21]["name"] = f"Example of {one}"
-busy["data"]["apps"][20]["name"] = f"Example of {two} ({two})"
+busy["data"]["apps"][20]["name"] = f"Example of {two}” ({two})"
 write("stand-in/list.json", json.dumps(busy))
 key("F5")
-twice = f'"Example of {one}" ({one}), "Example of {one}" ({three}), "Example of {two} ({two})"'
+twice = f'"Example of {one}" ({one}), "Example of {one}" ({three}), "Example of {two}\\” ({two})"'
 see(f"SAM leaves these out until you close them: {twice}")
 grey = " for all 3 apps", ", Documents: ", applies
 sets = lambda part: has(part, "SENSITIVE") and any(name in part.get_name() for name in grey)
@@ -967,7 +972,7 @@ key("Escape")
 gone("Create Sandbox")
 run("stand-in/sam-jail-gui", "new")
 press("Create Sandbox")
-see('SAM updated "Example"')
+see(updated)
 waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print(f"{since():6.1f} ok   nanoseconds before the yes on a page:", waited)
 assert waited > 5e8
@@ -975,14 +980,16 @@ assert run("cat", "stand-in/answer") == b"yes\n"
 top("<b> & _x")
 see("Said after")
 
-# That goes where SAM can tell no more what the app may do.
+# That goes where SAM can tell no more what the app may do, as a newer SAM wrote it. The
+# page calls it no damaged app, and offers no update, which SAM would refuse.
 replies = open("stand-in/info.json").read()
-broken = json.loads(replies)
-broken["data"].update(state="broken", rows=[])
-write("stand-in/info.json", json.dumps(broken))
+newer = json.loads(replies)
+newer["data"].update(state="newer-sam", says="Use that one", rows=[])
+write("stand-in/info.json", json.dumps(newer))
 key("F5")
-at("Damaged:")
-gone("Said after")
+at("Use that one")
+see("Newer SAM needed")
+none("Said after", "Update from a File…")
 write("stand-in/info.json", replies)
 key("F5")
 top("<b> & _x")
@@ -1143,7 +1150,7 @@ see("SAM adds the app")
 key("Escape")
 see("AppImages found")
 run("rm", "stand-in/slow")
-see('SAM updated "Example"')
+see(updated)
 time.sleep(1)  # More than a page takes to come.
 see("AppImages found")
 none("Launch")
@@ -1188,7 +1195,7 @@ key("Escape")
 press(update)
 see("SAM still adds another app. Open this one after that.")
 run("rm", "stand-in/slow")
-see('SAM updated "Example"')
+see(updated)
 time.sleep(1)  # More than a question takes to come.
 none("It is about this", "A question")
 
@@ -1209,7 +1216,7 @@ count("Dismiss", 1)  # The message that this note took the place of has an × to
 press("Dismiss")
 gone("SAM looks at the app")
 run("rm", "stand-in/slow")
-see('SAM updated "Example"')
+see(updated)
 waited = int(run("cat", "stand-in/given")) - int(run("cat", "stand-in/asked"))
 print(f"{since():6.1f} ok   nanoseconds before the yes:", waited)
 assert waited > 5e8
@@ -1318,7 +1325,7 @@ run("stand-in/sam-jail-gui", "unrated")
 see("missing field `rating`")
 answer("Close", "Return")
 assert run("cat", "stand-in/answer") == b"no\n"
-gone('SAM updated "Example"')
+gone(updated)
 
 # An AppImage may unpack itself only after a yes, and SAM says why. No page goes on
 # as if SAM were at work behind that question.
@@ -1326,7 +1333,7 @@ run("stand-in/sam-jail-gui", "other")
 see("It asks")
 gone("SAM unpacks the app")
 press("Unpack")
-see('SAM updated "Example"')
+see(updated)
 
 # The page of an app, with the keyboard alone, in a window so low that the page
 # scrolls. Markup in the app's name is shown as it is. The page opens while the
@@ -1416,7 +1423,7 @@ top("<b> & _x")
 see("Said after")
 
 # Who went to another page after that yes stays there.
-gone('SAM updated "Example"')
+gone(updated)
 run("touch", "stand-in/slow")
 press(update)
 press("Allow")
@@ -1424,21 +1431,21 @@ gone("A question")
 key("F10 Up Up Up Up Return")
 see("New preset")
 run("rm", "stand-in/slow")
-see('SAM updated "Example"')
+see(updated)
 time.sleep(1)  # More than a page takes to come.
 see("New preset")
 gone("Said after")  # The app's page. The toolkit still tells of a page that another one replaced.
 
 # So does who turned to the other page before that yes, and the page that was open on this
 # one.
-gone('SAM updated "Example"')
+gone(updated)
 run("touch", "stand-in/late")
 press(update)
 view("Several Apps")
 see("Search apps")
 run("rm", "stand-in/late")
 press("Allow")
-see('SAM updated "Example"')
+see(updated)
 time.sleep(1)  # More than a page takes to come.
 see("Search apps")
 view("One App")
@@ -1544,7 +1551,7 @@ see("Log of appimage-example-1")
 time.sleep(1)  # More than a page takes to go.
 key("Escape")
 press("Create Sandbox")
-see('SAM updated "Example"')
+see(updated)
 at("No fence")
 
 # The keyboard comes back from the message of a failed start, though the page is
@@ -1635,7 +1642,7 @@ rests("Allow")
 run("rm", "stand-in/late")
 below, above = rests("Allow", 2)
 twice("Allow", above, below)
-see('SAM updated "Example"')
+see(updated)
 time.sleep(1)  # More than a second yes takes.
 see("Allow", lambda part: button(part, "Allow", True))
 press("Cancel")
@@ -1662,7 +1669,7 @@ gone("Less safe")
 # SAM cannot use, one message tells.
 press(update)
 press("Allow")
-see('SAM updated "Example"')
+see(updated)
 press("Remove…")
 press("Allow")
 see("SAM removed appimage-example-1")

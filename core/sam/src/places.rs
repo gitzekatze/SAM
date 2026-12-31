@@ -690,11 +690,11 @@ impl Host {
                 let Some(how) = how.filter(|h| rule > 1 || *h != "lies in") else {
                     continue;
                 };
-                let how = format!("{how}, by another path,");
+                let how = format!("{how}, by another path, {}", p.named);
                 if rule == 4 {
-                    return Ok(Some(format!("{how} {}", p.named)));
+                    return Ok(Some(how));
                 }
-                return never(rule, what, &how, p);
+                return never(rule, what, &how);
             }
         }
         Ok(None)
@@ -845,15 +845,14 @@ impl Host {
                 let entry = self.home.join(top);
                 let how = related(real, &entry).unwrap_or("lies in");
                 let entry = quoted(entry);
-                let why = format!("{what} {how} {entry}, {why}; SAM never shows those");
-                return refuse(2, why);
+                return never(2, what, &format!("{how} {entry}, {why}"));
             }
         }
-        if let Some((key, how)) = first(&self.keys, real) {
-            return never(2, what, how, key);
+        if let Some(how) = first(&self.keys, real) {
+            return never(2, what, &how);
         }
-        if let Some((own, how)) = first(&self.own, real) {
-            return never(3, what, how, own);
+        if let Some(how) = first(&self.own, real) {
+            return never(3, what, &how);
         }
         let app = Path::new(crate::run::APP);
         if let Some(how) = related(real, app) {
@@ -876,8 +875,8 @@ impl Host {
         let real = real_path(path)?;
         let what = leads(what, path, &real);
         self.common(&what, &real)?;
-        if let Some((place, how)) = first(&self.system, &real).filter(|_| !self.in_drives(&real)) {
-            return never(5, &what, how, place);
+        if let Some(how) = first(&self.system, &real).filter(|_| !self.in_drives(&real)) {
+            return never(5, &what, &how);
         }
         // The very folder judged, or none where it does not exist.
         let fd = match open_plain(&real) {
@@ -899,7 +898,7 @@ impl Host {
             read_only_because: None,
             fd,
         };
-        let rule_4 = first(start, &shown.real).map(|(p, how)| format!("{how} {}", p.named));
+        let rule_4 = first(start, &shown.real);
         if let Some(how) = rule_4.or(alias).filter(|_| access == Access::ReadWrite) {
             let why = format!("SAM shows {what} read-only, because it {how}");
             shown.access = Access::ReadOnly;
@@ -993,10 +992,8 @@ impl Host {
         way.extend(ids(&up).map_err(fail)?);
         let alias = self.aliased(&what, &real, &way, start)?;
         let devices = first(&self.devices, &real).filter(|_| !self.in_drives(&real));
-        let devices = devices.map(|(p, how)| (6, format!("{how} {}", p.named)));
-        let start = first(start, &real).map(|(p, how)| format!("{how} {}", p.named));
-        let start = start.or(alias).map(|how| (4, how));
-        if let Some((rule, how)) = devices.or(start) {
+        let start = first(start, &real).or(alias).map(|how| (4, how));
+        if let Some((rule, how)) = devices.map(|how| (6, how)).or(start) {
             let why = format!("{what} {how}; SAM never hands in files from there");
             return refuse(rule, why);
         }
@@ -1428,11 +1425,11 @@ fn related(p: &Path, q: &Path) -> Option<&'static str> {
     }
 }
 
-// The first of `places` that `real` is, holds or lies in, and how.
-fn first<'a>(places: &'a [Place], real: &Path) -> Option<(&'a Place, &'static str)> {
-    places
-        .iter()
-        .find_map(|p| Some((p, related(real, &p.real)?)))
+// How `real` is related to the first of `places` that it is, holds or lies in, with
+// that place as named.
+fn first(places: &[Place], real: &Path) -> Option<String> {
+    let how = |p: &Place| Some(format!("{} {}", related(real, &p.real)?, p.named));
+    places.iter().find_map(how)
 }
 
 // The place as named, and where it leads when that is elsewhere.
@@ -1448,9 +1445,7 @@ fn refuse<T>(rule: u8, reason: String) -> Result<T, Error> {
     Err(Error::Refused { rule, reason })
 }
 
-// Rule `rule`'s refusal of `what`, which is, holds or lies in (`how`)
-// `place`.
-fn never<T>(rule: u8, what: &str, how: &str, place: &Place) -> Result<T, Error> {
-    let place = &place.named;
-    refuse(rule, format!("{what} {how} {place}; SAM never shows those"))
+// Rule `rule`'s refusal of `what`, for `how` it is related to a place (first()).
+fn never<T>(rule: u8, what: &str, how: &str) -> Result<T, Error> {
+    refuse(rule, format!("{what} {how}; SAM never shows those"))
 }

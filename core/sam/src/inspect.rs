@@ -150,9 +150,9 @@ pub fn clean(text: &str, most: usize) -> String {
 }
 
 // The app's name `name`, as SAM puts it into quotes: with an apostrophe for each
-// sign that could seem to end them, straight, curly or like one of these.
+// sign that could seem to end them (QUOTES).
 pub fn unquoted(name: &str) -> String {
-    name.replace(|c: char| "\"“”„‟″＂".contains(c), "'")
+    name.replace(|c: char| crate::QUOTES.contains(c), "'")
 }
 
 // What the app's files tell. An Electron app counts as using all that

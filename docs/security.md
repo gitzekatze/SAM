@@ -1474,6 +1474,11 @@ does not start until you have looked at its settings with
 What it proposed for the app it then forgets, as something else may have
 written it, until you add the AppImage again.
 
+Where a newer SAM wrote the record or the settings in a format that this one does
+not know, nothing is damaged. The app does not start here, `review` confirms nothing,
+and SAM says to use the newer SAM again. It does not advise to remove the app, as
+that deletes what the app saved.
+
 **Limits.** A program of your account that aims at SAM can compute the checksum
 too. The checksum does not cover the unpacked app: SAM does not check at a
 start whether a program outside every box changed it. An app in its box cannot,
@@ -1520,8 +1525,8 @@ in the record, so the app does not start any more, also where the removal was
 stopped half-way. To end such a removal, run the same command again. Unless the
 command itself holds your answer, SAM asks again, and you can still keep what
 the app saved. SAM keeps nothing where the settings were changed outside SAM and
-you have not confirmed them, or where it cannot read them: it says so, and
-offers only to delete all.
+you have not confirmed them, or where it cannot read them: it first says
+why and what helps, and offers only to delete all.
 
 Kept files may hold logins, so it matters who gets them. SAM gives them to an
 AppImage only with your yes to a question that says so, or with a script's yes
