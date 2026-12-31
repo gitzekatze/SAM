@@ -659,8 +659,8 @@ with Mouse() as mouse:
     see("Launch arguments", typed, "neither of the two fields was hit")
     mouse.clicks(name._replace(width=20), store)
     time.sleep(1)  # More than a line takes to fold.
-    all_of_it = lambda part: part.do("Text", "GetSelection", "(i)", 0) == (0, 5)
-    see("Name", lambda part: part.get_role_name() != "label" and all_of_it(part), "the text is marked")
+    marked_text = lambda _: fields()[1].do("Text", "GetSelection", "(i)", 0) == (0, 5)
+    see("sam-jail-gui", marked_text, "the text is marked")
     holds(proxy, "TOKEN", secret)
     mouse.clicks(store)
     see(f'"{proxy}"')
