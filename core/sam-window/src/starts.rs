@@ -1,11 +1,13 @@
 // The start options of an app: the launch arguments, and the variables that it gets at each
 // start. SAM has a setting for each. The window shows those of an app as one line of its list
-// (panel.rs), with the fields that change them below its explanation.
+// (panel.rs), with the fields that change them above its explanation.
 //
 // Their text may be a password. So it stands in the list of its own app and in SAM's question,
 // and nowhere else: it goes to sam-jail as a line on its input, not as an argument, which
 // other users of the computer could read (call::until()), no message repeats it, no step holds
-// it (undo.rs), and the input method learns nothing from the fields.
+// it (undo.rs), and the input method learns nothing from the fields. What is selected in a
+// field, as after the Tab key led there, the toolkit offers as the clipboard of the middle
+// mouse button, which another program can read.
 //
 // The window judges nothing that a person types there: SAM says what it takes.
 
@@ -70,24 +72,19 @@ pub fn joined<'a, D: Deserializer<'a>>(from: D) -> Result<Vec<Row>, D::Error> {
         let texts = rows.iter().map(|row| (row.key.clone(), row.value.clone()));
         // One that is set has the rating of all.
         let one = rows.iter().max_by_key(|row| on(row));
-        all.extend(one.map(|one| {
-            Row {
-                key: KEY.into(),
-                title: "Start options".into(),
-                line:
-                    "Options and variables that the app gets at each start, such as --disable-gpu \
-                   or QT_SCALE_FACTOR=1.5."
-                        .into(),
-                short: "Options and variables for each start".into(),
-                value: match words.len() {
-                    0 => String::new(),
-                    many => format!("{many} set"),
-                },
-                words: words.join("; "),
-                apps: app.into(),
-                starts: texts.collect(),
-                ..Row::clone(one)
-            }
+        all.extend(one.map(|one| Row {
+            key: KEY.into(),
+            title: "Start options".into(),
+            line: "The app gets them at each start.".into(),
+            short: "Options and variables for each start".into(),
+            value: match words.len() {
+                0 => String::new(),
+                many => format!("{many} set"),
+            },
+            words: words.join("; "),
+            apps: app.into(),
+            starts: texts.collect(),
+            ..Row::clone(one)
         }));
     }
     Ok(all)
@@ -129,13 +126,13 @@ pub fn fields(
         } else {
             let arguments = field("Launch arguments", says);
             all.append(&arguments);
+            let says = "No password here: others on this computer can read launch arguments.";
+            all.append(&text(says, &["sam-dim"]));
             let says = "Environment variables. An empty value takes one away.";
             all.append(&text(says, &[]));
             fields.push((None, arguments));
         }
     }
-    let says = "No password here: others on this computer can read launch arguments.";
-    all.append(&text(says, &["sam-dim"]));
     let store = ask::button("_Store…", "");
     store.set_widget_name(&named("store", KEY));
     store.set_halign(gtk::Align::Start);
@@ -165,7 +162,7 @@ pub fn fields(
         let new = to.into_iter().filter(|one| !now.contains(one));
         let new: Vec<String> = new.flat_map(<[_; 2]>::from).collect();
         match new.is_empty() {
-            _ if twice => main.toast("Two variables have the same name"),
+            _ if twice => main.toast("Each variable needs a name of its own"),
             true => main.toast("Nothing to store"),
             false => set("store", KEY, &[], &serde_json::json!(new).to_string()),
         }

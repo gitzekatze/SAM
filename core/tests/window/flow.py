@@ -734,7 +734,7 @@ for texts, then, *held in (
     ({1: "TOKEN", 2: secret}, "Allow", proxy, "TOKEN", secret, "", ""),
     ({3: "LANG", 4: "de"}, "Allow", proxy, "LANG", "de", "TOKEN", secret, "", ""),
     # Two variables can swap their names, but not have the same one.
-    ({1: "TOKEN"}, "Two variables have the same name", proxy, "TOKEN", "de", "TOKEN", secret, "", ""),
+    ({1: "TOKEN"}, "Each variable needs a name of its own", proxy, "TOKEN", "de", "TOKEN", secret, "", ""),
     ({3: "LANG"}, "Allow", proxy, "LANG", secret, "TOKEN", "de", "", ""),
     ({0: proxy}, "Nothing to store", proxy, "LANG", secret, "TOKEN", "de", "", ""),
 ):

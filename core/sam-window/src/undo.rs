@@ -323,7 +323,6 @@ impl Main {
                 Some(false) => format!("Undone: {}", main.what(&title, apps)),
                 Some(true) => format!("Done again: {}", main.what(&title, apps)),
             };
-            says += &starts::gone(&done.redo);
             if done.running > 0 {
                 says += ". What is running stays as it was";
                 if let Some((forth, mut rest)) = old {
@@ -332,6 +331,8 @@ impl Main {
                     }
                 }
             }
+            // Last, as a long message loses its end (Main::says()).
+            says += &starts::gone(&done.redo);
             // Nothing brings back a group that SAM could not use, but it is deleted.
             let changed = group || !done.undo.is_empty();
             let (back, is) = (done.undo, done.redo);

@@ -106,18 +106,20 @@ impl Line<'_> {
     }
 
     // The apps by how it stands for them, by their places in the table: what goes furthest
-    // comes first.
+    // comes first. Of start options each text counts, but only the words come out.
     fn who(&self) -> Vec<(String, Vec<usize>)> {
-        let mut all: Vec<((usize, String), Vec<usize>)> = vec![];
+        let mut all: Vec<(_, Vec<usize>)> = vec![];
         for (at, cell) in self.cells.iter().enumerate() {
-            let how = stands(*cell);
+            let how = (stands(*cell), cell.map(|cell| &cell.starts));
             match all.iter_mut().find(|one| one.0 == how) {
                 Some(one) => one.1.push(at),
                 None => all.push((how, vec![at])),
             }
         }
-        all.sort_by_key(|one| usize::MAX - one.0 .0);
-        all.into_iter().map(|((_, how), who)| (how, who)).collect()
+        all.sort_by_key(|((how, _), _)| usize::MAX - how.0);
+        all.into_iter()
+            .map(|((how, _), who)| (how.1, who))
+            .collect()
     }
 }
 

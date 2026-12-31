@@ -617,7 +617,9 @@ impl List<'_> {
         if one.key == starts::KEY {
             turned.set_child(Some(&text(&now, &["sam-dim"])));
             let (set, each) = (self.set, self.each);
-            opened.append(&starts::fields(self.fields, one, self.main, set, each));
+            // Above SAM's rating, which has the whole text: a yes waits for the end of the line
+            // alone (ask::gate), and the keyboard comes from the button here.
+            opened.prepend(&starts::fields(self.fields, one, self.main, set, each));
         }
         let whole = column(0, &[&line, &opened]);
         if self.asks.is_some() && level(one) > Some(1) {
