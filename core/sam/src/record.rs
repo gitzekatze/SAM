@@ -182,14 +182,14 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
-    // Always 1, as format_1 reads no other.
+    // Always 1: format_1 reads no other, and sealed() stores no other.
     pub format: u32,
     // The check that the file held when SAM read it. It proves nothing by itself:
     // kept() compares it, and write() stores a new one, whatever stands here.
     // Missing in a record of a SAM that knew no check yet: it fits nothing.
     #[serde(default)]
     pub check: String,
-    #[serde(deserialize_with = "any_id")]
+    #[serde(deserialize_with = "safe_id")]
     pub id: AppId,
     pub appimage: PathBuf,
     pub x86_32: bool,
@@ -223,12 +223,12 @@ pub struct Record {
     pub fingerprint: Fingerprint,
 }
 
-// The ID as a record holds it, which may be any text: Record::read, the only one
-// to read a record, refuses it where it is not the ID of the record's folder. An
-// AppId has no Deserialize of its own, or any text could pass for a safe ID
-// elsewhere too.
-fn any_id<'de, D: Deserializer<'de>>(id: D) -> Result<AppId, D::Error> {
-    String::deserialize(id).map(AppId)
+// The ID that a record holds, if it is a safe name: so every AppId is one, whoever
+// reads the record. Whether it is also the ID of the record's folder, Record::read
+// looks at.
+fn safe_id<'de, D: Deserializer<'de>>(id: D) -> Result<AppId, D::Error> {
+    let why = "the app ID is not a safe name; the record is ignored";
+    AppId::new(&String::deserialize(id)?).map_err(|_| serde::de::Error::custom(why))
 }
 
 // The ID of each app below `home`, by its folder alone.
@@ -246,7 +246,8 @@ impl Record {
     // Reads the record of the app `id` from its folder below `home`. It
     // fails when the record is missing, not a regular file of its own (a
     // link is refused), not well formed, in another format, holds an
-    // unknown key, or names another ID; the last error says "is not a safe
+    // unknown key or an ID that is no safe name (safe_id()), or names
+    // another ID than its folder; the last error says "is not a safe
     // name or does not match the file name; the record is ignored". It does
     // not look at whether the check fits.
     pub fn read(home: &Path, id: &AppId) -> Result<Record, Error> {
@@ -345,6 +346,7 @@ impl Record {
     // look changed.
     pub(crate) fn sealed(&self, permissions: &str) -> Result<Record, Error> {
         let mut sealed = self.clone();
+        sealed.format = 1;
         sealed.check.clear();
         let fields = serde_json::to_string(&sealed).map_err(crate::apps::failed)?;
         sealed.check = hex(&Sha256::digest(format!("{fields}\0{permissions}")));

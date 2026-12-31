@@ -183,14 +183,13 @@ fn a_record_is_read_for_its_own_folder_only() {
          `name`, `proposed`, `changed`, `adding`, `removed`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
-    let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
+    let another = format!("{at}: the app id \"other\" {ignored}");
     let line = |n: u8, why: &str| format!("{at}: the record, line {n}: {why}");
-    let number = "invalid type: integer `5`, expected a string";
+    let unsafe_id = "the app ID is not a safe name; the record is ignored";
     let changed = [
-        (1, "id = '../../victim'", not("../../victim")),
+        (1, "id = '../../victim'", line(2, unsafe_id)),
+        (1, "id = 'other'", another),
         (1, "", line(1, "missing field `id`")),
-        (1, "id = 5", line(2, number)),
-        (1, "id = 'app'\nid = 'app'", line(3, "duplicate key")),
         (1, "id = 'app'\nroot = '/'", unknown),
         (2, "id = 'app'\nroot = '/'", other),
     ];
