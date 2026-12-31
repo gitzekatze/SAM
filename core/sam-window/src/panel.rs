@@ -910,6 +910,8 @@ fn name(one: &Row, columns: &Columns) -> gtk::Box {
 pub fn opened(more: &[(String, String)], columns: &Columns) -> gtk::Box {
     let all = column(4, &[]);
     let leads = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    // Its indent is a margin (sam.css): the toolkit leaves a padding out of the places that it
+    // tells a screen reader, and the buttons in here would lie too far left there.
     all.set_css_classes(&["caption", "sam-text"]);
     columns.below(TINY, &all, &[("name", &"sam-tiny")]);
     for (name, says) in more {
