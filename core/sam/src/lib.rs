@@ -93,7 +93,8 @@ pub enum Error {
     // why. For an AppImage it does not add, the top of intake.rs names them.
     // A command may need the person's yes first ("needs-yes", sam-jail.rs), or
     // their review of an app's settings ("review", record.rs, run.rs), or its
-    // AppImage added again ("add-again", run.rs); or no box can be built here
+    // AppImage added again ("add-again", run.rs); or a newer SAM wrote what this
+    // one was to read ("newer-sam", format_1()); or no box can be built here
     // ("no-box", no_box()); or SAM does not know the command ("usage",
     // sam-jail.rs).
     Declined { answer: &'static str, why: String },
@@ -130,13 +131,13 @@ pub fn quoted(text: impl AsRef<OsStr>) -> String {
     format!("\"{}\"", escaped(&text.as_ref().to_string_lossy()))
 }
 
-// The same without the quotes, as for what another tool said: each character
 // The signs that look like a double quote, and so could seem to end what SAM puts
 // into quotes: the quotes of Unicode, the double primes and accents that look the
 // same, the ditto mark and the one of Hebrew abbreviations. Not the single ones, as
 // names such as "L’Équipe" have them, nor «, 「 and the like, which look different.
 const QUOTES: &str = "\"“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˶〃״";
 
+// The same without the quotes, as for what another tool said: each character
 // that a person sees stands as it is (log::seen), whatever the compiler's own
 // rule, and any other, which could begin a line, reach past the terminal or
 // turn text around, by its number. A backslash stands before each quote
@@ -144,10 +145,10 @@ const QUOTES: &str = "\"“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺ
 fn escaped(text: &str) -> String {
     let mut shown = String::new();
     for c in text.chars() {
-        match log::seen(c) {
         if c == '\\' || QUOTES.contains(c) {
             shown.push('\\');
         }
+        match log::seen(c) {
             Some(same) if same == c => shown.push(c),
             _ => shown.extend(c.escape_default()),
         }
@@ -167,7 +168,10 @@ fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
 
 // Reads `text`, the file `what`, in format 1: first its key `format`
 // alone, so a file of a newer format says so whatever else it holds, then
-// the whole file, refusing any key or value format 1 does not know.
+// the whole file, refusing any key or value format 1 does not know. A newer
+// format is no damage, and nobody should delete anything for it. So it has an
+// answer of its own ("newer-sam"), which begins with the one thing that helps, as
+// a notification cuts a long text.
 fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
     #[derive(Deserialize)]
     struct Format {
@@ -176,8 +180,14 @@ fn format_1<T: DeserializeOwned>(what: &str, text: &str) -> Result<T, Error> {
     let fail = |e| toml_error(what, text, &e);
     let n = toml::from_str::<Format>(text).map_err(fail)?.format;
     if n != 1 {
-        let why = format!("{what} is in format {n}; this SAM reads format 1");
-        return Err(Error::Failed(why));
+        let why = format!(
+            "A newer SAM wrote this, so use that one again: {what} is in format {n}; this SAM reads \
+             format 1"
+        );
+        return Err(Error::Declined {
+            answer: "newer-sam",
+            why,
+        });
     }
     toml::from_str(text).map_err(fail)
 }

@@ -85,8 +85,8 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         ),
         (
             "May not start",
-            "Show only apps that failed at once when they last started, are damaged, or have a \
-             changed AppImage",
+            "Show only apps that failed at once when they last started, are damaged, need a newer \
+             SAM, or have a changed AppImage",
         ),
     ];
     let are = are.map(|(says, tip)| {
@@ -446,7 +446,7 @@ impl Several {
                 focus(&row);
             }
             let state = &app.state[..];
-            let fails = app.failed || matches!(state, "broken" | "add-again");
+            let fails = app.failed || !matches!(state, "ready" | "review");
             let mut words = vec![&app.name[..], &app.app, &app.shown];
             words.extend(has.map(|row| &row.title[..]));
             let changed = own.iter().any(|row| row.changed);

@@ -74,6 +74,14 @@ words.
   before.
 - Where SAM refuses a folder of an app only at a start, it now says first what helps:
   to switch this folder off for the app.
+- Where a newer SAM wrote an app's record or permissions in a format that yours cannot
+  read, SAM says to use the newer one again. It no longer calls the app damaged or
+  advises to remove it, which would delete what the app saved. The window shows
+  "Newer SAM needed", and scripts get the answer
+  [`newer-sam`](docs/json.md#answers).
+- A file's name or a start option with a curly quote, or another sign that looks like
+  a double quote, can no longer seem to end SAM's sentence early: SAM shows a backslash
+  before it. An apostrophe, as in "L’Équipe", stays as it is.
 - You can save the settings of an app as a preset with a name of your own, and
   give them to other apps: under "My Presets" on an app's page and under "Several
   Apps". The page of a new app applies a preset, too. "My Presets" in the menu shows

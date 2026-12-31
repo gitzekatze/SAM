@@ -32,6 +32,7 @@ fields and codes do not change it, so skip what you do not know.
 | `needs-yes` | The person has not agreed. SAM changed nothing |
 | `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
 | `add-again` | The app's AppImage changed, or the person removed the app and kept its files: `add` it again |
+| `newer-sam` | A newer SAM wrote what is stored of the app: use that SAM again. Do not remove the app, as that deletes what it saved |
 | `refused-place` | A place rule refuses this folder, or this file by this path: `error` says why |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
@@ -71,12 +72,13 @@ window or for people, and may change or go at any time.
 
 - `app` is the app's ID, which the other commands take. `name` is the app's own
   word, so it may be empty or pass for another app's.
-- `state` is `ready`, `review`, `add-again`, or `broken` where SAM cannot use
-  what it stored. `failed` tells whether the app's last start failed by itself within
-  10 seconds, as `soon` does in the reply of `run`. The next start takes that back.
+- `state` is `ready`, `review`, `add-again`, `newer-sam` where only a newer SAM can
+  read what is stored, or `broken` where SAM cannot use that. `failed` tells
+  whether the app's last start failed by itself within 10 seconds, as `soon` does in
+  the reply of `run`. The next start takes that back.
 - `left` is, in `list`, the apps that the person removed and whose files they
-  kept, each with the `state` `add-again`, or `review` or `broken` as above. For such
-  an app `removed` is true in `info`. In
+  kept, each with the `state` `add-again`, or `review`, `newer-sam` or `broken` as
+  above. For such an app `removed` is true in `info`. In
   `remove` and `uninstall` it is whether what the apps saved stays; of
   `uninstall` also whether the presets and groups do. Where it is false but `kept` is
   not empty, these stay all the same, and `error` says so.

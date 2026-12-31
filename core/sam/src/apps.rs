@@ -399,11 +399,11 @@ pub fn locations(
 
 // The app `id`: its ID, its name, its icon's file, whether it runs, and its
 // state: "ready"; "review", where the person looks at its settings first;
-// "add-again", where they add its AppImage again first; or "broken", where SAM
-// cannot use its files. `says` tells why. `path` is its AppImage's exact path,
-// `shown` the same as it may be shown, `terminal` whether it is a terminal
-// program, `failed` whether its last start failed soon (log::fails), and `lost` what
-// its starts that run lack of Landlock (run::lost).
+// "add-again", where they add its AppImage again first; "newer-sam", where only a
+// newer SAM can read its files; or "broken", where SAM cannot use them. `says` tells
+// why. `path` is its AppImage's exact path, `shown` the same as it may be shown,
+// `terminal` whether it is a terminal program, `failed` whether its last start failed
+// soon (log::fails), and `lost` what its starts that run lack of Landlock (run::lost).
 fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
     let (state, says) = match Record::kept(home, id, true) {
         Ok((r, ..)) if r.removed => (
@@ -458,8 +458,8 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 // tells of the entries of others that start its AppImage (menu::others), for
 // which each call reads the menu's entries; and its settings (tell()): the rows,
 // one for each thing it may always do and for each setting, on or off. An app
-// that is broken has no rows, and one that was removed (`removed`) neither HIDE's nor
-// such entries: SAM brought them back itself.
+// whose files SAM cannot read has no rows, and one that was removed (`removed`) neither
+// HIDE's nor such entries: SAM brought them back itself.
 pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
     let id = AppId::there(host.home(), id)?;
     let mut data = app(host.home(), host.runtime(), &id);

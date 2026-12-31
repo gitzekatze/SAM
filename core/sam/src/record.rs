@@ -275,7 +275,10 @@ impl Record {
     // `granted`, which prove nothing and may belong to other grants, and
     // without what SAM `proposed` and the person `changed`, which somebody else
     // may have written. Each error names its file, and for an app that is there,
-    // what to do.
+    // what to do. Where a newer SAM wrote one of them, that is the answer
+    // "newer-sam" (format_1), with no word of removing the app: that deletes what
+    // the app saved. A newer SAM may also have added a key within format 1, which
+    // looks like damage here, so the advice for that names the newer SAM first.
     pub fn kept(
         home: &Path,
         id: &AppId,
@@ -285,18 +288,19 @@ impl Record {
         let file = folder.join("permissions.toml");
         let kept = Record::read(home, id).and_then(|record| {
             let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
-            Ok((
-                record,
-                Permissions::parse(&text).map_err(|e| failed(&file, e))?,
-                text,
-            ))
+            let permissions = Permissions::parse(&text).map_err(|e| match e {
+                Error::Failed(why) => failed(&file, why),
+                newer => newer,
+            })?;
+            Ok((record, permissions, text))
         });
-        let (mut record, permissions, text) = kept.map_err(|e| match folder.exists() {
-            true => Error::Failed(format!(
-                "SAM cannot read what it stored of this app: {e}. Put this right, or remove the \
-                 app, or add its AppImage again under another path, as a new app"
+        let (mut record, permissions, text) = kept.map_err(|e| match e {
+            Error::Failed(why) if folder.exists() => Error::Failed(format!(
+                "SAM cannot read what it stored of this app: {why}. If a newer SAM wrote it, use \
+                 that one again. Else put this right, or remove the app, or add its AppImage again \
+                 under another path, as a new app"
             )),
-            false => e,
+            e => e,
         })?;
         if record.sealed(&text)?.check != record.check {
             if checked {
