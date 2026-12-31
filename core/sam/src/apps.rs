@@ -1233,7 +1233,8 @@ fn wanted<'a>(
 // SAM leaves out. A user folder is its own setting, wherever user-dirs.dirs has it. The home
 // itself is never one of them, so nothing here gives a folder made later.
 //
-// What is on already SAM passes over, as it would lower it. It leaves out by name:
+// What is on already SAM passes over, as it would lower it. It leaves out, and names up to
+// five and counts the rest:
 // - a link, and what a place rule refuses or finds elsewhere than at its own path, as for a
 //   link that somebody has just put there, or for a name that is no valid text;
 // - a mounted place, and what holds one, as a drive or a network folder is not the home. The
@@ -1320,9 +1321,10 @@ fn visible(
 
 // Whether anything but folders lies in the folder `at`, however deep. It follows no link, as a
 // link is such a thing, and enters no mount, as visible() asks only where none is. It gives up
-// after `left` entries, so that a tree of very many empty folders holds nothing up.
+// after `left` entries, so that a tree of very many empty folders holds nothing up. What it
+// cannot read counts as nothing, so that a folder stays out rather than comes in.
 fn used(at: &Path, left: &mut u32) -> bool {
-    for one in fs::read_dir(at).into_iter().flatten().flatten() {
+    for one in readable_in(at) {
         if *left == 0 {
             break;
         }

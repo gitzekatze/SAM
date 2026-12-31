@@ -290,7 +290,7 @@ Together these are nearly all your files, also the hidden ones inside these fold
 app with the network can send them to anyone. If the app needs only one or two folders,
 use *Add a Folder…*.
 
-SAM leaves some folders out, and names them after your yes:
+SAM leaves the folders below out. After your yes it names up to five and counts the rest:
 
 - **A drive, a network folder, and a folder with one of them inside,** as what lies there
   is not part of your home.
