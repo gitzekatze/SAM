@@ -1345,7 +1345,8 @@ as your fonts, has none.
 | **Think twice** | Changing another folder; any folder of an app that also has the network, as it can send the files to anyone; all of `/usr`; the network; X11; the camera; screen sharing; *Open the file manager* without the network; sandboxes of its own where the system refuses them to an app without SAM, as Ubuntu does; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
 | **Dangerous** | Opening links without asking; the SSH agent; saved passwords, for which SAM adds a line of its own where the app can also send them away (with the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
-*Proven by:* `every_permission_has_its_rating`.
+*Proven by:* `every_permission_has_its_rating`, and for folders without the network
+`sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`.
 
 ### What SAM proposes
 
@@ -1367,12 +1368,12 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   *Think twice* or *Dangerous*, also only together with another setting, as a folder is
   with the network, or would get a new folder whose path leads to another place, unless
   it is one of your user folders. SAM stores what is rated lower, or takes something
-  away, without a question. Launch arguments and variables count as new with each change of their
-  text, and the question shows the whole text. To take away a variable, or all launch
-  arguments, needs no question either, also where they protect you, such as a proxy or an
-  option like `--incognito`. The window then names the variables, or says that the launch
-  arguments are gone. Where some of the arguments stay, SAM asks about these, and nothing
-  names the one that went.
+  away, without a question. Launch arguments and variables count as new with each
+  change of their text, and the question shows the whole text. To take away a
+  variable, or all launch arguments, needs no question either, also where they protect
+  you, such as a proxy or an option like `--incognito`. The window then names the
+  variables, or says that the launch arguments are gone. Where some of the arguments
+  stay, SAM asks about these, and nothing names the one that went.
 - **Changing several apps at once:** as for one app, but with one question for all.
   Each of its lines names the apps that it is about, and it names each app that SAM
   leaves out, with the reason. SAM also asks where two or more apps get *Sandboxes of

@@ -173,11 +173,12 @@ fn fewest(entry: &Entry, facts: Option<&Facts>, x11_only: bool) -> Permissions {
 
 // SAM's proposal for the new app of which the look saw `seen`, on `host`, in
 // a session that has X11 and no Wayland (`x11_only`) or any other, and what to
-// tell the person beside it. A user folder that is not there, that a place rule
-// refuses, or that would be rated "Think twice" or worse, as it leads into
-// the system's own, is left out and named: no folder of SAM's own proposal
-// fails the add it is for. An app that says it uses the network and does not get it
-// hears so.
+// tell the person beside it. SAM judges each user folder by itself, without the
+// network, which would make every one "Think twice" and has a line of its own. One
+// that is not there, that a place rule refuses, or that is rated "Think twice" or
+// worse even so, as it leads into the system's own, is left out and named: no folder
+// of SAM's own proposal fails the add it is for. An app that says it uses the network
+// and does not get it hears so.
 pub fn propose(host: &Host, seen: &Seen, x11_only: bool) -> Result<(Asked, Vec<String>), Error> {
     let entry = &seen.entry;
     let mut granted = fewest(entry, seen.facts.as_ref(), x11_only);

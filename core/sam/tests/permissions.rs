@@ -120,12 +120,12 @@ fn every_permission_has_its_rating() {
     ];
     let grants = all.grants("/h".as_ref(), &[], &places.map(String::from));
     // Each rating by its first letter: Harmless, Some access, Think twice,
-    // Dangerous. The folders beside the network (without it: set.toml), then opened files, the network, Wayland, X11,
-    // graphics, sound, the camera, screen sharing, the bus, links unasked, input
-    // methods, the keyring, the keyring with a way out, the SSH agent, media keys,
-    // the file manager, game controllers, all of /usr, nested sandboxes by this
-    // computer's own setting (set.toml, `closed`), the launch arguments and each of the
-    // two variables.
+    // Dangerous. The folders beside the network (without it: set.toml), then opened
+    // files, the network, Wayland, X11, graphics, sound, the camera, screen sharing,
+    // the bus, links unasked, input methods, the keyring, the keyring with a way out,
+    // the SSH agent, media keys, the file manager, game controllers, all of /usr,
+    // nested sandboxes by this computer's own setting (set.toml, `closed`), the launch
+    // arguments and each of the two variables.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
     let set = std::fs::read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
     let nested = if set.is_ok_and(|set| set == b"1\n") {

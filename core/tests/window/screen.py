@@ -975,7 +975,7 @@ def first(may):
         said = [one.split(": ") for one in part.get_name().split(": ", 1)[1].split(". ")]
         things[:] = [thing for _, names in said for thing in names.split(", ")]
         order = [rating for rating in reversed(RATINGS) if rating in known]
-        there = all(any(re.match(says, one.get_name()) for one in parts()) for says in risky)
+        there = all(any(re.fullmatch(says, one.get_name()) for one in parts()) for says in risky)
         return there and [rating for rating, _ in said] == order
 
     see("Risk of these settings: ", fits)

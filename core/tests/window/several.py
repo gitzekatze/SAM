@@ -173,21 +173,22 @@ def comes(name, title, *values):
 
 # The switch beside the name changes both. The keyboard stays there. A message says how
 # many SAM changed, and that is one step. A new change leaves nothing to make again.
-media = every("Media controls")
+controls, changed = "Media controls", "Media controls for 2 apps"
+media = every(controls)
 step("Redo", videos)
 to(media)
 key("space")
-comes(media, "Media controls", "true", "true")
+comes(media, controls, "true", "true")
 message("SAM changed 2 apps: Media controls")
-step("Undo", "Media controls for 2 apps")
+step("Undo", changed)
 step("Redo")
 press("Undo")
-comes(media, "Media controls", "off", "off")
+comes(media, controls, "off", "off")
 for by in "Redo", "Undo":
     bar(by)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at([*lacks, "Everything"][0])  # What stands first on the page.
-step("Redo", "Media controls for 2 apps")
+step("Redo", changed)
 to(media)
 
 # For something risky the question names each app that gets it. A no changes none.
@@ -234,8 +235,8 @@ key("F5")
 see(f"asks, {own}: No access")
 table(*both)
 takes(f"{every(own)}: 1 of 2", "Read & write")
-for id in both:
-    see(id, lambda part: own in part.get_name())
+see(own + '", and send its files to anyone: ' + both[0])
+see(own + '": ' + both[1])
 run("grim", "manager-level.png")
 answer("Cancel", "Escape")
 at(f"{every(own)}: 1 of 2")
@@ -590,9 +591,9 @@ with runs():
     key("space")
     see('SAM changed "asks": Media controls. What is running stays as it was')
 press("Undo")
-comes(media, "Media controls", "off", "off")
+comes(media, controls, "off", "off")
 key("space")
-comes(media, "Media controls", "true", "true")
+comes(media, controls, "true", "true")
 with runs():
     press("Undo")
     see('Undone: Media controls for "asks". What is running stays as it was')
@@ -805,7 +806,7 @@ page("appimage-calm-1")
 # To remove an app is no step, and its message offers none. What a step did to it goes with
 # it, and what the same step did to another app stays. SAM cannot keep what a damaged app
 # saved, so the question has no button for that.
-step("Undo", "Media controls for 2 apps")
+step("Undo", changed)
 press("Remove…")
 see("as SAM cannot keep it for a later add")
 none("Keep Its Files")
