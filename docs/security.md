@@ -1463,11 +1463,12 @@ another file in its place.
 ### A changed AppImage
 
 SAM fetches no updates. When you replace an AppImage by a newer one, the app
-does not start until you add the file again. The app then keeps its settings
-and its private home. SAM works out a new proposal for the new file, but gives
-the app nothing of it: it only shows where the app's settings differ from it,
-and *Set Back…* returns to it, after your yes. As the new file can read and
-change everything the app saved, SAM first says that the content is another, and
+does not start until you add the file again. The app then keeps its private home
+and its settings, unless you hand in a permissions file. Where SAM can look at
+the app's programs, it works out a new proposal for the new file, but gives the
+app nothing of it: it only shows where the app's settings differ from it, and
+*Set Back…* returns to it, after your yes. As the new file can read and change
+everything the app saved, SAM first says that the content is another, and
 advises you to agree only if you replaced the file yourself or know who did. An
 app is never left half old and half new: until such an add has ended well, the
 app does not start.
