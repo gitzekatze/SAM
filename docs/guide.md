@@ -239,6 +239,23 @@ web link can carry data out. It also asks where the app opens a file or a link
 of another kind, as that starts another program. Only the permission "Open links
 without asking" takes these questions away.
 
+### Start an app at login
+
+Put a link to the app's menu entry into your autostart folder:
+
+```sh
+mkdir -p ~/.config/autostart
+ln -s ~/.local/share/applications/sam-appimage-example-1.desktop ~/.config/autostart/
+```
+
+The app then starts in its sandbox at each login. The settings of many desktops can do
+this too, such as *Autostart* in KDE's System Settings. A switch for it in the app itself
+does nothing, as SAM lets no app start itself at login.
+
+To end this, delete the link in `~/.config/autostart`, or take the app out in your
+desktop's settings if you added it there. Do that also when you remove the app: one that
+you add later can get the same ID, and would then start at each login.
+
 ## See and change what an app may do
 
 **In the window:** click the app on the left. On the right you see:
@@ -603,10 +620,10 @@ sam-jail set appimage-example-1 menu.hide_others=off
   `NAME.desktop` to `NAME.sam-ID-NUMBER`, which no menu reads. An entry of the
   system stays as it is, and a small file of SAM's own with the same name, marked
   as hidden, covers it in your menu.
-- **What only that entry did goes with it:** the app no longer starts at login,
-  links that only this entry opened no longer open the app, and arguments or
-  variables that stood in it no longer count. An icon in a panel or dock that
-  belongs to it may go, too.
+- **What only that entry did goes with it:** the app no longer starts at login
+  ([SAM's own entry can do that](#start-an-app-at-login)), links that only this
+  entry opened no longer open the app, and arguments or variables that stood in
+  it no longer count. An icon in a panel or dock that belongs to it may go, too.
 - **The entries come back** when you turn the setting off, remove the app or
   uninstall SAM, also if you keep what the app saved. After a remove and an
   uninstall `sam-jail` names them, as they start the AppImage without a sandbox
@@ -741,6 +758,12 @@ new file gets everything that the app saved. Agree only if you know where the
 file comes from. Without `--for`, a file with another name becomes a new app
 with an empty home.
 
+**An app cannot replace its own AppImage in SAM.** It may only read that file, even in a
+folder that it may change. If it puts a new file beside the old one, SAM still starts the
+version that you added. The app may not tell you that its update failed. So look for new
+versions yourself from time to time, above all of a browser, as an old one has known
+security holes. Parts that an app keeps in its private home it can still update.
+
 To go back to an older version, give the app its old AppImage file in the same
 way, if you still have it: the app keeps its home and its permissions, but an
 older version may have known security holes, and may not understand what the
@@ -790,6 +813,12 @@ that takes it from there agrees to whatever file lies there.
    the private home only files that you know, and never a link or a folder that
    holds one: the app could have made a link that leads to a file of yours.
 
+   If the log says that a library is missing, install it, but only from your system's own
+   packages, and start the app again. Many AppImages expect some from the system, and fail
+   without SAM too where they are missing. On Ubuntu, `libOpenGL.so.0` comes with the
+   package `libopengl0`. If the library is there already, it may be too old for the app, or
+   the fault is in the AppImage.
+
 2. **Look at what is off** with `sam-jail info`. Often one of these is the
    reason:
 
@@ -799,6 +828,8 @@ that takes it from there agrees to whatever file lies there.
    | No window appears | X11 / XWayland |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
+   | You do not find a file that you saved in it | The folder that you chose, with "Read & write". If it is off, a file saved to Documents, for example, lies in [the app's private home](#see-what-an-app-saved). One saved to `/tmp` is gone once the app closes |
+   | It finds no printer | Desktop services. If that is on, the app may have a print window of its own, which often finds none in the sandbox: save as a PDF there, and print that with another program |
    | It does not find your camera | Webcam. If that is on, start the app again while the camera is plugged in |
    | It cannot share your screen | Screen sharing, and Desktop services. If both are on, start the app from a terminal: SAM says there what your desktop lacks, often a [newer WirePlumber](permissions.md#wireplumber) |
    | It does not find your game controller | Game controllers. If that is on, start the app again while the controller is there |
