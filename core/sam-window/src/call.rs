@@ -271,7 +271,8 @@ pub struct Log {
     pub text: String,
 }
 
-// The folder with what an app saved, and how much that is, in words.
+// The folder with what an app saved, or empty where there is none, and how much that is, and
+// what the app takes itself, in words.
 #[derive(serde::Deserialize)]
 pub struct Size {
     pub path: String,

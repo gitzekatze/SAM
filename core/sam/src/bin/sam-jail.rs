@@ -118,8 +118,8 @@
 // stop asks each running start of an app to close, as a logout does, and does not
 // wait for its end (run::stop). logs shows what SAM kept of the app's last start,
 // or with N of the Nth last, up to 5. size counts what the app saved in its private home,
-// and names that folder. doctor checks whether this computer can run
-// SAM's boxes, with a box started as an app's is, and says of each point it
+// and names that folder, and counts the unpacked app. doctor checks whether this computer
+// can run SAM's boxes, with a box started as an app's is, and says of each point it
 // checks what it found and what is lost without it (sam::doctor).
 //
 // --yes is the person's yes. Without it, each of the four first shows on
@@ -243,7 +243,7 @@
 //   holds; and its `groups` in the same order, each with its `name`, what SAM `says`
 //   where it cannot use it, the IDs of its `apps`, and in `changes` how many of their
 //   settings are others than the group has.
-// - size: its number in words, `says`.
+// - size: its numbers in words, `says`.
 // - doctor: its `points`, a list in their order, each with its `name`, its
 //   `state` ("ok", "warning", "missing", and for the last one "not checked")
 //   and what it `says`. It ends with 1 where the check did not finish.
@@ -354,7 +354,7 @@ const HELP: &str = r#"SAM runs AppImages in a sandbox. Usage: sam-jail [--json] 
   open ID [PATH]...    start an app with these files
   stop ID              ask an app to close
   logs ID [N]          show what an app printed at its last start, or the Nth last
-  size ID              show how much an app saved, and where
+  size ID              show how much an app saved and where, and its own size
   remove ID            delete an app, and ask whether to keep what it saved
       --yes                agree unasked, and delete all it saved too
       --keep-data          agree unasked, but keep what it saved for a later add
@@ -889,28 +889,33 @@ fn logged(id: &str, n: u32) -> Result<(String, Value), Error> {
     Ok((text.trim_end().into(), json!({ "text": text })))
 }
 
-// Where the app `id` saved its files, its private home, and what these take on the disk, in
-// bytes and in words. It is an error where there is no such folder, as before the app's
-// first start, or something else in its place, such as a link: SAM's window has the desktop
-// open what lies at that path.
+// Where the app `id` saved its files, its private home, and what these and its unpacked files
+// take on the disk, in bytes and in words. An app that was removed has no unpacked files any
+// more. The path is empty where there is no such home, as before the app's first start, or
+// something else in its place, such as a link: SAM's window has the desktop open what lies
+// at that path.
 //
 // The system's own tool counts, as the app chose what lies there: it follows no link, and
 // changes nothing. A file with several names counts once, and one with holes by what it
 // takes. The tool stays on the folder's drive, and leaves out without a word what is
 // mounted there, and a btrfs subvolume, which an app can make to hide what it takes. It
 // goes on past what is closed to SAM or gone meanwhile, and says so by its exit code. It
-// gets 30 seconds, and writes the number only at the end; one that waits for a dead drive
-// can take longer (the top of apps.rs). What it says of an app's names must not fill SAM's
-// memory.
+// gets 30 seconds, and writes the number of a folder only at its end; one that waits for a
+// dead drive can take longer (the top of apps.rs). What it says of an app's names must not
+// fill SAM's memory.
 fn sized(id: &str) -> Result<(String, Value), Error> {
     let home = needed("HOME")?;
-    let path = AppId::there(&home, id)?.folder(&home).join("home");
-    if !path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-        return Err(Error::Failed("The app saved nothing".into()));
-    }
-    let path = path.to_string_lossy();
+    let folder = AppId::there(&home, id)?.folder(&home);
+    let at = folder.join("home");
+    let there = at.symlink_metadata().is_ok_and(|m| m.is_dir());
+    let path = if there {
+        at.to_string_lossy()
+    } else {
+        "".into()
+    };
     let mut du = Command::new("/usr/bin/timeout");
-    du.args(["30", "/usr/bin/du", "-sx", "-B1", &path])
+    du.args(["30", "/usr/bin/du", "-xd1", "-B1"])
+        .arg(&folder)
         .stderr(Stdio::null());
     // Whoever ends SAM waits for no number any more, and `timeout` ends the tool with it.
     // SAFETY: between fork and exec the child makes this one system call, which allocates
@@ -918,16 +923,26 @@ fn sized(id: &str) -> Result<(String, Value), Error> {
     unsafe { du.pre_exec(|| Ok(set_parent_process_death_signal(Some(Signal::TERM))?)) };
     let du = du.output().map_err(|e| Error::Failed(e.to_string()))?;
     let (found, all) = (String::from_utf8_lossy(&du.stdout), du.status.success());
-    // The bytes come first, and then the path.
-    let saved = found.split_whitespace().next().and_then(|n| n.parse().ok());
+    // Each folder in `folder` has a line, the bytes and then the path, and it has the last.
+    let takes = |name| {
+        let mut lines = found.lines().filter_map(|line| line.strip_suffix(name));
+        lines.next()?.split('\t').next()?.parse().ok()
+    };
+    let (saved, unpacked) = (takes("/home"), takes("/app"));
     let least = if all { "" } else { "At least " };
-    let says = match saved {
+    let mut says = match saved {
+        _ if !there => "Nothing".into(),
         Some(bytes) => format!("{least}{}", gio::glib::format_size(bytes)),
         None => "SAM could not count them".into(),
     };
+    if let Some(bytes) = unpacked {
+        says += &format!(", and {} for the app itself", gio::glib::format_size(bytes));
+    }
     Ok((
-        format!("Files this app saved: {says}\n{path}"),
-        json!({ "path": path, "saved": saved, "all": all, "says": says }),
+        format!("Files this app saved: {says}\n{path}")
+            .trim_end()
+            .into(),
+        json!({ "path": path, "saved": saved, "unpacked": unpacked, "all": all, "says": says }),
     ))
 }
 

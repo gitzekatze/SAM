@@ -767,9 +767,11 @@ it.
 ## See what an app saved
 
 Each app saves its own files, such as its settings and logins, in a private home. The
-end of the app's page says under *Files This App Saved* how much that is, also for an
-app that you removed and whose files you kept. *Open* shows the folder in your file
-manager. On the command line this names the amount and the folder:
+end of the app's page says under *Files This App Saved* how much that is, and how much the
+app itself takes, which is its unpacked copy. For an app that you removed and whose files
+you kept, only what it saved is left. *Open* shows the folder with the saved files in your
+file manager. Where the app saved nothing, there is no such button. On the command line
+this names both amounts and that folder:
 
 ```sh
 sam-jail size appimage-example-1
@@ -798,8 +800,8 @@ in the private home looks empty.
 The amount is what the files take on the disk. "At least" stands before it where SAM
 could not count all, for example as a folder is closed or the app deleted a file
 meanwhile. Where SAM has no number after 30 seconds, it says that it could not count
-them; a drive that does not answer can make that longer. The amount can be wrong in two
-ways:
+them, and the amount for the app itself can be missing; a drive that does not answer can
+make that longer. The amount can be wrong in two ways:
 
 - SAM leaves out, without a word, what is mounted in the folder, and a subvolume of the
   file system btrfs. An app can make one to hide how much it takes.

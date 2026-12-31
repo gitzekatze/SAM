@@ -2,10 +2,9 @@
 // start and to remove the app. Below it stand the way to close it, what must
 // happen before it starts, and what SAM said of its start; SAM's advice; how much
 // the app can reach, and all it may do, as one list (panel.rs); the ways to its
-// log and to update it; and how much it saved, with the way to that. The page knows no
-// permission by its name: sam-jail names
-// them all, with their areas, their words, their ratings, what they can be set to
-// and what it advises. It decides nothing either:
+// log and to update it; and how much it saved, with the way to that, and takes itself. The
+// page knows no permission by its name: sam-jail names them all, with their areas, their
+// words, their ratings, what they can be set to and what it advises. It decides nothing either:
 // sam-jail changes the app or refuses to, and asks the person where it needs
 // their yes. While the app runs, sam-jail would refuse all of that, so what changes
 // something is grey then. Of an app that the person removed, whose files SAM keeps, the
@@ -381,21 +380,26 @@ impl AppPage {
         }
     }
 
-    // Has SAM count what the app saved, and shows that once it is known, with the way to it.
-    // Where there is nothing, it shows nothing. The count does not hold the page, which so
-    // ends it as it goes.
+    // Has SAM count what the app saved, and what it takes itself, and shows that once it is
+    // known, with the way to what it saved, if there is any. The count does not hold the page,
+    // which so ends it as it goes.
     fn counts(&self) {
         let (window, id) = (self.main.window.clone(), self.id.clone());
         let (disk, stop) = (self.disk.clone(), self.count.clone());
         glib::spawn_future_local(async move {
             if let Ok(mut size) = sam::<Size>(&window, &["size", &id], &stop).await {
-                size.says += ". Files that you saved to a folder the app may not use are here, \
-                              too. Open only what you know: the app can put anything here, and \
-                              your other programs open it without a sandbox.";
+                let there = !size.path.is_empty();
+                if there {
+                    size.says += ". Files that you saved to a folder the app may not use are \
+                                  here, too. Open only what you know: the app can put anything \
+                                  here, and your other programs open it without a sandbox.";
+                }
                 let group = ask::leads("Files This App Saved", &size.says);
-                let open = opens(&size.path);
-                ask::call(&open, "Open the files this app saved");
-                group.set_header_suffix(Some(&open));
+                if there {
+                    let open = opens(&size.path);
+                    ask::call(&open, "Open the files this app saved");
+                    group.set_header_suffix(Some(&open));
+                }
                 disk.set_child(Some(&group));
             }
         });
