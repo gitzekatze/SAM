@@ -58,6 +58,8 @@ fn record() -> Record {
         sha256: "9a02".into(),
     };
     Record {
+        format: 1,
+        check: String::new(),
         id: AppId::new("app").unwrap(),
         appimage: "/a.AppImage".into(),
         fingerprint,
@@ -71,6 +73,12 @@ fn record() -> Record {
         changed: ["App".into()].into(),
         removed: false,
     }
+}
+
+// The record `read` without the check that it was stored with, as record() has none.
+fn unsealed(read: Record) -> Record {
+    let check = String::new();
+    Record { check, ..read }
 }
 
 // How SAM's program ended with `args` in the home `home`, on a terminal of
@@ -141,7 +149,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     assert!(missing.starts_with(&format!("{at}: ")), "{missing}");
     let record = record();
     record.write(&id.folder(&home), "").unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), record);
+    assert_eq!(unsealed(Record::read(&home, &id).unwrap()), record);
     let written = fs::read_to_string(&file).unwrap();
     fs::remove_file(&file).unwrap();
     // A link to a well-formed record is no record: it is not opened.
@@ -162,7 +170,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         ..record
     };
     next.write(&id.folder(&home), "").unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), next);
+    assert_eq!(unsealed(Record::read(&home, &id).unwrap()), next);
     assert_eq!(fs::read_to_string(&elsewhere).unwrap(), written);
     assert_eq!(fs::read_dir(id.folder(&home)).unwrap().count(), 1);
     fs::write(&file, [b'#'; 64 * 1024 + 1]).unwrap();
@@ -192,7 +200,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let older = written.replace(newer, "");
     assert_ne!(older, written);
     fs::write(&file, older).unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), next);
+    assert_eq!(unsealed(Record::read(&home, &id).unwrap()), next);
     let rest = written.split_once("\nid = \"app\"\n").unwrap().1;
     for (format, text, said) in changed {
         fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();
@@ -323,7 +331,7 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     let records = [&nameless, &older, &unmarked, &record];
     for (record, check) in records.into_iter().zip(checks) {
         record.write(&folder, "format = 1\n").unwrap();
-        assert_eq!(kept().unwrap().0, *record);
+        assert_eq!(unsealed(kept().unwrap().0), *record);
         written = fs::read_to_string(&file).unwrap();
         assert!(written.contains(&format!("\ncheck = \"{check}\"\n")));
     }
