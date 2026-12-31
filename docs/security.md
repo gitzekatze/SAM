@@ -1355,9 +1355,11 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
   get a new folder whose path leads to another place, unless it is one of your
   user folders. SAM stores what is rated lower, or takes something away, without a
   question. Launch arguments and variables count as new with each change of their
-  text, and the question shows the whole text. To take one away needs no question
-  either, also where it protects you, such as a proxy or an option like `--incognito`. The
-  window then names what is gone.
+  text, and the question shows the whole text. To take away a variable, or all launch
+  arguments, needs no question either, also where they protect you, such as a proxy or an
+  option like `--incognito`. The window then names the variables, or says that the launch
+  arguments are gone. Where some of the arguments stay, SAM asks about these, and nothing
+  names the one that went.
 - **Changing several apps at once:** as for one app, but with one question for all.
   Each of its lines names the apps that it is about, and it names each app that SAM
   leaves out, with the reason. SAM also asks where two or more apps get *Sandboxes of
