@@ -105,13 +105,13 @@ pub fn toast(title: &str) -> adw::Toast {
         .build()
 }
 
-// A toast that stays while SAM does what it `says`, with the way to `stop`
-// that, if there is one: its button dismisses it, and so does its ×. Also gives what
-// then stops it.
-pub fn waits(
-    says: &str,
-    stop: Option<&gio::Cancellable>,
-) -> (adw::Toast, Option<glib::SignalHandlerId>) {
+// A toast that stays while SAM does something, and what stops that once it is
+// dismissed, if anything does.
+pub type Waits = (adw::Toast, Option<glib::SignalHandlerId>);
+
+// One that `says` what SAM does, with the way to `stop` that, if there is one: its
+// button dismisses it, and so does its ×.
+pub fn waits(says: &str, stop: Option<&gio::Cancellable>) -> Waits {
     let waits = toast(says);
     waits.set_timeout(0);
     let stops = stop.cloned().map(|stop| {
