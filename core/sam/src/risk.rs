@@ -19,10 +19,11 @@
 // is read-only: a program may listen on a socket in /usr/local, to which that is
 // no hindrance, and somebody may keep a password in a script there. ssh_agent is
 // "Dangerous", also without the network: what the app signs as the person counts
-// elsewhere too. A start option is "Think twice" whatever it says, as SAM cannot
-// know what an app makes of it: one takes down a browser's own sandbox, another
-// sends all that it loads by somebody's server. What is worse together than apart
-// has a line of its own.
+// elsewhere too. So is saved_logins, as the app can read and change every password,
+// and some way out may remain. A start option is "Think twice" whatever it says, as
+// SAM cannot know what an app makes of it: one takes down a browser's own sandbox,
+// another sends all that it loads by somebody's server. What is worse together than
+// apart has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -34,7 +35,8 @@
 // the same calls there, and no file of the person's is in reach by that alone,
 // so it is "Some access", as nested sandboxes are, which also put more of the
 // kernel in reach. Where this computer refuses that to the app without SAM
-// (closed()), the words of nested sandboxes say so, and the rating stays.
+// (closed()), those are "Think twice" and their words say so, as the app then
+// reaches more by SAM than by itself.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Launch, Network, NetworkAccess, Permissions,
@@ -126,6 +128,8 @@ impl Permissions {
     // that is not its own path, a user folder's being its usual name in the
     // home `home`. Each path is escaped, so that no name in it
     // reaches past the terminal, begins a line or turns the text around.
+    // With the network the app can send away what it reads in a folder, so
+    // each folder is at least "Think twice" then, and its words say so.
     // Each switch's words say what the box then gives: the computer's own
     // network (run.rs), X11 (display.rs) and each bus service (dbus.rs).
     // Each field is named here, so none added later can be left out.
@@ -166,6 +170,7 @@ impl Permissions {
             engine: Engine { nested_sandboxes },
             launch,
         } = self;
+        let network = *access == NetworkAccess::Full;
         let user = user_folders.iter().map(|(f, access)| {
             let (named, usual) = (format!("your {f:?} folder"), home.join(format!("{f:?}")));
             (*access, named, usual, Harmless, SomeAccess)
@@ -197,11 +202,15 @@ impl Permissions {
             if now.is_none_or(|p| systems(p)) {
                 words += ", a place of the system or its administrator, and reach any program \
                           that listens there";
-                return (Dangerous, words);
+                risk = Dangerous;
+            }
+            if network {
+                words += ", and send its files to anyone";
+                risk = risk.max(ThinkTwice);
             }
             (risk, words)
         });
-        let network = *access == NetworkAccess::Full;
+        let closed = closed();
         let switches = [
             (
                 *opened_files == Some(Access::ReadOnly),
@@ -253,7 +262,7 @@ impl Permissions {
             (*input_method, Harmless, "use your input method"),
             (
                 *saved_logins,
-                ThinkTwice,
+                Dangerous,
                 "read and change all passwords in your keyring",
             ),
             (
@@ -292,15 +301,15 @@ impl Permissions {
                 "read all of /usr, also what you keep there, and reach any program that listens there",
             ),
             (
-                *nested_sandboxes,
+                *nested_sandboxes && !closed,
                 SomeAccess,
-                match closed() {
-                    true => {
-                        "build sandboxes, with more of the kernel in reach, which this system \
-                         refuses an app without SAM"
-                    }
-                    false => "build sandboxes, with more of the kernel in reach",
-                },
+                "build sandboxes, with more of the kernel in reach",
+            ),
+            (
+                *nested_sandboxes && closed,
+                ThinkTwice,
+                "build sandboxes, with more of the kernel in reach, which this system refuses an \
+                 app without SAM",
             ),
         ];
         let on = switches.into_iter().filter(|s| s.0);

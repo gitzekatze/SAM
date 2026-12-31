@@ -138,11 +138,11 @@ for programs, allows it. SAM's package for Ubuntu brings such a rule, for
 - **An app in SAM's sandbox does not get user namespaces by this,** unless you
   allow it [Sandboxes of its own](permissions.md). An app with this permission
   has something that Ubuntu would withhold from it if you started it without
-  SAM. Where your system has this barrier on, SAM says so before several apps get the
-  permission, and on the command line before your yes to a new app. In SAM's window it
-  stands beside the setting; where the window is narrow, you see it only when you click
-  the setting. `sam-jail set` asks nothing when you give the permission to a single
-  app, so there SAM says it only with the change.
+  SAM. Where your system has this barrier on, SAM therefore rates the permission *Think
+  twice*, asks before any app gets it, and says why in the question. SAM still proposes
+  it for a new app that contains a browser engine, as such an app usually does not start
+  without it. In SAM's window the reason stands beside the setting, too; where the window
+  is narrow, you see it only when you click the setting.
 
 SAM does not need Ubuntu's barrier to be switched off, and you should leave it
 on.

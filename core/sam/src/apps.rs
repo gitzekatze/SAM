@@ -563,20 +563,21 @@ fn leaves_out(id: &str, why: &Error) -> String {
 // what words.rs says of it (`short` and `more`; NESTED has another `short` where this
 // computer refuses that to an app without SAM), when SAM `asks` before it gives it, or on
 // the page of a `preset` before that does, which is empty where it has no rating or is
-// refused, whether it is `usual`, so that who sums up what is on need not name it, and an
-// empty list of `apps` where it has none yet: only a page of several apps names them
-// (several()).
+// refused, whether it is `usual`, so that who sums up what is on need not name it, which
+// nothing is that SAM rates "Think twice" or worse, and an empty list of `apps` where it
+// has none yet: only a page of several apps names them (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
     // None where it has no rating, or a place rule refuses it.
     let rated = |row: &Value| Risk::deserialize(&row["rating"]).ok();
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
         let (_, area, [_, short, with, without, know]) = of;
-        let known = row["key"].as_str().and_then(known);
-        row["usual"] = known.is_some_and(|known| known.4).into();
+        let key = row["key"].as_str().unwrap_or_default().to_owned();
+        let usual = known(&key).is_some_and(|known| known.4);
+        row["usual"] = json!(usual && rated(row) < Some(Risk::ThinkTwice));
         row["area"] = area.into();
         // Before a yes the window shows of it these few words alone.
-        let short = match row["key"] == NESTED && closed() {
+        let short = match key == NESTED && closed() {
             true => "Browsers usually need this. Without SAM, this system refuses it",
             false => short,
         };
@@ -585,8 +586,7 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
-        // As set() does. It gives a user folder without a question wherever that leads.
-        let key = row["key"].as_str().unwrap_or_default();
+        // As set() does. About a user folder it asks by the rating alone, wherever that leads.
         row["asks"] = match rated(row) {
             None => "",
             Some(Risk::Dangerous) if preset => {
@@ -832,7 +832,7 @@ fn rows(
             }
             let off = *gives == "off";
             let changes = [(key, "off"), (key, *gives)];
-            match Change::new(host, permissions, led, &changes[off as usize..]) {
+            match Change::new(host, permissions, &places, &changes[off as usize..]) {
                 Ok(with) if off && with.may.is_empty() => ("".into(), String::new(), vec![]),
                 Ok(with) => {
                     let all = Question::new(Yes::Allow, "", "", String::new(), with.may);

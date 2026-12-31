@@ -464,8 +464,8 @@ fn sam_stores_exactly_the_text_the_person_confirmed() {
 // Dangerous. Where it deletes, it takes no "y" that is given by habit, but the
 // word "delete", or "keep" for what the app saved, and the next question is
 // whether to delete that. It asks only where both the question and the answer
-// pass a terminal, and else adds nothing. The keyring alone is not Dangerous,
-// with the network it is. A no stores nothing, and who was asked gets no advice
+// pass a terminal, and else adds nothing. The keyring is Dangerous also without
+// the network. A no stores nothing, and who was asked gets no advice
 // on how to give a yes. The list shows every name escaped and where a folder's
 // link leads. What was typed before the question answers nothing. SAM adds what
 // it showed: here, as soon as the question is there, the permissions file
@@ -499,7 +499,7 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         (risky, "y\n", [true, true], on),
         (risky, "y\n", [false, true], no),
         (risky, "y\n", [true, false], no),
-        (keyring, "y\n", [true, true], on),
+        (keyring, "y\n", [true, true], no),
         (&worst, "y\n", [true, true], no),
         (&worst, "yes\n", [true, true], on),
         (harmless, "\n", [true, true], no),
@@ -510,7 +510,7 @@ files.extra_folders = [{{ path = \"{at}/\\u200f\", access = 'read-write' }}]\n"
         "With these permissions, the app may
 - [Harmless] read its AppImage, \"{at}/\\u{{1b}}\\u{{200f}}\"
 - [Harmless] show windows
-- [Think twice] read and change \"{at}/\\u{{200f}}\", which leads to \"{at}/to\" now
+- [Think twice] read and change \"{at}/\\u{{200f}}\", which leads to \"{at}/to\" now, and send its files to anyone
 "
     );
     let stored = home.join(".local");

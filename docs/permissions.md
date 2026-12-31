@@ -208,10 +208,10 @@ notice. An app that opens the camera itself, as most do, still gets it.
 
 | Key | Name in SAM | In a few words | Rating |
 |---|---|---|---|
-| `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | The folder's path | read: Harmless; change: Some access |
+| `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | The folder's path | read: Harmless; change: Some access; [with the network](#all-folders) both Think twice |
 | `files.opened_files` | Files you open with the app | Each file that you hand to it | read: Harmless; change: Some access |
-| `desktop.saved_logins` | Passwords & keyring | Can read and change every password | Think twice; with a way out Dangerous |
-| `folder:PATH` | The folder's path | The folder's path | read: Some access; change: Think twice |
+| `desktop.saved_logins` | Passwords & keyring | Can read and change every password | Dangerous |
+| `folder:PATH` | The folder's path | The folder's path | read: Some access; change: Think twice; [with the network](#all-folders) both Think twice |
 
 The values of folders and files are `off`, `read-only` and `read-write`.
 
@@ -261,9 +261,9 @@ On the command line, `sam-jail open` and `sam-jail run --open` hand it a file.
   keyring or KWallet, not only its own.
 - **Without it:** The app cannot keep its login there. It may ask you to sign in
   again after each start.
-- **Good to know:** It becomes Dangerous together with "Network access", "Open links
-  without asking" or "Open the file manager": the app could then easily send all your
-  passwords away. Without these, other ways out can remain.
+- **Good to know:** Together with "Network access", "Open links without asking" or
+  "Open the file manager", the app could easily send all your passwords away. Without
+  these, other ways out can remain.
 
 ### Other folders
 
@@ -290,18 +290,23 @@ You add these yourself:
 
 ### All folders
 
-A folder gets a higher rating in two cases:
+A folder gets a higher rating in three cases:
 
 - It is Dangerous where it lies in `/root` or `/var`, which belong to the
   system and its administrator. `/var/home`, `/var/mnt` and `/var/srv` are
   excepted, as some systems keep people's own folders there.
 - It is at least "Think twice" where it leads to another place than the one
   that you agreed to, because a link on the way changed.
+- It is at least "Think twice" where the app also has "Network access", as the app
+  can then send the files in it to anyone. The folder's line says so. When you turn
+  the network on for an app that has folders, SAM's question names each of them again,
+  and is Dangerous where one of them is. Other ways out, such as "Open links without
+  asking", do not change a folder's rating.
 
 SAM also asks, whatever the rating, before it gives an app a new folder by a path
 that leads to another place, as a link does, and names that place. This does not
 hold for [your folders](#your-folders), such as Documents: SAM names the place
-there too, but gives such a folder without a question. Nor does it hold where only
+there too, but does not ask for that reason alone. Nor does it hold where only
 the way to your home is a link of the system's, as on Fedora Atomic.
 
 Some folders are never shown to an app, and some are shown read-only although
@@ -319,7 +324,7 @@ says which and why.
 | `desktop.media_keys` | Media controls | Media keys, and keeps the screen on | Harmless |
 | `desktop.input_method` | Input method | Typing in Chinese, Japanese and others | Harmless |
 | `files.all_of_usr` | All of /usr | The programs in /usr, only for reading | Think twice |
-| `engine.nested_sandboxes` | Sandboxes of its own | Browsers usually need this to start | Some access |
+| `engine.nested_sandboxes` | Sandboxes of its own | Browsers usually need this to start | Some access; [on Ubuntu](#sandboxes-of-its-own) Think twice |
 | `launch.arguments` | Launch arguments | Options for each start | Think twice |
 | `variable:NAME` | The variable's name | Variables for each start | Think twice |
 
@@ -441,9 +446,10 @@ Snap installed, or that lie in `/opt` or in your home, are not in it.
 - **Good to know:** More of the system's core is within the app's reach with it. So
   leave it as SAM proposed it, unless the app does not work.
 
-Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, the
-few words beside the setting are "Browsers usually need this. Without SAM, this system
-refuses it".
+Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, SAM
+rates it "Think twice", as an app with it reaches more than the system would allow it
+otherwise. The few words beside the setting are then "Browsers usually need this. Without
+SAM, this system refuses it". SAM proposes it there too, for the same apps.
 
 ### Launch arguments and variables
 

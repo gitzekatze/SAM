@@ -129,6 +129,7 @@ window or for people, and may change or go at any time.
   too: what the app can do `with` it, what is missing `without` it, and what is good to
   `know`. All of these may be empty. `usual` is whether almost every app with a window has
   the setting, or it says little, so that who sums up what is on need not name it.
+  Nothing is `usual` that is rated `think-twice` or `dangerous`.
 - `asks` in a row is a sentence that says whether SAM asks before it gives this setting to
   an app that it has already or, in `presets`, before a preset gives it to one. It is empty
   where the row has no `rating`, or where that is `refused`. About a new app SAM asks in any
@@ -272,7 +273,10 @@ must see and what confirms it, all of it promised:
 A script that updates an app and knows the checksum of the new AppImage, for
 example from whoever published it, names it at once:
 `add APPIMAGE --checksum SUM --yes`. That is enough where the settings the app
-keeps need no yes of their own, and SAM takes no other content.
+keeps need no yes of their own, and SAM takes no other content. A rating can depend on
+the system: where that refuses `engine.nested_sandboxes` to an app without SAM, as
+[Ubuntu does](permissions.md#sandboxes-of-its-own), it is `think-twice`, so a script
+names FILE as well for each app that has it.
 
 Where the file would get what a removed app saved, `--yes` counts only together
 with `--for` and that app's ID, whatever else the command names. SAM says so with

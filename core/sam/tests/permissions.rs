@@ -59,9 +59,9 @@ fn a_missing_key_means_off() {
 }
 
 // Every field is named here, so a new one does not build until it is, and
-// each has its rating: each switch its own, a folder by its
-// access, and one that leads into the system's own folders, also by a name
-// that is no valid text, or to a place nobody judged, Dangerous. A folder
+// each has its rating: each switch its own, a folder beside the network at
+// least "Think twice", and one that leads into the system's own folders, also by a
+// name that is no valid text, or to a place nobody judged, Dangerous. A folder
 // that is off has none.
 #[test]
 fn every_permission_has_its_rating() {
@@ -120,21 +120,28 @@ fn every_permission_has_its_rating() {
     ];
     let grants = all.grants("/h".as_ref(), &[], &places.map(String::from));
     // Each rating by its first letter: Harmless, Some access, Think twice,
-    // Dangerous. The folders, then opened files, the network, Wayland, X11,
-    // graphics, sound, the camera, screen sharing, the bus, links unasked, input
-    // methods, the keyring, the keyring with a way out, the SSH agent, media keys,
-    // the file manager, game controllers, all of /usr, nested sandboxes, the launch
+    // Dangerous. The folders beside the network (without it: set.toml), then opened
+    // files, the network, Wayland, X11, graphics, sound, the camera, screen sharing,
+    // the bus, links unasked, input methods, the keyring, the keyring with a way out,
+    // the SSH agent, media keys, the file manager, game controllers, all of /usr,
+    // nested sandboxes by this computer's own setting (set.toml, `closed`), the launch
     // arguments and each of the two variables.
     let letters: String = grants.iter().map(|g| g.0.to_string().remove(0)).collect();
-    assert_eq!(letters, "HSSTDDDDSTHTSSTTHDHTDDHHSTSTTT");
+    let set = std::fs::read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
+    let nested = if set.is_ok_and(|set| set == b"1\n") {
+        "T"
+    } else {
+        "S"
+    };
+    assert_eq!(letters, format!("TTTTDDDDSTHTSSTTHDHDDDHHST{nested}TTT"));
     // The keyring without a way out.
     let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
     let said = "\n- [Harmless] read files you open with it\
-                \n- [Think twice] read and change all passwords in your keyring";
+                \n- [Dangerous] read and change all passwords in your keyring";
     let may = Permissions::parse(text).unwrap();
     let may = may.grants("/h".as_ref(), &[], &[]);
     let asked = Question::new(Yes::Allow, "", "", String::new(), may);
-    assert_eq!((asked.risk(), &*asked.text()), (Risk::ThinkTwice, said));
+    assert_eq!((asked.risk(), &*asked.text()), (Risk::Dangerous, said));
 }
 
 // A text in a newer format, with a key of its own, is in a row of apps.toml ("states").

@@ -283,10 +283,10 @@ note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 The app calls itself "App' and 'SAM': 'safe'".
 With these permissions, the app may
-- [Some access] read "{root}/changed/a\nb"
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
+- [Think twice] read "{root}/changed/a\nb", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 page: {'calls': 'The app calls itself "App\' and \'SAM\': \'safe\'"', 'risk': 'think-twice', 'says': 'SAM unpacked this app in a sealed box to look at it. Nothing of it has run, and SAM keeps nothing of it unless you create its sandbox. SAM also hides menu entries of other programs that start this AppImage without a sandbox, and you can bring them back.', 'shown': '{root}/changed/App.AppImage'}
 note: SAM does not propose your Downloads folder: it is not there
@@ -471,6 +471,7 @@ not changed: "" is no name for a preset or a group. SAM takes up to 64 visible s
 undo: desktop.sound off files.user_folders.documents off network.access off
 - [Some access] read and change files you open with it
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
+- [Think twice] read your Documents folder, and send its files to anyone
 - [Think twice] use every network, and services on this computer
 done: appimage-app-1
 stored as shown: True
@@ -1166,12 +1167,12 @@ sam-jail: SAM changed nothing without your yes. Read the list and answer on a te
 nothing is confirmed
 other settings:
 code 1
-False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+False needs-yes harmless think-twice think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 sam-jail: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
 nothing is confirmed
 refused, needs-yes: SAM changed nothing without your yes. Read the list and answer on a terminal, without --yes and --checksum. In a script, once you agree with the list, run this, where the checksum stands for exactly these settings: sam-jail review appimage-app-1 --checksum SUM --yes
 code 1
-False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+False needs-yes harmless think-twice think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 nothing is confirmed
 these settings:
 Confirm Its Settings? [Confirm]
@@ -1182,7 +1183,7 @@ granted = ["{root}/script/two"]
 1
 version 1
 code 1
-False needs-yes harmless some-access think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
+False needs-yes harmless think-twice think-twice 'format = 1\n# mine\nnetwork.access = "full"\nfiles.extra_folders = [{ path = "{root}/script/shared", access = "read-only" }]\n'
 ''']
 
 # A record that something else than SAM changed, to name another AppImage and to

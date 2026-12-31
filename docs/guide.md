@@ -266,8 +266,8 @@ you add later can get the same ID, and would then start at each login.
   Click a line with an arrow to go to its setting. That alone changes nothing.
 - **One sentence** that names the riskiest settings that are on. Below it stands what
   else is on, and where nothing is on at all. It may leave out what SAM gives almost
-  every app, *Sandboxes of its own*, and *Files you open with the app*, also at *Read &
-  write*. The list shows these, too.
+  every app, *Sandboxes of its own* where SAM rates that *Some access*, and *Files you
+  open with the app*, also at *Read & write*. The list shows these, too.
 - **The list of settings,** a line for each: a sign for how it stands, its name, its
   switch, and a few words, in amber or red for what is rated *Think twice* or
   *Dangerous*. Before you create a sandbox, such a setting has SAM's whole sentence
@@ -418,9 +418,11 @@ sam-jail set appimage-example-1 appimage-other-1 network.access=off
 - Close the app first. A change holds from its next start on.
 - SAM asks before it gives anything that is rated *Think twice* or *Dangerous*,
   and before it gives a folder that is a link to another place, unless it is one
-  of your own folders such as Documents. Taking a permission away needs no
-  question, with two exceptions: an app may change a folder in which you kept a
-  smaller one read-only, or the same folder by another path, and you take the
+  of your own folders such as Documents. An app with the network can send the files of
+  its folders to anyone, so SAM asks before it gives such an app any folder. When you turn
+  the network on, the question names the folders that the app has. Taking a permission
+  away needs no question, with two exceptions: an app may change a folder in which you
+  kept a smaller one read-only, or the same folder by another path, and you take the
   read-only one away; or you change several apps at once, as told below.
 - `folder:PATH=off` takes a folder away from the app, but keeps it in the app's
   list. There you can switch it on again, and SAM looks anew at where it leads.
@@ -780,7 +782,9 @@ with it depends on what the app gets:
 - **Any app with something rated *Think twice* or *Dangerous*,** or with a
   folder that leads to another place than before: the script must name the
   permissions as well, with
-  `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`.
+  `sam-jail add APPIMAGE --permissions FILE --checksum SUM --yes`. On Ubuntu this holds
+  for every app with [*Sandboxes of its own*](permissions.md#sandboxes-of-its-own), such
+  as a browser, also when the script only updates it.
 - **An AppImage that gets
   [what a removed app saved](#use-again-what-a-removed-app-saved):** the script
   must also name that app, with `--for` and its ID, whatever else it names.
