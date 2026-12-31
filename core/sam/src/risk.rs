@@ -128,6 +128,8 @@ impl Permissions {
     // that is not its own path, a user folder's being its usual name in the
     // home `home`. Each path is escaped, so that no name in it
     // reaches past the terminal, begins a line or turns the text around.
+    // With the network the app can send away what it reads in a folder, so
+    // each folder is at least "Think twice" then, and its words say so.
     // Each switch's words say what the box then gives: the computer's own
     // network (run.rs), X11 (display.rs) and each bus service (dbus.rs).
     // Each field is named here, so none added later can be left out.
@@ -168,6 +170,7 @@ impl Permissions {
             engine: Engine { nested_sandboxes },
             launch,
         } = self;
+        let network = *access == NetworkAccess::Full;
         let user = user_folders.iter().map(|(f, access)| {
             let (named, usual) = (format!("your {f:?} folder"), home.join(format!("{f:?}")));
             (*access, named, usual, Harmless, SomeAccess)
@@ -199,11 +202,14 @@ impl Permissions {
             if now.is_none_or(|p| systems(p)) {
                 words += ", a place of the system or its administrator, and reach any program \
                           that listens there";
-                return (Dangerous, words);
+                risk = Dangerous;
+            }
+            if network {
+                words += ", and send its files to anyone";
+                risk = risk.max(ThinkTwice);
             }
             (risk, words)
         });
-        let network = *access == NetworkAccess::Full;
         let closed = closed();
         let switches = [
             (

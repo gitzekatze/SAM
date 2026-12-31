@@ -586,7 +586,7 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
             row["short"] = short.into();
         }
         row["more"] = json!({"with": with, "without": without, "know": know});
-        // As set() does. It gives a user folder without a question wherever that leads.
+        // As set() does. About a user folder it asks by the rating alone, wherever that leads.
         row["asks"] = match rated(row) {
             None => "",
             Some(Risk::Dangerous) if preset => {
@@ -832,7 +832,7 @@ fn rows(
             }
             let off = *gives == "off";
             let changes = [(key, "off"), (key, *gives)];
-            match Change::new(host, permissions, led, &changes[off as usize..]) {
+            match Change::new(host, permissions, &places, &changes[off as usize..]) {
                 Ok(with) if off && with.may.is_empty() => ("".into(), String::new(), vec![]),
                 Ok(with) => {
                     let all = Question::new(Yes::Allow, "", "", String::new(), with.may);
