@@ -1022,7 +1022,7 @@ With this change, appimage-app-1 may
 - [Some access] read "{root}/visible/a=b"
 - [Some access] read "{root}/visible/appdir"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"link\", \"snap\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app."}
+{"note": "SAM left out \"link\", \"snap\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app"}
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "redo": ["appimage-app-1", "files.user_folders.documents=read-only", "folder:{root}/visible/Work=read-only", "folder:{root}/visible/a=b=read-only", "folder:{root}/visible/appdir=read-only"], "undo": ["appimage-app-1", "files.user_folders.documents=off", "folder:{root}/visible/Work=remove", "folder:{root}/visible/a=b=remove", "folder:{root}/visible/appdir=remove"]}, "ok": true}
 files.extra_folders=[{'path': '{root}/visible/Work', 'access': 'read-only'}, {'path': '{root}/visible/a=b', 'access': 'read-only'}, {'path': '{root}/visible/appdir', 'access': 'read-only'}] files.user_folders.documents=read-only files.user_folders.downloads=read-write format=1
 granted = ["{root}/visible/Dokumente", "{root}/visible/Downloads", "{root}/visible/Work", "{root}/visible/a=b", "{root}/visible/appdir"]
@@ -1036,9 +1036,9 @@ Let the App Do This? [Allow] These are the folders that you see in your home tod
 With this change, appimage-app-1 may
 - [Some access] read "{root}/visible/Later"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"link\", \"snap\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app."}
+{"note": "SAM left out \"link\", \"snap\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
-{"data": null, "error": "There is no other folder in your home that SAM can add. SAM left out \"link\", \"snap\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app.", "ok": false}
+{"data": null, "error": "There is no other folder in your home that SAM can add. SAM left out \"link\", \"snap\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app", "ok": false}
 ''']
 
 # What SAM leaves out, by name: a mounted place, and a folder with one in it, however deep,
@@ -1068,14 +1068,14 @@ With this change, appimage-app-1 may
 - [Some access] read "{root}/unseeing/a\nb\u{202e}"
 - [Some access] read "{root}/unseeing/appdir"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"NAS\", \"deep\", \"dots\", \"drive\", \"link\" and 4 more. Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app."}
+{"note": "SAM left out \"NAS\", \"deep\", \"dots\", \"drive\", \"link\" and 4 more. Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 Let the App Do This? [Allow] These are the folders that you see in your home today.
 With this change, appimage-app-1 may
 - [Some access] read "{root}/unseeing/drive"
 - [Some access] read "{root}/unseeing/outer"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"NAS\", \"link\", \"locked\", \"mnt\", \"vault\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app."}
+{"note": "SAM left out \"NAS\", \"link\", \"locked\", \"mnt\", \"vault\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 ''']
 
@@ -1127,7 +1127,7 @@ With this change, appimage-app-1 may
 - [Some access] read "{root}/noes/appdir"
 - [Some access] read "{root}/noes/inner"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"Dokumente\", \"Media\", \"Other\", \"Projects\", \"Shut\" and 1 more. Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app."}
+{"note": "SAM left out \"Dokumente\", \"Media\", \"Other\", \"Projects\", \"Shut\" and 1 more. Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 files.extra_folders=[{'path': '{root}/noes/Own', 'access': 'read-write'}, {'path': '{root}/noes/same', 'access': 'read-only'}, {'path': '{root}/noes/inner/on', 'access': 'read-write'}, {'path': '{root}/noes/appdir', 'access': 'read-only'}, {'path': '{root}/noes/inner', 'access': 'read-only'}] files.folders_off=['{root}/noes/Projects/private', '{root}/noes/Shut', '{root}/noes/way'] format=1
 
@@ -1137,7 +1137,7 @@ With this change, appimage-app-1 may
 - [Some access] read "{root}/noes/Media"
 - [Some access] read "{root}/noes/Projects"
 - [Think twice] read nearly all your files, also hidden ones in these folders, and send them to anyone where it has a way out, such as the network
-{"note": "SAM left out \"Dokumente\", \"Other\", \"Shut\", \"way\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app."}
+{"note": "SAM left out \"Dokumente\", \"Other\", \"Shut\", \"way\". Each looks empty, is a link, is or holds a drive or a folder that is off, or is never shown to an app"}
 {"data": {"app": "appimage-app-1"}, "ok": true}
 ''']
 
