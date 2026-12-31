@@ -210,7 +210,7 @@ notice. An app that opens the camera itself, as most do, still gets it.
 |---|---|---|---|
 | `files.user_folders.documents`, `.downloads`, `.pictures`, `.music`, `.videos`, `.desktop` | Your folders, by their names | The folder's path | read: Harmless; change: Some access |
 | `files.opened_files` | Files you open with the app | Each file that you hand to it | read: Harmless; change: Some access |
-| `desktop.saved_logins` | Passwords & keyring | Can read and change every password | Think twice; with a way out Dangerous |
+| `desktop.saved_logins` | Passwords & keyring | Can read and change every password | Dangerous |
 | `folder:PATH` | The folder's path | The folder's path | read: Some access; change: Think twice |
 
 The values of folders and files are `off`, `read-only` and `read-write`.
@@ -261,9 +261,9 @@ On the command line, `sam-jail open` and `sam-jail run --open` hand it a file.
   keyring or KWallet, not only its own.
 - **Without it:** The app cannot keep its login there. It may ask you to sign in
   again after each start.
-- **Good to know:** It becomes Dangerous together with "Network access", "Open links
-  without asking" or "Open the file manager": the app could then easily send all your
-  passwords away. Without these, other ways out can remain.
+- **Good to know:** Together with "Network access", "Open links without asking" or
+  "Open the file manager", the app could easily send all your passwords away. Without
+  these, other ways out can remain.
 
 ### Other folders
 

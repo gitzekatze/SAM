@@ -19,10 +19,11 @@
 // is read-only: a program may listen on a socket in /usr/local, to which that is
 // no hindrance, and somebody may keep a password in a script there. ssh_agent is
 // "Dangerous", also without the network: what the app signs as the person counts
-// elsewhere too. A start option is "Think twice" whatever it says, as SAM cannot
-// know what an app makes of it: one takes down a browser's own sandbox, another
-// sends all that it loads by somebody's server. What is worse together than apart
-// has a line of its own.
+// elsewhere too. So is saved_logins, as the app can read and change every password,
+// and some way out may remain. A start option is "Think twice" whatever it says, as
+// SAM cannot know what an app makes of it: one takes down a browser's own sandbox,
+// another sends all that it loads by somebody's server. What is worse together than
+// apart has a line of its own.
 //
 // Two lines hold whatever the permissions say (always()). An app may read its
 // own AppImage, which holds nothing of the person's: Harmless. In a review the
@@ -255,7 +256,7 @@ impl Permissions {
             (*input_method, Harmless, "use your input method"),
             (
                 *saved_logins,
-                ThinkTwice,
+                Dangerous,
                 "read and change all passwords in your keyring",
             ),
             (

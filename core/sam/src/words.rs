@@ -206,9 +206,9 @@ pub(crate) const AREAS: [Area; 4] = [
                  KWallet, not only its own.",
                 "The app cannot keep its login there. It may ask you to sign in again after each \
                  start.",
-                "It becomes Dangerous together with \"Network access\", \"Open links without \
-                 asking\" or \"Open the file manager\": the app could then easily send all your \
-                 passwords away. Without these, other ways out can remain.",
+                "Together with \"Network access\", \"Open links without asking\" or \"Open the \
+                 file manager\", the app could easily send all your passwords away. Without \
+                 these, other ways out can remain.",
             ],
             [
                 FOLDER,
