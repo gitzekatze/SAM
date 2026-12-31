@@ -1366,8 +1366,8 @@ anything rated *Dangerous*. A proposal grants nothing by itself.
 - **Changing a setting:** where the app could do something new that is rated
   *Think twice* or *Dangerous*, also only together with another setting, as a folder is
   with the network, or would get a new folder whose path leads to another place, unless
-  it is one of your user folders. SAM stores what is rated lower, or takes something away, without a
-  question. Launch arguments and variables count as new with each change of their
+  it is one of your user folders. SAM stores what is rated lower, or takes something
+  away, without a question. Launch arguments and variables count as new with each change of their
   text, and the question shows the whole text. To take away a variable, or all launch
   arguments, needs no question either, also where they protect you, such as a proxy or an
   option like `--incognito`. The window then names the variables, or says that the launch
