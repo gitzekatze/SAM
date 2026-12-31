@@ -11,7 +11,7 @@
 # the app calls itself, without markup, such codes or a quote that could end
 # it, and with its Thai letters as they are. Permissions SAM cannot
 # read are neither started nor reviewed, and SAM names their file and says
-# what the person can do. With every switch on, the review names each, with
+# what the person can do. With many switches on, the review names each, with
 # what it really gives and how risky that is, the riskiest last, and warns
 # first that SAM cannot always tell what was changed. Without the network the
 # file manager is a way out of the sandbox, as it opens any address the app
@@ -58,7 +58,6 @@ permissions = '''
 format = 1
 network.access = "full"
 devices.game_controllers = true
-engine.nested_sandboxes = true
 
 [files]
 user_folders = { documents = "read-only", music = "read-write" }
@@ -92,13 +91,6 @@ tells = { contains = '''
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
-- [Some access] build sandboxes, with more of the kernel in reach''' }
-
-# The same review once more, as SAM says more in that line on Ubuntu.
-[[then]]
-[then.review]
-reply = { ok = true }
-tells = { contains = '''
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] read and change all passwords in your keyring

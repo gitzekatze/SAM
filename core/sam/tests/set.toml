@@ -305,7 +305,8 @@ Your computer
     All of /usr: off
         "files.all_of_usr" (off, true), if on: [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
     Sandboxes of its own: off
-        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach{closed}
+{open}        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
+{closed}        "engine.nested_sandboxes" (off, true), if on: [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM
 Menu Entries
     Hide other menu entries for this AppImage: true
         "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
@@ -642,7 +643,8 @@ in Your computer
 - desktop.media_keys | Media keys, and keeps the screen on
 - desktop.input_method | Typing in Chinese, Japanese and others
 - files.all_of_usr | The programs in /usr, only for reading
-- engine.nested_sandboxes | Browsers usually need this{needs}
+{open}- engine.nested_sandboxes | Browsers usually need this to start
+{closed}- engine.nested_sandboxes | Browsers usually need this. Without SAM, this system refuses it
 - launch.arguments | no choice | Options for each start
 - variable:B | no choice | Variables for each start
 - variable: | no choice | Variables for each start
@@ -707,19 +709,21 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
-- [Some access] build sandboxes, with more of the kernel in reach{closed}
+{open}- [Some access] build sandboxes, with more of the kernel in reach
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] film you with your cameras while it runs, without asking you
 - [Think twice] record your screens and windows, often asking you only once
 - [Think twice] read and change all passwords in your keyring
 - [Think twice] read all of /usr, also what you keep there, and reach any program that listens there
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM
 - [Dangerous] start other programs and send data out by links, without a question
 - [Dangerous] send all passwords in your keyring to anyone
 - [Dangerous] log in to computers, also this one, and sign as you, with your SSH keys
 {"data": {"app": "appimage-app-1"}, "ok": true}
 desktop.dbus=True desktop.gpu=True desktop.input_method=True desktop.links_unasked=True desktop.media_keys=True desktop.saved_logins=True desktop.screen_sharing=True desktop.show_in_folder=True desktop.sound=True desktop.ssh_agent=True desktop.wayland=True desktop.x11=True devices.camera=True devices.game_controllers=True engine.nested_sandboxes=True files.all_of_usr=True files.extra_folders=[] files.opened_files=read-write files.user_folders.desktop=read-write files.user_folders.documents=read-write files.user_folders.downloads=read-write files.user_folders.music=read-write files.user_folders.pictures=read-write files.user_folders.videos=read-write format=1 launch.arguments= network.access=full
-usual: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes menu.hide_others
+{open}usual: files.opened_files desktop.wayland desktop.dbus desktop.input_method engine.nested_sandboxes menu.hide_others
+{closed}usual: files.opened_files desktop.wayland desktop.dbus desktop.input_method menu.hide_others
 risky:
 {"data": {"app": "appimage-app-1"}, "ok": true}
 format=1
@@ -1933,7 +1937,9 @@ add; "$0" --json info $app | python3 explained.py {replies}/../../../../docs/per
 # Sandboxes of its own bring more of the kernel into reach, and hardly anybody needs
 # them for all apps. So SAM asks where two or more get them, also by an undo, but not
 # where one gets them, whether the others have them already or it is the only one named,
-# or the only one left, as somebody gave them to the other one since.
+# or the only one left, as somebody gave them to the other one since. Where the system
+# refuses them to an app without SAM, it asks there too, and --yes alone no longer adds an
+# app again that has them.
 nested = ['''
 format = 1
 ''', '''
@@ -1941,44 +1947,65 @@ format = 1
 Name=App
 ''', '''
 add; add Two; own=engine.nested_sandboxes
-ask no true $two $own=true; ask no true $own=true; ask no true $two $own=true
+ask no true $two $own=true; ask yes true $own=true; ask yes true $two $own=true
 ask no true $two $own=off | tee reply; back no
 echo; does $two $own=true >/dev/null; does $two $own=off; turn no
-python3 ask.py "$0" $two no true $own=true >said; turn no
+python3 ask.py "$0" $two yes true $own=true >said; turn yes
+"$0" add App.AppImage --yes 2>&1 | grep -o -e '^SAM added the app [^,]*' -e '^sam-jail: SAM changed nothing[^.]*'
 ''', '''
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
+{open}- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{closed}Let the App Do This? [Allow] With this change, appimage-app-1 may
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM
 {"data": {"app": "appimage-app-1"}, "ok": true}
+{closed}Let These Apps Do This? [Allow] With this change, the apps named in each line may
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-two-1
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-two-1", "engine.nested_sandboxes=off"]}, "ok": true}
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
+{open}- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "redo": ["appimage-app-1", "engine.nested_sandboxes=off", "appimage-two-1", "engine.nested_sandboxes=off"], "undo": ["appimage-app-1", "engine.nested_sandboxes=true", "appimage-two-1", "engine.nested_sandboxes=true"]}, "ok": true}
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
-- [Some access] build sandboxes, with more of the kernel in reach{closed}: appimage-app-1, appimage-two-1
+{open}- [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1, appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+{closed}Let These Apps Do This? [Allow] SAM leaves out appimage-two-1: What was changed since stays as it is: "Sandboxes of its own"
+{closed}With this change, the apps named in each line may
+{closed}- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: What was changed since stays as it is: \"Sandboxes of its own\""], "redo": ["appimage-app-1", "engine.nested_sandboxes=true"], "undo": ["appimage-app-1", "engine.nested_sandboxes=off"]}, "ok": true}
+{open}SAM added the app appimage-app-1
+{closed}sam-jail: SAM changed nothing without your yes
 ''']
 
 # Where the kernel gives a program that no rule of AppArmor names no rights in a user
 # namespace, as on Ubuntu, the app gets something by SAM that it would not have without it.
 # SAM says so in the question's line and in the few words beside the setting, which are all
-# that the window shows of it before a yes. It goes by the kernel's setting: where that is
-# not there, is off or cannot be read, SAM says no more than anywhere else. The page of a
-# new app goes by this computer's own setting.
+# that the window shows of it before a yes. It rates that "Think twice" there, so it asks
+# for a single app too, and counts it no longer among the usual settings. It goes by the
+# kernel's setting: where that is not there, is off or cannot be read, SAM says and does no
+# more than anywhere else. The page of a new app goes by this computer's own setting.
 closed = ['''
 format = 1
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
+cat >row.py <<'END'
+import json, sys
+
+for row in json.load(sys.stdin)["data"]["rows"]:
+    if row["key"] == "engine.nested_sandboxes":
+        print(row["short"], row["asks"], "usual" if row["usual"] else "not usual", sep=" | ")
+END
 asks() {
-    echo "$1:"; unshare -Urm /bin/sh -c 'mount --bind kernel /proc/sys/kernel; python3 ask.py "$@"
-        "$1" --json info "$2"' sh \
-        "$0" $app no true $two engine.nested_sandboxes=true | grep -o -e '^- .*build.*' -e 'Browsers usually[^"]*'
+    echo "$1:"; unshare -Urm /bin/sh -c 'mount --bind kernel /proc/sys/kernel; own=engine.nested_sandboxes
+        python3 ask.py "$1" $2 no true $3 $own=true | grep build; python3 ask.py "$1" $2 no true $own=true
+        "$1" --json info $2 | python3 row.py; python3 ask.py "$1" $2 no true $own=off' sh "$0" $app $two
 }
 add; add Two; mkdir kernel; set=kernel/apparmor_restrict_unprivileged_userns
 asks none; echo 0 >$set; asks off; echo 1 >$set; asks on; rm $set; mkdir $set; asks unreadable
@@ -1987,18 +2014,29 @@ verb=add python3 ask.py "$0" New.AppImage no true | grep Browsers
 ''', '''
 none:
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
-Browsers usually need this to start
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Browsers usually need this to start | SAM gives it to an app of yours without a question, but asks before several get it. | usual
+{"data": {"app": "appimage-app-1"}, "ok": true}
 off:
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
-Browsers usually need this to start
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Browsers usually need this to start | SAM gives it to an app of yours without a question, but asks before several get it. | usual
+{"data": {"app": "appimage-app-1"}, "ok": true}
 on:
-- [Some access] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1, appimage-two-1
-Browsers usually need this. Without SAM, this system refuses it
+- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM: appimage-app-1, appimage-two-1
+Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM
+{"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
+Browsers usually need this. Without SAM, this system refuses it | SAM asks you before it gives it. | not usual
+{"data": {"app": "appimage-app-1"}, "ok": true}
 unreadable:
 - [Some access] build sandboxes, with more of the kernel in reach: appimage-app-1, appimage-two-1
-Browsers usually need this to start
+{"data": {"app": "appimage-app-1"}, "ok": true}
+Browsers usually need this to start | SAM gives it to an app of yours without a question, but asks before several get it. | usual
+{"data": {"app": "appimage-app-1"}, "ok": true}
 a new app:
-Browsers usually need this{needs}
+{open}Browsers usually need this to start
+{closed}Browsers usually need this. Without SAM, this system refuses it
 ''']
 
 # Each row says when SAM asks before it gives that, and what `set` does then is the same:
@@ -2056,7 +2094,7 @@ desktop.links_unasked | more | more | SAM asks you, and a simple yes is not enou
 desktop.sound | nothing | nothing | SAM gives it to an app of yours without a question.
 folder:{root}/when/link | y | y | SAM gives it to an app of yours without a question, unless it leads to another place.
 folder:{root}/when/own | nothing | nothing | SAM gives it to an app of yours without a question, unless it leads to another place.
-engine.nested_sandboxes | nothing | y | SAM gives it to an app of yours without a question, but asks before several get it.
+{open}engine.nested_sandboxes | nothing | y | SAM gives it to an app of yours without a question, but asks before several get it.
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 files.folders_off=['{root}/when/link', '{root}/when/own'] format=1
 
