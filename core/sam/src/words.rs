@@ -3,6 +3,7 @@
 // of its own (apps::tell), and docs/permissions.md holds them word for word, which a
 // test compares (set.toml, `explained`). So whoever changes one changes it there, too.
 
+use crate::apps::VISIBLE;
 use crate::permissions::{ARGUMENTS, VARIABLE};
 use serde_json::Value;
 
@@ -219,8 +220,9 @@ pub(crate) const AREAS: [Area; 4] = [
                  which other programs start or load something, and one that is also on as \
                  Read-only by another path. Its line then says why.",
             ],
-            // The row that adds one.
+            // The rows that add one, and all that the person sees.
             ["folder:", "", "", "", ""],
+            [VISIBLE, "", "", "", ""],
         ],
     ),
     (

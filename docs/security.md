@@ -330,6 +330,10 @@ switch it on again.
   reached by the app, also where the folder is read-only. That is why folders
   in `/var`, where such programs listen, are rated *Dangerous* (see
   [Risk levels](#risk-levels)).
+- Two apps that share a folder can talk through a socket file in it, where one of them
+  may change the folder. So an app without the network can send what it reads through
+  one that has it. The more folders apps share, as with *Add My Visible Folders…*, the
+  more likely that is.
 
 ## Before an app runs
 
@@ -340,7 +344,8 @@ SAM starts nothing, and says why, where:
 - the AppImage is no longer the file SAM unpacked;
 - an add of a changed AppImage was cut short;
 - a place rule refuses a grant or a file, or a granted folder leads elsewhere
-  than when you confirmed it;
+  than when you confirmed it. SAM names the folder that a rule refuses, and the app
+  starts again once you switch that one off for it;
 - the app's private home, its unpacked files or one of the usual folders in
   its home is a link, through which SAM could be led elsewhere;
 - the app has something of its own in its private home that is in the way of a

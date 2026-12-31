@@ -284,6 +284,9 @@ You add these yourself:
 - **`remove` takes it off the app's list,** whether it is on or off. While it is `off`,
   it stays there. Where the app still reaches it through a larger folder, SAM says so
   beside it.
+- **`visible_folders=read-only` adds many at once,** each as a line of its own: the
+  folders that you see in your home today.
+  [The guide](guide.md#all-your-visible-folders-at-once) says which ones SAM leaves out.
 
 ### All folders
 
