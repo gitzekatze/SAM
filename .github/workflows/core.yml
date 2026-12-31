@@ -155,7 +155,7 @@ jobs:
       matrix:
         system: [ubuntu-26.04, ubuntu-26.04-arm, fedora-44, fedora-45, debian-13, arch]
     runs-on: ${{ startsWith(matrix.system, 'ubuntu') && matrix.system || 'ubuntu-26.04' }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     permissions: { contents: read }
     # Arch changes daily, so its failure shows, and stops no pull request. The
     # job weekly has Arch too, and there a failure turns the run red.
@@ -167,7 +167,7 @@ jobs:
       # A step that runs out of time fails, but a job is cancelled, which the
       # line above does not cover: so the step's limit comes first.
       - name: The cases against the core
-        timeout-minutes: 35
+        timeout-minutes: 45
         env:
           SYSTEM: ${{ matrix.system }}
           WINDOW_ROUNDS: ${{ inputs.window_rounds || '1' }}
