@@ -293,8 +293,10 @@ switch it on again.
   with that link can change where the link leads.
 - SAM takes your home from the variable `HOME`, as your desktop and your shell set
   it. If you start SAM with another `HOME`, it looks for the protected places there.
-  Your account's own home is then a folder like any other: SAM does not know the keys
-  in it, and an app can read them where you grant it that folder.
+  The rules then do not protect your account's own home: an app can read the keys in
+  it where you grant it their folder or open them with it. Where it may change a
+  folder there, it can also change your start files, such as `~/.bashrc`, and the
+  records that SAM keeps there.
 - A start place that no list names, such as the settings of a program that
   keeps them in an ordinary folder, is not protected.
 - **A folder with code** that an app may change is code that the app can
@@ -331,9 +333,9 @@ switch it on again.
 - Another program can open a file through the desktop's portal, as a browser from
   Flatpak may do with a finished download. The portal then gives SAM only the place
   that a link leads to, so SAM sees no link, and rule 7 does not stop the start. The
-  other rules judge that place as they judge any file. A file manager gives SAM the
-  path of the link itself, as the sources of those of KDE and GNOME say; this was not
-  tried on a running desktop.
+  other rules judge that place as they judge any file. The file managers of KDE and
+  GNOME give SAM the path of the link itself. All this was read in the sources of
+  these programs, not tried on a running desktop.
 - Where a read-only folder inside a writable one is reached by a second mount,
   a link in it counts as one that the app could have made. That is too strict,
   never too open.
