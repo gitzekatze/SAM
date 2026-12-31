@@ -1306,7 +1306,10 @@ fn visible(
         if out.len() > 5 {
             names += &format!(" and {} more", out.len() - 5);
         }
-        left.push("SAM left out ".to_owned() + &names);
+        left.push(format!(
+            "SAM left out {names}. Each looks empty, is a link, is or holds a drive or a folder \
+             that is off, or is never shown to an app"
+        ));
     }
     let why = match all.len() {
         0 => {

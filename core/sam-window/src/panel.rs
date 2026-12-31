@@ -785,11 +785,9 @@ impl Area {
 // Fills `row` with the line that adds a folder of the person's own, or all that they see in
 // the home, by `one`, behind the `room` of the others' signs. SAM itself finds all of them.
 fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, room: &gtk::Box, set: &Set) {
-    let name = gtk::Label::builder()
-        .label(&one.title)
-        .use_underline(true)
-        .mnemonic_widget(row)
-        .build();
+    let name = text(&one.title, &[]);
+    name.set_use_underline(true);
+    name.set_mnemonic_widget(Some(row));
     let line = beside(8, &[room, &picture("folder:"), &name]);
     line.add_css_class("sam-line");
     row.set_child(Some(&line));
