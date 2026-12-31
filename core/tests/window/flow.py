@@ -541,8 +541,9 @@ see("On, Dangerous")
 # switch it on again. As it lies in the other one, its line says that the app still
 # reaches it. The button at the end of its line takes a folder off the list, whether it is
 # off or on, and deletes no folder. The smallest window has room for that, as it is an ×
-# there. All that one can press is at least 24 pixels high. The toolkit's dialog completes a
-# path by itself, so each folder is new.
+# there, at the right edge also by the place that SAM tells a screen reader. All that one can
+# press is at least 24 pixels high. The toolkit's dialog completes a path by itself, so each
+# folder is new.
 for folder in "home/own", "home/own/in":
     run("mkdir", folder)
     choose("Add a Folder…", "Add a Folder", f"~/{folder[5:]}")
@@ -553,7 +554,7 @@ high = lambda part: part.get_role_name() != "label" and box(part).height >= 24
 see("Read-only", high, "the choices are high enough")
 see(removes("home/own"), high, "Remove is high enough")
 size("360x294")
-see(removes("home/own"), lambda part: 0 < box(part).x < 360 - box(part).width and box(part).width < 45)
+see(removes("home/own"), lambda part: 300 < box(part).x + box(part).width < 360 and box(part).width < 45)
 run("grim", "folders-smallest.png")
 size()
 see(removes("home/own"), lambda part: box(part).width > 45, "Remove is a word again")
@@ -644,16 +645,18 @@ proxy, pasted = "--proxy=a b", f"TOKEN={secret}"
 
 # A click of the mouse into a field, or between two, does not fold the line, and one on the
 # button or in the question does what that says. Nor does it fold where the mouse goes on
-# before it is let go, which marks the text of a field.
+# before it is let go, which marks the text of a field. Left of them all a click folds it.
 types({0: proxy, 1: "TOKEN", 2: secret})
 key("Tab")  # The button comes into sight.
 with Mouse() as mouse:
-    (store,), (_, name, value) = rests("Store…"), map(box, fields())
-    mouse.clicks(name)
-    see("Name", lambda part: has(part, "FOCUSED") and part.get_role_name() != "label")
+    (store,), (arguments, name, value) = rests("Store…"), map(box, fields())
+    typed = lambda part: has(part, "FOCUSED") and part.get_role_name() != "label"
+    mouse.clicks(arguments)
+    see("Launch arguments", typed)
     between = name._replace(x=name.x + name.width, width=value.x - name.x - name.width)
     mouse.clicks(between)
     mouse.clicks(between, store)
+    see("Launch arguments", typed, "neither of the two fields was hit")
     mouse.clicks(name._replace(width=20), store)
     time.sleep(1)  # More than a line takes to fold.
     all_of_it = lambda part: part.do("Text", "GetSelection", "(i)", 0) == (0, 5)
@@ -667,6 +670,10 @@ with Mouse() as mouse:
     run("grim", "starts-question.png")
     mouse.clicks(*rests("Cancel"))
     gone(f'"{proxy}"')
+    mouse.clicks(store._replace(x=store.x - store.width))
+    see(starts, shut, "the line is folded")
+line_at(starts)
+key("Return")
 holds(proxy, "TOKEN", secret)
 
 for texts, then, *held in (
