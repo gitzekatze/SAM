@@ -458,10 +458,13 @@ at("Search apps")
 
 # Who goes back to the list before SAM is done with a change stays there, and the Tab key
 # leads through it, though the row of that setting cannot have the keyboard any more: its
-# line goes from "Only differences", or all of the apps run by then.
+# line goes from "Only differences", or all of the apps run by then. Start options differ by
+# their texts, which stand on the page of their app alone, also where each app has one.
 unlike, alike = json.loads(again), json.loads(again)
-unlike["data"]["rows"] = x11 = [row for row in unlike["data"]["rows"] if row["title"] == "X11 / XWayland"]
-alike["data"]["rows"] = [{**x11[1], "apps": ids}]
+x11 = [row for row in unlike["data"]["rows"] if row["title"] == "X11 / XWayland"]
+starts = [{**row, "key": "launch.arguments", "value": f"--{row['value']}", "choices": []} for row in x11]
+unlike["data"]["rows"] = x11 + starts
+alike["data"]["rows"] = [{**row, "apps": ids} for row in (x11[1], starts[1])]
 for then, apps, says in (alike, many, "2 apps, all set the same"), (unlike, busy, "SAM leaves these out"):
     write("stand-in/several.json", json.dumps(unlike))
     write("stand-in/list.json", json.dumps(many))
@@ -470,8 +473,10 @@ for then, apps, says in (alike, many, "2 apps, all set the same"), (unlike, busy
     key("Return Down space")
     see("2 apps selected")
     press("Change Them")
-    see("2 apps, different in 1 setting")
+    see("2 apps, different in 2 settings")
     view("Only differences")
+    see("Start options")
+    none(*(row["value"] for row in starts))
     to("X11 / XWayland for all 2 apps")
     run("touch", "stand-in/slow")
     key("space")

@@ -234,13 +234,23 @@ see("home/link", lambda part: part.get_name().endswith("/link") and any(", which
 see(" ~/link", lambda part: part.get_name().startswith("Risk of these settings: "))
 none("Visible Folders")  # Only an app that SAM has can get all of them at once.
 
-# So it does where the person gives the app a start option. That is no step: Undo takes back
-# what they changed before it.
+# So it does where the person gives the app a start option, here one that a small window has no
+# room for: the button waits until they came past the whole text. That is no step: Undo takes
+# back what they changed before it.
 line_at("Start options")
 key("Return Tab")
-run("wtype", "--", "--kiosk")
+run("wtype", "--", "--kiosk" + " --quiet" * 99)
+size("360x294")
 press("Store…")
-see("Start options", lambda part: "1 set" in lines(part) and '"--kiosk"' in part.get_description())
+see("Start options", lambda part: "1 set" in lines(part) and '"--kiosk --quiet' in part.get_description())
+with Mouse() as mouse:
+    mouse.goes(180, 150)
+    mouse.turns(3)
+    time.sleep(1)  # More than the button takes to go by it.
+    creates(False)
+    mouse.turns(99)
+    creates(True)
+size()
 press("Undo")
 gone("home/link")
 see("1 set")
