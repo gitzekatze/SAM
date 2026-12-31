@@ -27,9 +27,10 @@
 #   undo, one table for several apps and groups of apps, to 22,980 in three steps;
 # - functions that SAM still lacked for its first release, to 23,500. The window
 #   changes an app's start options, gives an app all visible folders of the home at
-#   once, says how much an app takes, opens the folder with what it saved, and keeps
-#   that when the app is removed. SAM's question names what Ubuntu closes to an app
-#   outside SAM, and an app's entry under "Open With" follows its switch.
+#   once, says how much an app takes, opens the folder with what it saved, and can keep
+#   that when the app is removed. With the permission to build sandboxes, SAM says that a
+#   system such as Ubuntu refuses this part of the kernel to the app outside SAM. And an
+#   app's entry under "Open With" follows its switch.
 #
 # All of this is merged, and the budget stands at what the code counts: 23,500, of
 # which 7,467 are the window, 14,790 `sam-jail`, and 1,243 what builds and checks
