@@ -97,14 +97,15 @@ Those that SAM sets itself for the sandbox, such as
 keep SAM's value.
 Other users of the computer can read this command while it runs, also while it
 waits for your answer, and your shell may keep it in its history.
-For a secret, write the variable by hand into the file
-.I permissions.toml
-in the app's folder (see
-.BR FILES ),
-below the line
-.BR [launch.variables] ,
-and confirm it with
-.BR "sam\-jail review ID" .
+So for a secret, use the window, or close the app and run
+.BR "sam\-jail set ID \-" .
+It waits for a line, which you type and end with Enter:
+.EX
+["variable:TOKEN","the secret"]
+.EE
+In front of a " or a \e in the secret, type one more \e.
+The secret then stands in no command and not in your shell's history, but on your
+screen, also in SAM's question.
 .SH EXIT STATUS
 .TP
 .B 0
