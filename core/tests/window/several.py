@@ -224,9 +224,9 @@ comes(every("Pictures"), "Pictures", "off", "off")
 
 # A folder of the person's own stands in the list of calm alone. The level beside the
 # switch gives it to both, by one question with a line for each, as only asks can send the
-# files away. Off for all it keeps its line,
-# with the button that takes it off the list of each, and says so. A folder that no app has
-# any more has no line, so the keyboard goes to the heading of its area.
+# files away. Off for all it keeps its line, with the button that takes it off the list of
+# each, and says so. A folder that no app has any more has no line, so the keyboard goes to
+# the heading of its area.
 run("mkdir", "home/own")
 own = f"{GLib.get_current_dir()}/home/own"
 run("sam-jail", "set", both[1], f"folder:{own}=read-only")
