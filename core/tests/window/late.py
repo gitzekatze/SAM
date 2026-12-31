@@ -975,14 +975,16 @@ assert run("cat", "stand-in/answer") == b"yes\n"
 top("<b> & _x")
 see("Said after")
 
-# That goes where SAM can tell no more what the app may do.
+# That goes where SAM can tell no more what the app may do, as a newer SAM wrote it. The
+# page calls it no damaged app, and offers no update, which SAM would refuse.
 replies = open("stand-in/info.json").read()
-broken = json.loads(replies)
-broken["data"].update(state="broken", rows=[])
-write("stand-in/info.json", json.dumps(broken))
+newer = json.loads(replies)
+newer["data"].update(state="newer-sam", says="Use that one", rows=[])
+write("stand-in/info.json", json.dumps(newer))
 key("F5")
-at("Damaged:")
-gone("Said after")
+at("Use that one")
+see("Newer SAM needed")
+none("Said after", "Update from a File…")
 write("stand-in/info.json", replies)
 key("F5")
 top("<b> & _x")

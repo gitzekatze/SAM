@@ -173,8 +173,9 @@ fn an_unknown_key_or_value_is_refused_with_its_line() {
 fn only_format_1_with_absolute_extra_folders_is_read() {
     let e = |text: &str| Permissions::parse(text).unwrap_err().to_string();
     assert!(e("").contains("missing field `format`"), "{}", e(""));
-    // A newer file says so, whatever keys of its own it holds.
-    let other = "the permissions file is in format 2; this SAM reads format 1";
+    // For a newer file the newer SAM helps, whatever keys of its own the file holds.
+    let other = "A newer SAM wrote this, so use that one again: the permissions file is in \
+                 format 2; this SAM reads format 1";
     assert_eq!(e("format = 2\n[clipboard]\nshare = 'both'"), other);
     let relative = "format = 1\nfiles.extra_folders = [{ path = 'a', access = 'read-only' }]";
     let said = "the permissions file names the extra folder \"a\", which is not an absolute path";

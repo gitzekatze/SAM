@@ -665,7 +665,7 @@ flock -s "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" "$0" review $app --yes 2>&1 |
     grep -o -e "without SAM's box" -e 'is running'
 rm "$image"; others info $app; others --json info $app
 echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
-"$0" review $app --yes 2>&1 | grep -o 'or remove the app'
+"$0" review $app --yes 2>&1 | grep -o -e 'use that one again' -e 'remove the app'
 ''', '''
 SAM changed the settings of appimage-app-1
 sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
@@ -694,7 +694,7 @@ sys/applications/paint.desktop
 is running
 0
 0
-or remove the app
+use that one again
 ''']
 
 # Files that are no entry, or whose names look like SAM's words: SAM hides the

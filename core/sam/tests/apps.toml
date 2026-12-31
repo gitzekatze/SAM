@@ -46,7 +46,8 @@ END
 [rows]
 
 # Each app is in the list, with what must happen before it starts: one that is
-# as SAM added it; one whose record SAM cannot read; one whose AppImage is
+# as SAM added it; one whose record SAM cannot read; one whose permissions a
+# newer SAM wrote, of which SAM says nothing of removing it; one whose AppImage is
 # another by now; one whose AppImage is gone; one whose record was changed
 # outside SAM, with a name that holds codes and a line's end; and one with the
 # mark of an add that was stopped, sealed as SAM seals it. A file among them is
@@ -61,10 +62,11 @@ Name=Tom & <b>Jerry</b>
 Icon=app
 ''', '''
 add App.AppImage
-for name in broken changed gone review stopped; do
+for name in broken changed gone newer review stopped; do
     cp App.AppImage $name.AppImage; add $name.AppImage
 done
-echo "format = 2" >$apps/appimage-broken-1/record.toml
+echo "format = 1" >$apps/appimage-broken-1/record.toml
+printf 'format = 2\nnew = "key"\n' >$apps/appimage-newer-1/permissions.toml
 echo more >>changed.AppImage; rm gone.AppImage
 sed -i 's/^name = .*/name = "X\\nY\\u001b\\u202eZ"/' $apps/appimage-review-1/record.toml
 python3 - $apps/appimage-stopped-1 <<'END'
@@ -93,11 +95,13 @@ for n in 1 2 3 4 5; do "$0" list | grep -q '^SAM may not' || { echo quiet; break
 ''', '''
 appimage-app-1 (ready): Tom & ‹b›Jerry‹/b›
 appimage-broken-1 (broken): appimage-broken-1
-    SAM cannot read what it stored of this app: "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app
+    SAM cannot read what it stored of this app: "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml": the record, line 1: missing field `id`. If a newer SAM wrote it, use that one again. Else put this right, or remove the app, or add its AppImage again under another path, as a new app
 appimage-changed-1 (add again): Tom & ‹b›Jerry‹/b›
     Its AppImage changed since SAM unpacked it, or SAM cannot look at it.
 appimage-gone-1 (ready): Tom & ‹b›Jerry‹/b›
     Its AppImage is gone. The app starts all the same.
+appimage-newer-1 (newer sam): Tom & ‹b›Jerry‹/b›
+    A newer SAM wrote this, so use that one again: the permissions file is in format 2; this SAM reads format 1
 appimage-review-1 (review): X YZ
     The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.
 appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
@@ -105,9 +109,10 @@ appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
 .adding-1-2
 apps:
 {"app": "appimage-app-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-app-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/App.AppImage", "running": false, "says": "", "shown": "{root}/states/App.AppImage", "state": "ready", "terminal": false}
-{"app": "appimage-broken-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "lost": [], "name": "appimage-broken-1", "path": "", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record is in format 2; this SAM reads format 1. Put this right, or remove the app, or add its AppImage again under another path, as a new app", "shown": "", "state": "broken", "terminal": false}
+{"app": "appimage-broken-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "lost": [], "name": "appimage-broken-1", "path": "", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record, line 1: missing field `id`. If a newer SAM wrote it, use that one again. Else put this right, or remove the app, or add its AppImage again under another path, as a new app", "shown": "", "state": "broken", "terminal": false}
 {"app": "appimage-changed-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/changed.AppImage", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "shown": "{root}/states/changed.AppImage", "state": "add-again", "terminal": false}
 {"app": "appimage-gone-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/gone.AppImage", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "shown": "{root}/states/gone.AppImage", "state": "ready", "terminal": false}
+{"app": "appimage-newer-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-newer-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/newer.AppImage", "running": false, "says": "A newer SAM wrote this, so use that one again: the permissions file is in format 2; this SAM reads format 1", "shown": "{root}/states/newer.AppImage", "state": "newer-sam", "terminal": false}
 {"app": "appimage-review-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "lost": [], "name": "X YZ", "path": "{root}/states/review.AppImage", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "shown": "{root}/states/review.AppImage", "state": "review", "terminal": false}
 {"app": "appimage-stopped-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/stopped.AppImage", "running": false, "says": "SAM has not finished taking its changed AppImage.", "shown": "{root}/states/stopped.AppImage", "state": "add-again", "terminal": false}
 found:
@@ -506,7 +511,8 @@ sam-jail: "{root}/logs/.local/state/sam-jail/logs/appimage-app-1/1.log": not a r
 # An app whose record SAM cannot read goes as any other, once the person said
 # yes, with what lies in a folder that nobody may enter; an app that SAM does
 # not have fails before any question. Without a yes SAM says how to give one, and
-# names the option that keeps the files only where it can keep them.
+# names the option that keeps the files only where it can keep them. Where it cannot,
+# the question begins with why, and names a newer SAM before anything else.
 removes = ['''
 format = 1
 ''', '''
@@ -514,15 +520,16 @@ format = 1
 Name=App
 Icon=app
 ''', '''
-add App.AppImage; "$0" remove $app </dev/null 2>&1 | tail -n 1; echo "format = 2" >$at/record.toml
+add App.AppImage; "$0" remove $app </dev/null 2>&1 | tail -n 1; echo "format = 1" >$at/record.toml
 mkdir -p $at/home/locked/in; chmod 0 $at/home/locked
 "$0" remove $app </dev/null; ls -A $apps
 "$0" remove $app --yes; ls -A $apps; ls .local/share/applications | grep sam
 "$0" remove $app </dev/null; "$0" remove $app --yes
 ''', '''
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this, or with --keep-data to keep what it saved
+SAM cannot read what it stored of this app: "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/record.toml": the record, line 1: missing field `id`. If a newer SAM wrote it, use that one again. Else put this right, or remove the app, or add its AppImage again under another path, as a new app
 SAM deletes the app appimage-app-1, its menu entry and its logs. The AppImage it came from stays. Files in your own folders, such as Documents, stay too.
-What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, as SAM cannot keep it for a later add. Take what you need out of "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
+What the app saved in its private home, such as logins, settings and files meant for a folder it may not use, goes too, as SAM cannot keep it for a later add until this is put right. Take what you need out of "{root}/removes/.local/share/sam-jail/apps/appimage-app-1/home" first. What SAM deletes cannot be brought back.
 sam-jail: SAM changed nothing without your yes. Give it on a terminal, or with --yes to delete all this
 appimage-app-1
 SAM removed the app appimage-app-1
