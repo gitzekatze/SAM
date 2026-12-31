@@ -125,7 +125,7 @@ impl App {
 
     // That with the name in quotes, as an app may call itself "all 3" or "A, B".
     pub fn quoted(&self) -> String {
-        format!("{:?}{}", self.name, self.apart)
+        ask::quoted(&self.name) + &self.apart
     }
 
     // How it is, for its label (look::state): SAM's word for its state, but "removed"

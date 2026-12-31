@@ -478,7 +478,7 @@ impl Main {
                 let name = if name.is_empty() {
                     app.clone()
                 } else {
-                    format!("{name:?}")
+                    ask::quoted(name)
                 };
                 self.toast(&format!("SAM {did} {name}"));
                 self.notes.borrow_mut().insert(app.clone(), notes);
