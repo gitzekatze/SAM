@@ -656,10 +656,6 @@ impl AppPage {
         self.launch.set_visible(!app.removed);
         self.launch.set_sensitive(app.state == "ready");
         let page = panel::Page::new();
-        let says = match &app.state[..] {
-            "broken" => format!("Damaged: {}", app.says),
-            _ => app.says.clone(),
-        };
         // In a row a long sentence is whole, which a bar would cut off.
         let warn = |says: &str, about| ask::signed("dialog-warning-symbolic", &[], says, about);
         let runs = |says: &String| warn(says, "While the app runs");
@@ -668,10 +664,10 @@ impl AppPage {
         let ways = adw::WrapBox::builder().child_spacing(8).line_spacing(8);
         let ways = ways.build();
         let mut top: Option<gtk::Widget> = None;
-        if !says.is_empty() {
+        if !app.says.is_empty() {
             let row = match app.removed && app.state == "add-again" {
-                true => ask::hint(&says, ""), // The person chose that, so it is no warning.
-                false => warn(&says, ""),
+                true => ask::hint(&app.says, ""), // The person chose that, so it is no warning.
+                false => warn(&app.says, ""),
             };
             if let Some(way) = way(&app.state) {
                 let to = app.state.clone();
@@ -713,15 +709,17 @@ impl AppPage {
             fields: &self.fields,
             each: &|part| self.waits(part),
         };
-        // SAM knows nothing of what a broken app may do.
-        if !info.settings.rows.is_empty() && !app.removed {
+        // SAM knows nothing of what an app may do that is broken or from a newer SAM, and
+        // cannot update it either.
+        let known = !info.settings.rows.is_empty();
+        if known && !app.removed {
             let (first, _) = list.shows(&page);
             top = top.or(Some(first));
         }
         if !app.removed {
             ways.append(&self.button("Show the _Log", "", |app| pages::log(&app.main, &app.id)));
         }
-        if app.state != "broken" {
+        if known {
             let update = |app: &Rc<Self>| app.main.choose(&app.id);
             let update = self.button("_Update from a File…", "", update);
             self.waits(&update);

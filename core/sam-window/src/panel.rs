@@ -820,8 +820,8 @@ fn adds(main: &Rc<Main>, one: &Row, row: &gtk::ListBoxRow, room: &gtk::Box, set:
 // `does` that.
 pub fn removes(main: &Rc<Main>, path: &str, of: &str, does: impl Fn() + 'static) -> gtk::Button {
     let says = format!(
-        "Remove the folder {path:?} from the list{of}. The folder itself is not deleted from \
-         your disk."
+        "Remove the folder {} from the list{of}. The folder itself is not deleted from your disk.",
+        ask::quoted(path)
     );
     let remove = gtk::Button::builder()
         .child(&gtk::Label::new(Some("Remove")))

@@ -287,9 +287,9 @@ impl Main {
             let file = app.shown.rsplit('/').next().unwrap_or_default();
             let mut about = vec![id, runs, file];
             about.retain(|a| !a.is_empty());
-            // Why it is damaged is long, and stands on its page, as what to do with one that
-            // was removed.
-            let long = app.removed || app.state == "broken";
+            // Why SAM cannot read it is long, and stands on its page, as what to do with one
+            // that was removed.
+            let long = app.removed || ["broken", "newer-sam"].contains(&&app.state[..]);
             let says = if long { "" } else { &app.says };
             let says = format!("{}\n{says}", about.join(" · "));
             // The number at the end of an ID tells two apps apart.
@@ -478,7 +478,7 @@ impl Main {
                 let name = if name.is_empty() {
                     app.clone()
                 } else {
-                    format!("{name:?}")
+                    ask::quoted(name)
                 };
                 self.toast(&format!("SAM {did} {name}"));
                 self.notes.borrow_mut().insert(app.clone(), notes);

@@ -54,7 +54,7 @@ left=$(cat left 2>/dev/null)
 key=$(cat key 2>/dev/null || echo desktop.x11)
 done="\"app\": $id, \"apps\": [$id], \"left_out\": [$left], \"running\": 0, \"kept\": 0"
 done="$done, \"undo\": [$id, \"$key=off\"], \"redo\": [$id, \"$key=true\"]"
-done="{\"ok\": true, \"data\": {\"name\": \"Example\", $done}}"
+done="{\"ok\": true, \"data\": {\"name\": \"Example\\u201d\", $done}}"
 case "$2 $3 $4" in
 presets*) exec tr -d '\n' <presets.json ;;
 doctor*)
