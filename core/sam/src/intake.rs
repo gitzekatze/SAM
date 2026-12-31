@@ -59,10 +59,11 @@
 // whose newer version this is (Known), store() makes no new one: the app gets
 // the new program, icon, name and permissions text, and keeps its ID, its
 // private home, the names it learned, and a menu entry that is there, whatever
-// the person made of it (renew()). So does an app that the person removed, but
-// whose files they kept (run::remove): it takes up its private home and its
-// settings again. Which AppImage gets those is the person's to say (sam-jail.rs,
-// add()), as another program may lie at that path by now.
+// the person made of it (renew()); only the switch for opened files changes that
+// entry (menu::turn). So does an app that the person removed, but whose files they
+// kept (run::remove): it takes up its private home and its settings again. Which
+// AppImage gets those is the person's to say (sam-jail.rs, add()), as another
+// program may lie at that path by now.
 //
 // An AppImage it does not add gets SAM's answer with why (Error::Declined):
 // "other-checksum", "needs-self-unpack", "over-limit", "not-appimage",
@@ -626,6 +627,8 @@ impl Prepared {
         let (marked, was) = was.unzip();
         let marked = marked.unwrap_or_default();
         Record {
+            format: 1,
+            check: String::new(),
             id: id.clone(),
             appimage: self.appimage.clone(),
             fingerprint: self.fingerprint.clone(),
@@ -824,9 +827,15 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
     let icon = seen.icon.as_ref().map(|i| folder.join(i));
     let files = asked.permissions.files.opened_files.is_some();
     // What lies at the entry's place stays: a new app's ID has nothing there
-    // (commit()), and an app SAM had keeps what the person made of it.
+    // (commit()), and an app SAM had keeps what the person made of it, but for
+    // what follows the switch for opened files.
     let there = fs::symlink_metadata(menu::file(&prepared.data, &id)).map(drop);
     let entry = there.or_else(|_| menu::write(&prepared.data, &id, &seen.entry, icon, files));
+    let turned = known.filter(|k| k.permissions.files.opened_files.is_some() != files);
+    let stays = turned.and_then(|_| menu::turn(&prepared.data, &id, Some(files)));
+    if turned.is_some() {
+        menu::refresh(&prepared.data);
+    }
     let missing = |e| format!("SAM added the app without a menu entry: {e}");
     let read_only = asked.judged.shown.into_iter();
     Ok(Added {
@@ -835,7 +844,7 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
         by: prepared.by,
         seen,
         read_only: read_only.filter_map(|s| s.read_only_because).collect(),
-        tell: entry.err().map(missing).into_iter().collect(),
+        tell: entry.err().map(missing).into_iter().chain(stays).collect(),
     })
 }
 

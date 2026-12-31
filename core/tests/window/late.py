@@ -2,7 +2,7 @@
 # The steps that the real sam-jail (flow.py, several.py) cannot show: in a copy of SAM's
 # window beside stand-in.sh, for answers that are late or wrong, and with large text. flow.sh runs
 # it, in the folder it works in.
-import json, os, subprocess, sys, time
+import json, os, signal, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leaves out
 sys.dont_write_bytecode = True
@@ -380,7 +380,20 @@ key("F5")
 on(one, "Tab")
 key("Return Down Down")
 on(three)
-run("wtype", "-M", "shift", "-k", "space", "-m", "shift")
+# The window is busy here, for which it stands still, and hears of the keys and the click only
+# once Shift is up again. If the space bar misses Shift, two apps are chosen, and if the click
+# on the same row does, one.
+with Mouse() as mouse:
+    goes = lambda to: not mouse.goes(to.x + 99, to.y + 9)
+    see("", lambda part: listed(part, three) and goes(box(part)), "the mouse goes to its row")
+    time.sleep(1)  # More than the window takes to know the mouse.
+    gui.send_signal(signal.SIGSTOP)
+    with subprocess.Popen(["wtype", "-M", "shift", "-k", "space", "-s", "4000", "-m", "shift"]):
+        time.sleep(2)  # More than the desktop takes for these keys.
+        for down in 1, 0:
+            mouse.does(2, 0x110, down)
+    time.sleep(1)  # And for the end of Shift.
+    gui.send_signal(signal.SIGCONT)
 see("3 apps selected")
 see(f'Risk of these settings: Dangerous: Documents ("Example of {three}")')
 see("SAM refuses this folder: /home/u/.ssh", lambda part: f'"Example of {one}": It holds your keys' in lines(part))

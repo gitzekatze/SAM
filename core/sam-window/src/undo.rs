@@ -106,6 +106,7 @@ pub fn title(rows: &[Row], key: &str, value: &str) -> String {
     match rows.iter().find(|row| row.key == key) {
         _ if (key, value) == ("like", "proposal") => "back to SAM's proposal".into(),
         _ if key == "like" => format!("preset {:?}", value.trim_start_matches("preset:")),
+        _ if key == "visible_folders" => "your visible folders".into(),
         Some(row) => row.title.clone(),
         None => key.trim_start_matches("folder:").into(),
     }

@@ -129,6 +129,8 @@ pub fn shell(host: &Host, name: &str, permissions: &str) -> PathBuf {
     fs::create_dir_all(folder.join("app")).unwrap();
     symlink("/bin/sh", folder.join("app/AppRun")).unwrap();
     let record = Record {
+        format: 1,
+        check: String::new(),
         id,
         appimage: "/gone".into(),
         fingerprint: Fingerprint::of(&fs::metadata("/").unwrap()),

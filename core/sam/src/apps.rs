@@ -63,7 +63,7 @@ use crate::intake::{Asked, Prepared, Tool};
 use crate::permissions::{Access, ExtraFolder, Permissions, ARGUMENTS, VARIABLE};
 use crate::places::{self, real_path, session_var, unjudged, Host};
 use crate::record::{self, hex, AppId, Record, APPS, SEARCHED};
-use crate::risk::{always, Question, Risk, Yes};
+use crate::risk::{always, closed, Question, Risk, Yes};
 use crate::{
     boxes, escaped, groups, intake, log, menu, open_read_only, presets, quoted, readable_in,
     replace, run, sound, words, Error,
@@ -96,6 +96,10 @@ pub(crate) const HIDE: &str = "menu.hide_others";
 // What "like" names for the way back to what SAM proposed for the app. No app has this
 // ID, as an add makes each (intake.rs).
 pub const PROPOSAL: &str = "proposal";
+
+// The word in place of settings by which a person adds the folders that they see in the
+// home (visible()).
+pub const VISIBLE: &str = "visible_folders";
 
 const NESTED: &str = "engine.nested_sandboxes";
 
@@ -562,7 +566,8 @@ const RISKS: [Risk; 4] = [
 // empty where nothing is. A folder that a place rule refuses has no rating of its own: with
 // it no app starts. "off" is a value like any other where a row has no choices, and one
 // with choices but without a value is off too. Each row gets its `area`, or an empty one,
-// what words.rs says of it (`short` and `more`), when SAM `asks` before it gives it, or on
+// what words.rs says of it (`short` and `more`; NESTED has another `short` where this
+// computer refuses that to an app without SAM), when SAM `asks` before it gives it, or on
 // the page of a `preset` before that does, which is empty where it has no rating or is
 // refused, whether it is `usual`, so that who sums up what is on need not name it, and an
 // empty list of `apps` where it has none yet: only a page of several apps names them
@@ -574,6 +579,11 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
         let known = row["key"].as_str().and_then(known);
         row["usual"] = known.is_some_and(|known| known.4).into();
         row["area"] = area.into();
+        // Before a yes the window shows of it these few words alone.
+        let short = match row["key"] == NESTED && closed() {
+            true => "Browsers usually need this. Without SAM, this system refuses it",
+            false => short,
+        };
         // A folder has its path there already (rows()).
         if !short.is_empty() {
             row["short"] = short.into();
@@ -756,7 +766,7 @@ pub fn changed(
 //
 // `hides` is whether HIDE is on. It gives the app nothing, so its row has no
 // rating and no proposal; a new app has no such row yet, and a removed one none
-// any more.
+// any more. So it is with the row that adds all visible folders.
 fn rows(
     host: &Host,
     always: Vec<(Risk, String)>,
@@ -899,6 +909,7 @@ fn rows(
         rows.push(setting((&key, &title, "", LEVELS), at));
     }
     rows.push(line("folder:", "Add a _Folder…", ""));
+    rows.extend(hides.map(|_| line(VISIBLE, "Add My _Visible Folders…", "")));
     for (key, value, words) in permissions.launch.starts() {
         let (title, about) = match key.strip_prefix(VARIABLE) {
             Some(name) => (name, "The app gets it at each start."),
@@ -1229,6 +1240,118 @@ fn wanted<'a>(
     }
 }
 
+// The changes that give an app with the settings `was`, for which SAM `proposed` others, each
+// folder that the person sees in the home, for reading only; and a sentence on those that
+// SAM leaves out. A user folder is its own setting, wherever user-dirs.dirs has it. The home
+// itself is never one of them, so nothing here gives a folder made later.
+//
+// What is on already SAM passes over, as it would lower it. It leaves out, and names up to
+// five and counts the rest:
+// - a link, and what a place rule refuses or finds elsewhere than at its own path, as for a
+//   link that somebody has just put there, or for a name that is no valid text;
+// - a mounted place, and what holds one, as a drive or a network folder is not the home. The
+//   mount table tells, so that SAM asks no drive that may not answer;
+// - a folder without any file (used()), but for a user folder: a closed vault or a share that
+//   is not connected looks so. Once it opens, a running app would see it at once and may even
+//   change it (docs/security.md);
+// - a folder of the person's own that is off, one that SAM proposed and that is off, and what
+//   holds one of these. The path as written tells, and the place where it leads. Any other
+//   user folder comes along, as nothing says whether the person switched it off.
+fn visible(
+    host: &Host,
+    (was, proposed): (&Permissions, &str),
+    left: &mut Vec<String>,
+) -> Result<Vec<(String, &'static str)>, Error> {
+    let home = host.home();
+    let places = |of: &Permissions| {
+        let both = |(folder, _): (PathBuf, Access)| {
+            let at = unjudged(home, &folder.to_string_lossy());
+            [real_path(&at).unwrap_or_default(), at]
+        };
+        let all = folders(of).into_iter().flat_map(both);
+        all.collect::<BTreeSet<_>>()
+    };
+    let mut off = Permissions::parse(proposed).unwrap_or_default();
+    for path in was.files.folders_off.clone() {
+        let access = Access::ReadOnly;
+        off.files.extra_folders.push(ExtraFolder { path, access });
+    }
+    let on = places(was);
+    let off = &places(&off) - &on;
+    // Settings as of an app that may do nothing, to judge each folder alone.
+    let none = Permissions::parse("format = 1")?;
+    let (mut all, mut out) = (vec![], vec![]);
+    // By their paths.
+    for (at, kind) in BTreeMap::from_iter(places::entries(home)?) {
+        let name = at.file_name().unwrap_or_default();
+        if name.as_encoded_bytes().starts_with(b".")
+            || on.contains(&at)
+            || !kind.is_dir() && !kind.is_symlink()
+        {
+            continue;
+        }
+        let user = SETTINGS.iter().find(|row| {
+            let name = row.1.trim_end_matches(" folder");
+            row.0.contains("user_folders") && unjudged(home, name) == at
+        });
+        let key = user.map_or_else(|| format!("folder:{}", at.display()), |row| row.0.into());
+        let alone = || Change::new(host, &none, &[], &[(&key, "read-only")]);
+        let fits = kind.is_dir()
+            && !host.table.iter().any(|mount| mount.at.starts_with(&at))
+            && !off.iter().any(|off| off.starts_with(&at))
+            && (user.is_some() || used(&at, &mut 500))
+            && alone().is_ok_and(|new| new.places.iter().any(|to| Path::new(to) == at));
+        if fits {
+            all.push((key, "read-only"));
+        } else {
+            out.push(quoted(name));
+        }
+    }
+    if !out.is_empty() {
+        if out.len() > 5 {
+            out[5] = format!("and {} more", out.len() - 5);
+            out.truncate(6);
+        }
+        left.push(format!(
+            "SAM left out {}. Each is a link, a drive, switched off, never shown to apps or \
+             looks empty, or holds such a folder",
+            out.join(", ")
+        ));
+    }
+    let why = match all.len() {
+        0 => {
+            left.insert(
+                0,
+                "There is no other folder in your home that SAM can add".into(),
+            );
+            left.join(". ")
+        }
+        1..=50 => return Ok(all),
+        many => format!(
+            "Your home has {many} folders that SAM could add, and SAM adds at most 50 at once. \
+             Add the ones that the app needs with \"Add a Folder…\""
+        ),
+    };
+    Err(failed(why))
+}
+
+// Whether anything but folders lies in the folder `at`, however deep. It follows no link, as a
+// link is such a thing, and enters no mount, as visible() asks only where none is. It gives up
+// after `left` entries, so that a tree of very many empty folders holds nothing up. What it
+// cannot read counts as nothing, so that a folder stays out rather than comes in.
+fn used(at: &Path, left: &mut u32) -> bool {
+    for one in readable_in(at) {
+        if *left == 0 {
+            break;
+        }
+        *left -= 1;
+        if one.file_type().is_ok_and(|kind| !kind.is_dir()) || used(&one.path(), left) {
+            return true;
+        }
+    }
+    false
+}
+
 // The changes that give an app with the settings `was` what the preset `to` holds,
 // and take what the preset lacks: a folder that the person added is off then, and
 // stays in the app's list. One that is off in the preset adds nothing. What no
@@ -1330,7 +1453,8 @@ fn folders(permissions: &Permissions) -> Vec<(PathBuf, Access)> {
 // home's own path, also where it leads there over a link. `fails` says whether the app
 // may stop working, which only set() can tell. `read_only` says why a folder newly
 // granted read-write is shown read-only all the same, and `none` which folder that is
-// newly granted, or whose access rises, is not there.
+// newly granted, or whose access rises, is not there. `files` is whether the person may
+// hand the app files now, where that is new.
 struct Change {
     text: String,
     places: Vec<String>,
@@ -1339,6 +1463,7 @@ struct Change {
     fails: bool,
     read_only: Vec<String>,
     none: Vec<String>,
+    files: Option<bool>,
 }
 
 impl Change {
@@ -1449,6 +1574,7 @@ impl Change {
         let shown = all.as_ref().unwrap_or(&judged).shown.iter();
         let shown = shown.filter(|s| judged.shown.iter().any(|j| j.named == s.named));
         let none = judged.shown.iter().filter(|s| s.fd.is_none());
+        let files = then.files.opened_files.is_some();
         Ok(Change {
             text,
             asks: before != places || elsewhere,
@@ -1457,6 +1583,7 @@ impl Change {
             may,
             read_only: shown.filter_map(|s| s.read_only_because.clone()).collect(),
             none: none.map(|s| not_there(&s.real)).collect(),
+            files: (files != was.files.opened_files.is_some()).then_some(files),
         })
     }
 }
@@ -1479,10 +1606,11 @@ pub type Changes<'a> = (
 // ones (`redo`), but not of an app whose settings SAM cannot read by now; and what SAM
 // has to `tell` beside that: what stays, as somebody changed it since, what a preset
 // took where SAM asked nothing, the reasons for which a folder granted read-write is
-// shown read-only, which folder that an app got is not there, and what it says of the
-// menu entries of others that it hid, did not hide, or cannot bring back, by a change of
-// HIDE. `running` and `kept` are how many of the apps left out run, and how many the
-// person kept as they were.
+// shown read-only, which folder that an app got is not there, why the app's own menu
+// entry does not follow the switch for opened files, and what it says of the menu entries
+// of others that it hid, did not hide, or cannot bring back, by a change of HIDE.
+// `running` and `kept` are how many of the apps left out run, and how many the person
+// kept as they were.
 #[derive(Default)]
 pub struct Changed {
     pub apps: Vec<String>,
@@ -1516,8 +1644,9 @@ pub struct Changed {
 // where the settings were changed outside SAM (Record::kept). The text is SAM's
 // own: comments, and the order of a file handed in, are not in it. A SAM that is
 // killed between the two files, or cannot write the record after the text, which
-// is an error, leaves the new text in an app that needs a review. What HIDE needs
-// beside that comes last, as SAM looks for entries without a lock (menu::others).
+// is an error, leaves the new text in an app that needs a review. The app's own menu
+// entry follows under the same lock (menu::turn). What HIDE needs beside that comes
+// last, as SAM looks for entries without a lock (menu::others).
 //
 // A preset is a change like any other. SAM reads each only once for all its apps
 // (wanted()), and judges for each app what that gives and takes. But the person
@@ -1529,6 +1658,12 @@ pub struct Changed {
 // The way back to SAM's proposal (PROPOSAL), or to how the person saved a group, names no
 // setting either, so it is asked about in the same way, but always, also where it only
 // takes. Only start options stay then.
+//
+// The word for all visible folders (VISIBLE) stands alone and names none, either. SAM puts
+// in its place each folder that is new for an app (visible()), and judges, asks about,
+// stores and takes back those alone. It always asks, as each alone is only "Some access",
+// but all together are not, which has a line of its own. After the yes it tells what it
+// left out.
 //
 // Where the same changes go to several apps, the person had none of them alone in
 // mind. So where such a change takes from one what SAM proposed for it, SAM asks too,
@@ -1548,8 +1683,8 @@ pub fn set(
 ) -> Result<Changed, Error> {
     // Only what names a folder is judged by where the links lead that this follows.
     let mut keys = all.iter().flat_map(|app| &app.1).map(|c| c.0);
-    let folder = keys
-        .find(|k| *k == "like" || k.starts_with("folder:") || k.starts_with("files.user_folders."));
+    let names = ["like", VISIBLE, "folder:", "files.user_folders."];
+    let folder = keys.find(|k| names.iter().any(|name| k.starts_with(name)));
     let followed = folder.and_then(|_| host.followed(true).ok());
     let host = followed.as_ref().unwrap_or(host);
     let (home, one) = (host.home(), matches!(all, [(ids, ..)] if ids.len() == 1));
@@ -1560,8 +1695,8 @@ pub fn set(
     let (mut done, mut locks, mut ready) = (Changed::default(), vec![], vec![]);
     let mut since = 0;
     let answer = "changed-since";
-    // To what an app goes back, if one does.
-    let mut back = "";
+    // To what an app goes back, if one does, and what SAM says of all visible folders.
+    let (mut back, mut these) = ("", None);
     for (ids, changes, still) in all {
         let own = matches!(changes[..], [("like", from)] if !from.starts_with("preset:"));
         for named in ids {
@@ -1573,8 +1708,12 @@ pub fn set(
                 })?;
                 let (mut record, was, _) = Record::kept(home, &id, true)?;
                 let like = changes.iter().any(|c| c.0 == "like");
-                let mut changes =
-                    wanted(home, named, (&was, &record.proposed), changes, &mut presets)?;
+                let sees = matches!(changes[..], [(VISIBLE, "read-only")]);
+                let (has, mut left) = ((&was, &record.proposed[..]), vec![]);
+                let mut changes = match sees {
+                    true => visible(host, has, &mut left)?,
+                    false => wanted(home, named, has, changes, &mut presets)?,
+                };
                 let is = now(&id.folder(home), &was, &changes);
                 let other = |s: &(&str, &str)| !is.contains(&[s.0.into(), s.1.into()]);
                 let other: Vec<_> = still.iter().filter(|s| other(s)).map(|s| s.0).collect();
@@ -1592,6 +1731,14 @@ pub fn set(
                 record.changed = marks(marked, Some(&was), &is, &record.proposed);
                 let note = &mut change.read_only;
                 note.extend((!other.is_empty()).then_some(why));
+                note.extend(left);
+                if sees {
+                    let words = "read nearly all your files, also hidden ones in these folders, \
+                                 and send them to anyone where it has a way out, such as the \
+                                 network";
+                    change.may.push((Risk::ThinkTwice, words.into()));
+                    these = Some("These are the folders that you see in your home today.".into());
+                }
                 let proposed = if ids.len() > 1 { &record.proposed } else { "" };
                 let proposed = Permissions::parse(proposed).unwrap_or_default();
                 let takes = takes(&was, &proposed, &changes);
@@ -1677,6 +1824,7 @@ pub fn set(
     }
     // SAM's window shows the last line right above the list, where there is one.
     let mut says = [&lost[..], &done.left_out].concat();
+    says.extend(these);
     let (title, may) = match &ready[..] {
         [(record, change, ..)] if one => {
             if !change.may.is_empty() {
@@ -1738,6 +1886,9 @@ pub fn set(
             let text = replace(&app.join("permissions.toml"), &change.text);
             text.inspect_err(|_| tell.clear())?;
             record.write(&app, &change.text)?;
+            if change.files.is_some() {
+                tell.extend(menu::turn(&host.data, id, change.files));
+            }
             if *hide == Some("off") {
                 // The person asked for just that, so SAM names only what stays.
                 tell.extend(menu::shown(home, id, |_| ()));
@@ -1787,6 +1938,9 @@ pub fn set(
     }
     // What follows may take seconds for each app, and an app may start by now.
     drop(locks);
+    if ready.iter().any(|app| app.1.files.is_some()) {
+        menu::refresh(&host.data);
+    }
     for (record, change, hide, ..) in ready {
         let (id, mut tell) = (record.id, change.read_only);
         match hide {

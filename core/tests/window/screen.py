@@ -708,7 +708,7 @@ def page(id, info=None):
         says, below = sentence(info)
         wanted += [(says, lambda part: part.get_name() == says and part.get_description() == below)]
         heads = [heading(area, rows) for area in areas(info)]
-        plain = lambda row: row["title"].replace("_", "") if row["key"] == "folder:" else row["title"]
+        plain = lambda row: row["title"].replace("_", "") if row["key"] in ADDS else row["title"]
         order = {area["title"]: [plain(row) for row in rows if row["area"] == area["title"]] for area in areas(info)}
         always = [row["words"] for row in rows if not row["area"] and not row["choices"]]
 
@@ -719,7 +719,7 @@ def page(id, info=None):
             return shown == [*order.values()] and [name for name in said if name in heads] == heads
 
         wanted += [("sam-jail-gui", whole), (f"Always: the app may {'; '.join(always)}.", lambda part: True)]
-        stand = {sign(row) for row in rows if row["area"] and row["key"] != "folder:"}
+        stand = {sign(row) for row in rows if row["area"] and row["key"] not in ADDS}
         legend = [says for says in SIGNS if says in stand]
         only = lambda _: [name for name in map(Part.get_name, parts()) if name in SIGNS] == legend
         mine = any(row.get("changed") for row in rows), any(row["choices"] and row["proposal"] for row in rows)
@@ -727,7 +727,7 @@ def page(id, info=None):
         wanted += [("sam-jail-gui", only), ("sam-jail-gui", both)]
     for row in rows:
         wanted += [(row[key], lambda part: True) for key in ("hint", "lacks") if row[key]]
-        if row["area"] and row["key"] != "folder:":
+        if row["area"] and row["key"] not in ADDS:
             wanted += [(row["title"], lambda part, row=row: line(part, row))]
         elif row["choices"]:
             wanted += [(row["title"], lambda part, row=row: sets(part, row))]
@@ -737,6 +737,7 @@ def page(id, info=None):
 
 AREAS = "Goes out", "Sees and hears you", "Your files and passwords", "Your computer"
 TABLE = "Permissions"
+ADDS = "folder:", "visible_folders"  # The lines that add folders. They have no sign and no switch.
 
 
 # How the setting `row` of one app stands in the table of several, in words.
@@ -760,7 +761,7 @@ def table(*ids):
     both = sam("info", *ids)
     order, first = {area["title"]: [] for area in areas(both)}, {}
     for row in both["rows"]:
-        if row["area"] and row["key"] not in ("folder:", *first):
+        if row["area"] and row["key"] not in (*ADDS, *first):
             first[row["key"]] = row
             order[row["area"]] += [row["title"]]
     risks = max(risk(row) for info in infos for row in info["rows"])

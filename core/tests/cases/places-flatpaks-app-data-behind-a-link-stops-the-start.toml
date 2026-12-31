@@ -24,4 +24,4 @@ look = [{ readable = true, same_place = true }]
 
 [[then]]
 change = { home = { links = { ".var/app" = "{home}/Big/var-app" } } }
-expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "place rule 2: the extra folder " } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "place rule 2: to start the app, switch this folder off for it: the extra folder " } } }

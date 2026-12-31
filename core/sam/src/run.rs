@@ -445,7 +445,16 @@ pub fn start(
         ));
     }
     let mut appimage = unpacked(host.home(), &record)?;
-    let judged = places::judge(host, &permissions, app.opened)?;
+    // A folder of the app's own that a rule refuses only now stops each start. What helps
+    // comes before the paths, as a notification cuts a long text.
+    let judge = |opened| places::judge(host, &permissions, opened);
+    let judged = judge(app.opened).map_err(|e| match e {
+        Error::Refused { rule, reason } if judge(&[]).is_err() => Error::Refused {
+            rule,
+            reason: format!("to start the app, switch this folder off for it: {reason}"),
+        },
+        e => e,
+    })?;
     for (i, (s, now)) in judged.shown.iter().zip(judged.granted()).enumerate() {
         let was = record.granted.get(i);
         if s.fd.is_some() && was != Some(&now) {
@@ -1267,7 +1276,7 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // of others for it, and says which it cannot bring back; `tell` gets at once
 // which are back, as they start the AppImage without SAM, also where the remove
 // fails later (menu::shown); its menu entry in the data folder `data`, or says
-// why that stays (menu::remove); its folder of starts in the runtime folder
+// why that stays (menu::turn); its folder of starts in the runtime folder
 // `runtime` with what a launcher that was killed left there, and its logs, by
 // handles, and then the app's own folder (intake::remove), last, as a remove
 // that failed can be asked for again as long as that is there; holding the
@@ -1331,7 +1340,8 @@ pub fn remove(
         record.write(&app, &permissions)?;
     }
     let mut stays = menu::shown(home, id, tell);
-    stays.extend(menu::remove(data, id));
+    stays.extend(menu::turn(data, id, None));
+    menu::refresh(data);
     let starts = starts(runtime, id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.

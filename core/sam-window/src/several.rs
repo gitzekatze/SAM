@@ -49,6 +49,9 @@ pub struct Several {
     // check marks itself, which is no choice of the person's.
     last: RefCell<String>,
     sets: Cell<bool>,
+    // What the person held down at the last key or click, by its own word: the keyboard
+    // tells how it is now, which a busy window asks too late.
+    held: Cell<gdk::ModifierType>,
     pub sheet: Rc<Sheet>,
     // What sam-jail said of all apps, or why it did not, once it was asked; and how the
     // person left the table.
@@ -140,6 +143,7 @@ pub fn new(main: &Rc<Main>) -> Rc<Several> {
         rows: RefCell::default(),
         last: RefCell::default(),
         sets: Cell::default(),
+        held: Cell::new(gdk::ModifierType::empty()),
         sheet: Sheet::new(main, &page, &content),
         info: RefCell::default(),
         place: Rc::default(),
@@ -218,10 +222,11 @@ impl Several {
             .propagation_phase(gtk::PropagationPhase::Capture)
             .build();
         clicks.connect_pressed(clone!(
-            #[weak(rename_to = sheet)]
-            self.sheet,
-            move |_, _, _, _| {
-                sheet.last.take();
+            #[weak(rename_to = several)]
+            self,
+            move |clicks, _, _, _| {
+                several.held.set(clicks.current_event_state());
+                several.sheet.last.take();
             }
         ));
         // The space bar on a row does what a click on its check mark does.
@@ -232,7 +237,8 @@ impl Several {
             self,
             #[upgrade_or]
             glib::Propagation::Proceed,
-            move |_, key, _, _| {
+            move |_, key, _, held| {
+                several.held.set(held);
                 several.sheet.last.take();
                 let row = several.list.focus_child().and_downcast::<ListBoxRow>();
                 row.filter(|row| key == gdk::Key::space && row.is_focus())
@@ -241,17 +247,21 @@ impl Several {
                     .into()
             }
         ));
+        // A screen reader ticks an app without a key or a click, so none counts for that.
+        keys.connect_key_released(clone!(
+            #[weak(rename_to = several)]
+            self,
+            move |_, _, _, _| several.held.set(gdk::ModifierType::empty())
+        ));
         if let Some(whole) = self.main.window.content() {
             whole.add_controller(clicks);
             whole.add_controller(keys);
         }
     }
 
-    // Whether the person holds `key` down now.
+    // Whether the person held `key` down at the last key or click.
     fn holds(&self, key: gdk::ModifierType) -> bool {
-        let seat = self.list.display().default_seat();
-        seat.and_then(|seat| seat.keyboard())
-            .is_some_and(|keys| keys.modifier_state().contains(key))
+        self.held.get().contains(key)
     }
 
     // The IDs of the apps that are chosen, also of those that a filter hides, or of
