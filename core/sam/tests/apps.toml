@@ -555,11 +555,11 @@ unshare -Urm /bin/sh -c 'mount -t tmpfs none $2/home/.in/at; cp big $2/home/.in/
 mkdir -m 0 $at/home/closed; size; stat -c %a $at/home/closed; size --json | grep -o '"all":[a-z]*'
 "$0" remove $app --keep-data; size; link; "$0" size appimage-no-1
 ''', '''
-Files this app saved: Nothing, and 7.0 MB for the app itself
-{"data":{"all":true,"path":"{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home","saved":N,"says":"5.0 MB, and 7.0 MB for the app itself","unpacked":N},"ok":true}
-{"data":{"all":true,"path":"","saved":null,"says":"Nothing, and 7.0 MB for the app itself","unpacked":N},"ok":true}
+Files this app saved: Nothing, and 7.0 MB for the unpacked app
+{"data":{"all":true,"path":"{root}/takes/.local/share/sam-jail/apps/appimage-app-1/home","saved":N,"says":"5.0 MB, and 7.0 MB for the unpacked app","unpacked":N},"ok":true}
+{"data":{"all":true,"path":"","saved":null,"says":"Nothing, and 7.0 MB for the unpacked app","unpacked":N},"ok":true}
 "all":true
-Files this app saved: At least 5.0 MB, and 7.0 MB for the app itself
+Files this app saved: At least 5.0 MB, and 7.0 MB for the unpacked app
 {root}/takes/.local/share/sam-jail/apps/appimage-app-1/home
 0
 "all":false
@@ -607,7 +607,7 @@ SAM removed the app appimage-app-1
 # A drive in what the app saved that never answers. Who ends SAM's count there, as the
 # window does once the person leaves the page, ends the system's tool with it: nobody
 # waits for the drive any more. Else SAM itself ends it after 30 seconds, and says that it
-# could not count. It has a number for the app itself only where the tool came to that first.
+# could not count. It has a number for the unpacked app only where the tool came to that first.
 waits = ['''
 format = 1
 ''', '''

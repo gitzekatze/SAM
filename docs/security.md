@@ -1687,7 +1687,7 @@ Besides these:
   sandbox, and the app can put anything there. The window's *Open* only has the desktop
   show the folder, and SAM looks into none of its files.
   [The guide](guide.md#see-what-an-app-saved) says what to leave alone.
-- **How much an app saved**, and how much it takes itself, is counted by the system's
+- **How much an app saved**, and how much the unpacked app takes, is counted by the system's
   `du`, which follows no link. It leaves out what is mounted there and a btrfs subvolume,
   so an app can hide how much it saved. It gets 30 seconds, but while it waits for a dead
   drive it may not end, and `sam-jail size` waits with it.

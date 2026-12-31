@@ -647,7 +647,7 @@ label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
 see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
 see("No server for Documents")
-see("At least 1.3 GB, and 312.0 MB for the app itself. Files that you saved")
+see("At least 1.3 GB, and 312.0 MB for the unpacked app. Files that you saved")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
 run("grim", "large-text-app.png")
 for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
