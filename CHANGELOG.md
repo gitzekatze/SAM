@@ -169,6 +169,11 @@ words.
   in it, and shows an app's new picture after each update.
 - An app whose AppImage you keep in `/opt/app` starts, but cannot see that file, as
   SAM shows the unpacked app in this place. The log of each start says so.
+- "Open With" in your file manager follows the setting "Files you open with the app":
+  it offers the app by itself only while that is on. For an app that you added with the
+  setting off to an earlier copy of this new SAM, delete its menu entry and add the
+  AppImage again. [Security](docs/security.md#the-menu-entry) says what stays in an
+  entry that you changed, and when your file manager may still offer the app.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM.

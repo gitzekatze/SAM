@@ -1542,6 +1542,21 @@ An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
 also other scripts and the programs of Windows and Java.
 
+The desktop offers the app for these types by itself only while the setting "Files you
+open with the app" is on. When you turn that on or off, also with a permissions file for
+an app that SAM has, SAM changes the entry with it: the word `%F` behind the command, and
+the name of the line with the types, which is `X-SAM-MimeType` while the setting is off,
+a name that no desktop reads. All else that you changed in the entry stays, and SAM makes
+none anew that you deleted. Where you changed the command, put a link in place of the
+entry, or let SAM write nothing there, SAM leaves the entry as it is and says so.
+
+Your desktop may still offer the app while the setting is off, and the app then does not
+start with the file. If you once chose the app as the default for a file type, your
+desktop keeps that choice in a file of its own, `mimeapps.list`, which SAM does not
+touch. A `MimeType` line that you wrote into the entry yourself stays as well. After
+`sam-jail review` of a setting that was changed outside SAM, the entry is as before: turn
+the setting off and on once, and it follows again.
+
 Another program may have made an entry that starts the same AppImage
 **without** a box. SAM looks for such entries in the menu and in your autostart
 folder. At each add, and when you turn the setting `menu.hide_others` on, SAM

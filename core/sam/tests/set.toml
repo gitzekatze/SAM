@@ -2580,6 +2580,65 @@ granted = ["{root}/judged/two", "{root}/judged/two"]
 files.folders_off=['{root}/judged/shared'] format=1
 ''']
 
+# The menu entry of an app offers it for its file types as long as the person may hand it
+# files, by whatever they change that: one change for two apps, a setting, Undo and Redo,
+# and the way back to a group. No preset holds that, so with one of an app that has it the
+# entry stays as it is. What the entry keeps besides, menu.toml says.
+offered = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+MimeType=image/png;
+''', '''
+files=files.opened_files
+after() {
+    echo "$1:"; shift; "$@" >said 2>&1 || cat said
+    for id in $app $two; do
+        sed -n -e 's/^Exec=.* open //p' -e 's/^MimeType/    &/p' .local/share/applications/sam-$id.desktop
+    done
+}
+add; after "the add" add Two; after "on for both" ask yes true $two $files=read-only
+"$0" set group:Both $app $two >said 2>&1; "$0" set preset:Reads like=$app >said 2>&1
+after "off for one" does $files=off; after Undo turn yes; after Redo turn yes
+after "a preset" ask yes true like=preset:Reads; after "off for both" ask yes true $two $files=off
+after "a group" ask yes true $two like=group:Both
+''', '''
+the add:
+appimage-app-1
+appimage-two-1
+on for both:
+appimage-app-1 %F
+    MimeType=image/png;
+appimage-two-1 %F
+    MimeType=image/png;
+off for one:
+appimage-app-1
+appimage-two-1 %F
+    MimeType=image/png;
+Undo:
+appimage-app-1 %F
+    MimeType=image/png;
+appimage-two-1 %F
+    MimeType=image/png;
+Redo:
+appimage-app-1
+appimage-two-1 %F
+    MimeType=image/png;
+a preset:
+appimage-app-1
+appimage-two-1 %F
+    MimeType=image/png;
+off for both:
+appimage-app-1
+appimage-two-1
+a group:
+appimage-app-1 %F
+    MimeType=image/png;
+appimage-two-1 %F
+    MimeType=image/png;
+''']
+
 # The way back to how the person saved a group always asks, also where it only takes
 # something away. What was off then goes off again, also a folder and the files that the
 # person opens, and what was on comes back; start options stay as they are. Undo takes it
