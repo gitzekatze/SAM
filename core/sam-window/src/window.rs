@@ -680,8 +680,8 @@ impl Main {
             .tightening_threshold(room);
         toast.set_custom_title(Some(&wraps.child(&label).build()));
         // The toolkit tells a screen reader only of its own.
-        let calm = gtk::AccessibleAnnouncementPriority::Medium;
-        self.toasts.announce(says, calm);
+        self.toasts
+            .announce(says, gtk::AccessibleAnnouncementPriority::Medium);
         if back {
             toast.set_button_label(Some("_Undo"));
             toast.set_action_name(Some("win.undo"));
