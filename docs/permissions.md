@@ -319,7 +319,7 @@ says which and why.
 | `desktop.media_keys` | Media controls | Media keys, and keeps the screen on | Harmless |
 | `desktop.input_method` | Input method | Typing in Chinese, Japanese and others | Harmless |
 | `files.all_of_usr` | All of /usr | The programs in /usr, only for reading | Think twice |
-| `engine.nested_sandboxes` | Sandboxes of its own | Browsers usually need this to start | Some access |
+| `engine.nested_sandboxes` | Sandboxes of its own | Browsers usually need this to start | Some access; [on Ubuntu](#sandboxes-of-its-own) Think twice |
 | `launch.arguments` | Launch arguments | Options for each start | Think twice |
 | `variable:NAME` | The variable's name | Variables for each start | Think twice |
 
@@ -441,9 +441,10 @@ Snap installed, or that lie in `/opt` or in your home, are not in it.
 - **Good to know:** More of the system's core is within the app's reach with it. So
   leave it as SAM proposed it, unless the app does not work.
 
-Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, the
-few words beside the setting are "Browsers usually need this. Without SAM, this system
-refuses it".
+Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, SAM
+rates it "Think twice", as an app with it reaches more than the system would allow it
+otherwise. The few words beside the setting are then "Browsers usually need this. Without
+SAM, this system refuses it". SAM proposes it there too, for the same apps.
 
 ### Launch arguments and variables
 

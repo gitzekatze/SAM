@@ -421,9 +421,10 @@ An app cannot make a user namespace of its own, a part of the kernel in which
 many flaws were found. The permission *Sandboxes of its own* allows it, for
 apps built on Electron, CEF, Qt WebEngine or WebKitGTK that build an inner
 sandbox. SAM rates it *Some access*. Ubuntu
-[refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam), and SAM says so
-where the kernel's setting `kernel.apparmor_restrict_unprivileged_userns` is on. It says
-nothing of it where it cannot read that.
+[refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). Where the kernel's
+setting `kernel.apparmor_restrict_unprivileged_userns` is on, SAM says so, rates the
+permission *Think twice*, and asks before any app gets it. Where SAM cannot read that
+setting, it says and does no more than on other systems.
 
 *Proven by:* `layers-every-start-has-its-layers`, `layers-nested-sandboxes-let-the-app-make-a-user-namespace`, `places-a-folder-of-another-user-stays-unwritable-when-granted`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`.
 
@@ -1340,9 +1341,9 @@ as your fonts, has none.
 | Rating | What has it |
 |---|---|
 | **Harmless** | Reading a user folder or a file you open; windows on Wayland; desktop services; input method; media controls; *Open the file manager* with the network; reading its own AppImage |
-| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own; 32-bit programs |
-| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; saved passwords; *Open the file manager* without the network; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
-| **Dangerous** | Opening links without asking; the SSH agent; saved passwords together with a way out (the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
+| **Some access** | Changing a user folder or files you open; reading another folder; graphics card; sound and microphone; game controllers; sandboxes of its own, unless the system refuses them to an app without SAM; 32-bit programs |
+| **Think twice** | Changing another folder; all of `/usr`; the network; X11; the camera; screen sharing; *Open the file manager* without the network; sandboxes of its own where the system refuses them to an app without SAM, as Ubuntu does; launch arguments and variables that you store; a folder that leads elsewhere than you confirmed; another AppImage than before, which can read what the app saved |
+| **Dangerous** | Opening links without asking; the SSH agent; saved passwords, for which SAM adds a line of its own where the app can also send them away (with the network, links without asking or *Open the file manager*); a folder in `/var` or `/root`, where the system or the administrator keeps things. The homes and drives that Fedora Atomic keeps in `/var` are excepted |
 
 *Proven by:* `every_permission_has_its_rating`.
 
