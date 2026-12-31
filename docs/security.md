@@ -294,9 +294,9 @@ switch it on again.
 - SAM takes your home from the variable `HOME`, as your desktop and your shell set
   it. If you start SAM with another `HOME`, it looks for the protected places there.
   The rules then do not protect your account's own home: an app can read the keys in
-  it where you grant it their folder or open them with it. Where it may change a
-  folder there, it can also change your start files, such as `~/.bashrc`, and the
-  records that SAM keeps there.
+  it where you grant it their folder or open them with it. Where you let it change the
+  folder that holds them, it can also change your start files, such as `~/.bashrc`,
+  and the records that SAM keeps there.
 - A start place that no list names, such as the settings of a program that
   keeps them in an ordinary folder, is not protected.
 - **A folder with code** that an app may change is code that the app can
