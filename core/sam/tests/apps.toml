@@ -101,7 +101,7 @@ appimage-changed-1 (add again): Tom & ‹b›Jerry‹/b›
 appimage-gone-1 (ready): Tom & ‹b›Jerry‹/b›
     Its AppImage is gone. The app starts all the same.
 appimage-newer-1 (newer sam): Tom & ‹b›Jerry‹/b›
-    A newer SAM wrote this, so use that one again: the permissions file is in format 2; this SAM reads format 1
+    A newer SAM wrote this, so use that one again: "{root}/states/.local/share/sam-jail/apps/appimage-newer-1/permissions.toml" is in format 2; this SAM reads format 1
 appimage-review-1 (review): X YZ
     The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.
 appimage-stopped-1 (add again): Tom & ‹b›Jerry‹/b›
@@ -112,7 +112,7 @@ apps:
 {"app": "appimage-broken-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-broken-1/icon.png", "lost": [], "name": "appimage-broken-1", "path": "", "running": false, "says": "SAM cannot read what it stored of this app: \"{root}/states/.local/share/sam-jail/apps/appimage-broken-1/record.toml\": the record, line 1: missing field `id`. If a newer SAM wrote it, use that one again. Else put this right, or remove the app, or add its AppImage again under another path, as a new app", "shown": "", "state": "broken", "terminal": false}
 {"app": "appimage-changed-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-changed-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/changed.AppImage", "running": false, "says": "Its AppImage changed since SAM unpacked it, or SAM cannot look at it.", "shown": "{root}/states/changed.AppImage", "state": "add-again", "terminal": false}
 {"app": "appimage-gone-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-gone-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/gone.AppImage", "running": false, "says": "Its AppImage is gone. The app starts all the same.", "shown": "{root}/states/gone.AppImage", "state": "ready", "terminal": false}
-{"app": "appimage-newer-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-newer-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/newer.AppImage", "running": false, "says": "A newer SAM wrote this, so use that one again: the permissions file is in format 2; this SAM reads format 1", "shown": "{root}/states/newer.AppImage", "state": "newer-sam", "terminal": false}
+{"app": "appimage-newer-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-newer-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/newer.AppImage", "running": false, "says": "A newer SAM wrote this, so use that one again: \"{root}/states/.local/share/sam-jail/apps/appimage-newer-1/permissions.toml\" is in format 2; this SAM reads format 1", "shown": "{root}/states/newer.AppImage", "state": "newer-sam", "terminal": false}
 {"app": "appimage-review-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-review-1/icon.png", "lost": [], "name": "X YZ", "path": "{root}/states/review.AppImage", "running": false, "says": "The settings of appimage-review-1 were changed outside SAM (by a script, another program or a damaged file). SAM does not start the app until you have looked at them: open the app in SAM and confirm its settings, or run `sam-jail review appimage-review-1`.", "shown": "{root}/states/review.AppImage", "state": "review", "terminal": false}
 {"app": "appimage-stopped-1", "failed": false, "icon": "{root}/states/.local/share/sam-jail/apps/appimage-stopped-1/icon.png", "lost": [], "name": "Tom & \u2039b\u203aJerry\u2039/b\u203a", "path": "{root}/states/stopped.AppImage", "running": false, "says": "SAM has not finished taking its changed AppImage.", "shown": "{root}/states/stopped.AppImage", "state": "add-again", "terminal": false}
 found:
@@ -703,11 +703,12 @@ code 0
 # An uninstall that keeps what the apps saved leaves that and SAM's folder with
 # it, with the list of the person's locations, their presets and groups, and nothing else:
 # also what an earlier remove kept, but neither menu entries nor logs. An app whose
-# files SAM cannot keep, as its settings were changed outside SAM, stays, and SAM
-# says so. The next uninstall that does not keep them deletes them all, and the
-# locations, presets and groups with them. Where there is neither an app nor a preset,
-# there is nothing to keep, and SAM's folders go. Where there are only presets, SAM
-# asks nothing and keeps them, and a script's yes deletes them.
+# files SAM cannot keep, as its settings were changed outside SAM or a newer SAM wrote
+# them, stays, and SAM says so, with the ID or the file. The next uninstall that does
+# not keep them deletes them all, and the locations, presets and groups with them. Where
+# there is neither an app nor a preset, there is nothing to keep, and SAM's folders go.
+# Where there are only presets, SAM asks nothing and keeps them, and a script's yes
+# deletes them.
 uninstall-kept = ['''
 format = 1
 ''', '''
@@ -722,6 +723,7 @@ echo saved >$at/home/note; "$0" remove appimage-other-1 --keep-data; "$0" locati
 "$0" add Other.AppImage --for appimage-other-1 --yes >/dev/null 2>&1
 echo '# mine' >>$apps/appimage-other-1/permissions.toml
 "$0" uninstall --keep-data; echo "code $?"; ls -A $apps/appimage-other-1
+echo "format = 2" >$apps/appimage-other-1/permissions.toml; "$0" uninstall --keep-data
 "$0" uninstall --yes; look; mkdir -p $apps; "$0" uninstall --keep-data; look
 "$0" set preset:Mine; "$0" uninstall </dev/null; look; "$0" uninstall --yes; look
 ''', '''
@@ -749,6 +751,8 @@ code 1
 app
 permissions.toml
 record.toml
+sam-jail: SAM removed appimage-app-1. Not all is gone:
+- A newer SAM wrote this, so use that one again: "{root}/uninstall-kept/.local/share/sam-jail/apps/appimage-other-1/permissions.toml" is in format 2; this SAM reads format 1
 SAM removed appimage-app-1, appimage-other-1. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 SAM removed no app. Its folders in your home are gone. Its programs stay until you remove them the way you installed them
 SAM saved your preset "Mine"

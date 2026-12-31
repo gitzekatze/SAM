@@ -137,9 +137,11 @@ fn every_permission_has_its_rating() {
     assert_eq!((asked.risk(), &*asked.text()), (Risk::ThinkTwice, said));
 }
 
+// A text in a newer format, with a key of its own, is in a row of apps.toml ("states").
 #[test]
 fn an_unknown_key_or_value_is_refused_with_its_line() {
     let refused = [
+        ("", 1, "missing field `format`"),
         ("format = 1\nhome = true", 2, "unknown field `home`"),
         (
             "format = 1\n[desktop]\nwayland = true\nclipboard = true",
@@ -169,23 +171,11 @@ fn an_unknown_key_or_value_is_refused_with_its_line() {
     }
 }
 
-#[test]
-fn only_format_1_with_absolute_extra_folders_is_read() {
-    let e = |text: &str| Permissions::parse(text).unwrap_err().to_string();
-    assert!(e("").contains("missing field `format`"), "{}", e(""));
-    // For a newer file the newer SAM helps, whatever keys of its own the file holds.
-    let other = "A newer SAM wrote this, so use that one again: the permissions file is in \
-                 format 2; this SAM reads format 1";
-    assert_eq!(e("format = 2\n[clipboard]\nshare = 'both'"), other);
-    let relative = "format = 1\nfiles.extra_folders = [{ path = 'a', access = 'read-only' }]";
-    let said = "the permissions file names the extra folder \"a\", which is not an absolute path";
-    assert_eq!(e(relative), said);
-}
-
 // A folder that is off gives the app nothing: it is no extra folder, and no line of
-// what the app may do names it. A file that calls one folder on and off is refused,
-// also where it spells the folder in two ways. Where no folder is off, the text that
-// SAM writes has no such key, which an earlier SAM would refuse.
+// what the app may do names it. A file is refused where a folder of it, on or off, has no
+// absolute path, and where it calls one folder on and off, also spelled in two ways. Where
+// no folder is off, the text that SAM writes has no such key, which an earlier SAM would
+// refuse.
 #[test]
 fn a_folder_that_is_off_gives_nothing() {
     let read = |files: &str| Permissions::parse(&format!("format = 1\n{files}"));
@@ -196,9 +186,14 @@ fn a_folder_that_is_off_gives_nothing() {
     assert!(text.contains("folders_off = [\"/mnt/photos\", \"/srv\"]"));
     assert_eq!(Permissions::parse(&text), Ok(off));
     assert!(!toml::to_string(&read("").unwrap()).unwrap().contains("off"));
-    let e = |files| read(files).unwrap_err().to_string();
+    let e = |files: &str| read(files).unwrap_err().to_string();
     let said = "the permissions file names the extra folder \"a\", which is not an absolute path";
-    assert_eq!(e("files.folders_off = ['a']"), said);
+    for off_or_on in [
+        "folders_off = ['a']",
+        "extra_folders = [{ path = 'a', access = 'read-only' }]",
+    ] {
+        assert_eq!(e(&format!("files.{off_or_on}")), said);
+    }
     let both = "[files]\nextra_folders = [{ path = '/a/', access = 'read-only' }]";
     let said = "the permissions file names the folder \"/a\" both as on and as off";
     assert_eq!(e(&format!("{both}\nfolders_off = ['/a']")), said);

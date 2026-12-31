@@ -142,31 +142,34 @@ END
 # it, so that none seems to end SAM's own, and accents, other quotes and a joined emoji
 # stand as they are, whatever Rust would write out. A no adds nothing. With a
 # yes SAM stores the text it asked about, byte by byte. A start option in a file
-# that somebody hands in stands in the question like any grant.
+# that somebody hands in stands in the question like any grant. A file that is for a
+# newer SAM gets no question, and SAM names that file.
 shown = ['''
 format = 1 # mine
 network.access = "full"
 desktop.wayland = true
 desktop.links_unasked = true
-launch.arguments = "--one “”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˶〃״ L’Équipe‘‚‛'′«»‹›「」"
+launch.arguments = "--one “”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˵˶〃״ L’Équipe‘‚‛'′«»‹›「」"
 ''', '''
 [Desktop Entry]
 Name=App
 ''', '''
 accent=$(printf '\314\201')
 file=$(printf "e$accent"'” – “b"\n\342\200\256 👩‍💻.AppImage'); mv App.AppImage "$file"
+echo "format = 2" >newer.toml; "$0" add "$file" --permissions newer.toml
 ask 'no\n' true "$0" add "$file" --permissions permissions.toml | sed "s/$accent/(accent)/"
 ls $apps 2>/dev/null
 ask 'yes\n' true "$0" add "$file" --permissions permissions.toml | tail -n 1
 cat $apps/appimage-e-b-1/permissions.toml
 ''', '''
+sam-jail: A newer SAM wrote this, so use that one again: "newer.toml" is in format 2; this SAM reads format 1
 note: The app may forget your logins, as "Passwords & keyring" is off for it
 Add This App? [Create Sandbox]
 With these permissions, the app may
 - [Harmless] read its AppImage, "e(accent)\” – \“b\"\n\u{202e} 👩‍💻.AppImage"
 - [Harmless] show windows
 - [Think twice] use every network, and services on this computer
-- [Think twice] start with "--one \“\”\„\‟\❝\❞\❠\⹂\〝\〞\〟\＂\🙶\🙷\🙸\″\‶\ʺ\ˮ\˝\˶\〃\״ L’Équipe‘‚‛'′«»‹›「」", which can weaken the app's own protections, send its data elsewhere or let others control the app
+- [Think twice] start with "--one \“\”\„\‟\❝\❞\❠\⹂\〝\〞\〟\＂\🙶\🙷\🙸\″\‶\ʺ\ˮ\˝\˵\˶\〃\״ L’Équipe‘‚‛'′«»‹›「」", which can weaken the app's own protections, send its data elsewhere or let others control the app
 - [Dangerous] start other programs and send data out by links, without a question
 refused, needs-yes: SAM changed nothing without your yes.
 done: appimage-e-b-1
@@ -174,7 +177,7 @@ format = 1 # mine
 network.access = "full"
 desktop.wayland = true
 desktop.links_unasked = true
-launch.arguments = "--one “”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˶〃״ L’Équipe‘‚‛'′«»‹›「」"
+launch.arguments = "--one “”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˵˶〃״ L’Équipe‘‚‛'′«»‹›「」"
 ''']
 
 # A new app that wants nothing rated "Think twice". By its own word it records

@@ -51,13 +51,13 @@ key("Escape")
 see("Select an AppImage")
 gone("Apps Can Run Here")
 
-# SAM finds what lies in Downloads. A name that holds markup, a line break or
-# no text breaks no list. The byte more is there to change later on.
+# SAM finds what lies in Downloads. A name that holds markup, a curly quote, a line
+# break or no text breaks no list. The byte more is there to change later on.
 run("truncate", "-s", "+1", "calm.AppImage")
-for name in b"calm.AppImage", b"odd <b>x\nSAM says yes.AppImage", b"\xff.AppImage":
+for name in b"calm.AppImage", "odd <b>x”\nSAM says yes.AppImage".encode(), b"\xff.AppImage":
     run("cp", "calm.AppImage", b"home/Downloads/" + name)
 press("Look again")
-see("odd ‹b›x SAM says yes.AppImage")
+see("odd ‹b›x” SAM says yes.AppImage")
 label("Not sandboxed")
 see("calm.AppImage", lambda part: "Not sandboxed\n" in part.get_description())
 named()
@@ -398,15 +398,15 @@ gone("shelf off the list")
 # file without SAM, by a shell, so that SAM does not hide it, stands on the app's
 # page, and has the focus. That page takes the place of the other app's. An app
 # that SAM cannot read any more is in the list all the same, and has a page, with
-# why.
+# why. No sign in a file's name seems to end the quotes of a page's title.
 calm = f"{GLib.get_home_dir()}/Downloads/calm.AppImage"
 write("home/.local/share/applications/calm.desktop", f"[Desktop Entry]\nExec=sh -c 'exec {calm}'\n")
-pick("odd ‹b›x SAM says yes.AppImage")
+pick("odd ‹b›x” SAM says yes.AppImage")
 at("Risk of these settings: Some access")
-see(r'"odd <b>x\nSAM says yes.AppImage"')
-chosen("odd ‹b›x SAM says yes.AppImage")
+see(r'"odd <b>x\”\nSAM says yes.AppImage"')
+chosen("odd ‹b›x” SAM says yes.AppImage")
 pick("calm.AppImage")
-gone(r'"odd <b>x\nSAM says yes.AppImage"')
+gone(r'"odd <b>x\”\nSAM says yes.AppImage"')
 at("Risk of these settings: Some access")
 chosen("calm.AppImage")
 pick("appimage-asks-1")
