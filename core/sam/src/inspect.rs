@@ -123,7 +123,7 @@ impl Entry {
         self.file_types
             .retain(|t| t.split_once('/').is_some_and(|(a, b)| half(a) && half(b)));
         // So few that the longest menu entry stays within the 64 KiB that a
-        // remove reads of it (menu::remove).
+        // remove reads of it (menu::turn).
         self.file_types.truncate(190);
         self
     }

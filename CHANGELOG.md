@@ -134,6 +134,8 @@ words.
   on, and with neither can an app control your mouse and keyboard. Sharing the
   screen needs [WirePlumber](docs/permissions.md#wireplumber) before 0.5.15 or
   from 0.5.20 on, as the versions between would open your microphone with it.
+- On Ubuntu, SAM now says of "Sandboxes of its own" that the system refuses this to an
+  app without SAM. [What you trust](docs/trust.md#ubuntus-rule-for-sam) explains it.
 - An app can read [all of `/usr`](docs/permissions.md#all-of-usr) with a new
   permission, for example an editor that starts compilers. It can change nothing
   there, but reach a program that listens there. The permission is rated "Think
@@ -171,6 +173,11 @@ words.
   in it, and shows an app's new picture after each update.
 - An app whose AppImage you keep in `/opt/app` starts, but cannot see that file, as
   SAM shows the unpacked app in this place. The log of each start says so.
+- "Open With" in your file manager follows the setting "Files you open with the app":
+  it offers the app by itself only while that is on. For an app that you added with the
+  setting off to an earlier copy of this new SAM, delete its menu entry and add the
+  AppImage again. [Security](docs/security.md#the-menu-entry) says what stays in an
+  entry that you changed, and when your file manager may still offer the app.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM.

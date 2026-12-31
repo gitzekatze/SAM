@@ -403,9 +403,12 @@ semaphores and message queues, which X11's pictures need.
 An app cannot make a user namespace of its own, a part of the kernel in which
 many flaws were found. The permission *Sandboxes of its own* allows it, for
 apps built on Electron, CEF, Qt WebEngine or WebKitGTK that build an inner
-sandbox. SAM rates it *Some access*.
+sandbox. SAM rates it *Some access*. Ubuntu
+[refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam), and SAM says so
+where the kernel's setting `kernel.apparmor_restrict_unprivileged_userns` is on. It says
+nothing of it where it cannot read that.
 
-*Proven by:* `layers-every-start-has-its-layers`, `layers-nested-sandboxes-let-the-app-make-a-user-namespace`, `places-a-folder-of-another-user-stays-unwritable-when-granted`.
+*Proven by:* `layers-every-start-has-its-layers`, `layers-nested-sandboxes-let-the-app-make-a-user-namespace`, `places-a-folder-of-another-user-stays-unwritable-when-granted`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`.
 
 ### Landlock
 
@@ -1539,6 +1542,21 @@ app's ID, a program that no app can change.
 An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
 also other scripts and the programs of Windows and Java.
+
+The desktop offers the app for these types by itself only while the setting "Files you
+open with the app" is on. When you turn that on or off, also with a permissions file for
+an app that SAM has, SAM changes the entry with it: the word `%F` behind the command, and
+the name of the line with the types, which is `X-SAM-MimeType` while the setting is off,
+a name that no desktop reads. All else that you changed in the entry stays, and SAM makes
+none anew that you deleted. Where you changed the command, put a link in place of the
+entry, or let SAM write nothing there, SAM leaves the entry as it is and says so.
+
+Your desktop may still offer the app while the setting is off, and the app then does not
+start with the file. If you once chose the app as the default for a file type, your
+desktop keeps that choice in a file of its own, `mimeapps.list`, which SAM does not
+touch. A `MimeType` line that you wrote into the entry yourself stays as well. After
+`sam-jail review` of a setting that was changed outside SAM, the entry is as before: turn
+the setting off and on once, and it follows again.
 
 Another program may have made an entry that starts the same AppImage
 **without** a box. SAM looks for such entries in the menu and in your autostart

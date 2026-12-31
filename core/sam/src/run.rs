@@ -1267,7 +1267,7 @@ pub fn close(home: &Path, runtime: &Path, id: &AppId) -> Result<(), Error> {
 // of others for it, and says which it cannot bring back; `tell` gets at once
 // which are back, as they start the AppImage without SAM, also where the remove
 // fails later (menu::shown); its menu entry in the data folder `data`, or says
-// why that stays (menu::remove); its folder of starts in the runtime folder
+// why that stays (menu::turn); its folder of starts in the runtime folder
 // `runtime` with what a launcher that was killed left there, and its logs, by
 // handles, and then the app's own folder (intake::remove), last, as a remove
 // that failed can be asked for again as long as that is there; holding the
@@ -1331,7 +1331,8 @@ pub fn remove(
         record.write(&app, &permissions)?;
     }
     let mut stays = menu::shown(home, id, tell);
-    stays.extend(menu::remove(data, id));
+    stays.extend(menu::turn(data, id, None));
+    menu::refresh(data);
     let starts = starts(runtime, id);
     let logs = home.join(STATE).join("logs").join(id.as_str());
     // log::folder() makes a folder that is missing, so SAM looks first.

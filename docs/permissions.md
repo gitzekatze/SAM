@@ -246,8 +246,9 @@ them.
 - **With it:** It gets each file that you hand to it with "Open With" in your file
   manager: this one file and nothing else of its folder. With Read & write it can
   also change the file.
-- **Without it:** The app does not start with a file that you hand to it, and SAM
-  says why. Files in the folders that are on it can still open by itself.
+- **Without it:** Your file manager does not offer the app by itself under "Open With".
+  The app does not start with a file that you hand to it, and SAM says why. Files in the
+  folders that are on it can still open by itself.
 - **Good to know:** A file that you pick inside the app, in its own "Open…" window,
   is something else: the app sees it only if you also allow the folder in which it
   lies.
@@ -436,6 +437,10 @@ Snap installed, or that lie in `/opt` or in your home, are not in it.
   usually do not start.
 - **Good to know:** More of the system's core is within the app's reach with it. So
   leave it as SAM proposed it, unless the app does not work.
+
+Ubuntu [refuses this to an app without SAM](trust.md#ubuntus-rule-for-sam). There, the
+few words beside the setting are "Browsers usually need this. Without SAM, this system
+refuses it".
 
 ### Launch arguments and variables
 
