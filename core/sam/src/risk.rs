@@ -34,7 +34,8 @@
 // the same calls there, and no file of the person's is in reach by that alone,
 // so it is "Some access", as nested sandboxes are, which also put more of the
 // kernel in reach. Where this computer refuses that to the app without SAM
-// (closed()), the words of nested sandboxes say so, and the rating stays.
+// (closed()), those are "Think twice" and their words say so, as the app then
+// reaches more by SAM than by itself.
 
 use crate::permissions::{
     Access, Desktop, Devices, Engine, Files, Launch, Network, NetworkAccess, Permissions,
@@ -202,6 +203,7 @@ impl Permissions {
             (risk, words)
         });
         let network = *access == NetworkAccess::Full;
+        let closed = closed();
         let switches = [
             (
                 *opened_files == Some(Access::ReadOnly),
@@ -292,15 +294,15 @@ impl Permissions {
                 "read all of /usr, also what you keep there, and reach any program that listens there",
             ),
             (
-                *nested_sandboxes,
+                *nested_sandboxes && !closed,
                 SomeAccess,
-                match closed() {
-                    true => {
-                        "build sandboxes, with more of the kernel in reach, which this system \
-                         refuses an app without SAM"
-                    }
-                    false => "build sandboxes, with more of the kernel in reach",
-                },
+                "build sandboxes, with more of the kernel in reach",
+            ),
+            (
+                *nested_sandboxes && closed,
+                ThinkTwice,
+                "build sandboxes, with more of the kernel in reach, which this system refuses an \
+                 app without SAM",
             ),
         ];
         let on = switches.into_iter().filter(|s| s.0);
