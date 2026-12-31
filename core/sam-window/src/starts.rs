@@ -141,9 +141,11 @@ pub fn fields(
     store.set_halign(gtk::Align::Start);
     each(store.upcast_ref());
     all.append(&store);
-    // A click between the fields is none on the line, which would fold it.
+    // A click between the fields is none on the line, which would fold it. The box takes it
+    // only as the mouse button comes up, as the toolkit's buttons do: at the press, it would
+    // take each click from the button here.
     let click = gtk::GestureClick::new();
-    click.connect_pressed(|click, _, _, _| {
+    click.connect_released(|click, _, _, _| {
         click.set_state(gtk::EventSequenceState::Claimed);
     });
     all.add_controller(click);
