@@ -11,7 +11,7 @@ from screen import (
     BACK, MARK, Mouse, act, agree, answer, at, bar, box, button, choose, chosen, creates, ctrl, first, go, gone, has, key,
     label, line_at, line_of, lines, listed, lists, marked, message, named, none, nothing, on, page, paints, parts, passes,
     pick, press, removes, rests, run, sam, see, size, stands, step, switches, table, to, top, turn, view, walk, ways,
-    write,
+    whole, write,
 )
 
 from gi.repository import GLib
@@ -643,15 +643,21 @@ holds("", "", "")
 proxy, pasted = "--proxy=a b", f"TOKEN={secret}"
 
 # A click of the mouse into a field, or between two, does not fold the line, and one on the
-# button or in the question does what that says.
+# button or in the question does what that says. Nor does it fold where the mouse goes on
+# before it is let go, which marks the text of a field.
 types({0: proxy, 1: "TOKEN", 2: secret})
 key("Tab")  # The button comes into sight.
 with Mouse() as mouse:
     (store,), (_, name, value) = rests("Store…"), map(box, fields())
     mouse.clicks(name)
     see("Name", lambda part: has(part, "FOCUSED") and part.get_role_name() != "label")
-    mouse.clicks(name._replace(x=name.x + name.width, width=value.x - name.x - name.width))
+    between = name._replace(x=name.x + name.width, width=value.x - name.x - name.width)
+    mouse.clicks(between)
+    mouse.clicks(between, store)
+    mouse.clicks(name._replace(width=20), store)
     time.sleep(1)  # More than a line takes to fold.
+    all_of_it = lambda part: part.do("Text", "GetSelection", "(i)", 0) == (0, 5)
+    see("Name", lambda part: part.get_role_name() != "label" and all_of_it(part), "the text is marked")
     holds(proxy, "TOKEN", secret)
     mouse.clicks(store)
     see(f'"{proxy}"')
@@ -688,8 +694,7 @@ for texts, then, *held in (
 size("360x660")
 types({0: "", 2: ""})
 press("Store…")
-says = f'SAM changed "calm": {starts}. Taken away: launch arguments, LANG'
-see(says, lambda part: box(part).height > 40, "the message is whole")
+whole(f'SAM changed "calm": {starts}. Taken away: launch arguments, LANG')
 run("grim", "starts-narrow.png")
 size()
 holds("", "TOKEN", "de", "", "")

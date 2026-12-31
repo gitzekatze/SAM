@@ -37,6 +37,10 @@ def reach():
 
 
 BUS = reach()
+# What a screen reader is told at once, in the words of the window and of the toolkit.
+heard = []
+told = "org.a11y.atspi.Event.Object", "Announcement", None, None, Gio.DBusSignalFlags.NONE
+BUS.signal_subscribe(None, *told, lambda *event: heard.append(event[5].unpack()[3]))
 
 
 # The answers to `questions`, each a part, an interface, a method and its arguments.
@@ -199,12 +203,13 @@ class Mouse:
         for _ in range(2):
             self.clicks()
 
-    # Clicks where the mouse is, or first goes to the middle of `at`.
-    def clicks(self, at=None):
-        if at:
-            self.goes(at.x + at.width // 2, at.y + at.height // 2)
-            time.sleep(0.5)  # More than a question waits before it takes a click.
-        for down in 1, 0:
+    # Clicks where the mouse is, or first goes to the middle of `at`. The button comes up
+    # there, or in the middle of `to`.
+    def clicks(self, at=None, to=None):
+        for down, there in (1, at), (0, to):
+            if there:
+                self.goes(there.x + there.width // 2, there.y + there.height // 2)
+                time.sleep(0.5)  # More than a question waits before it takes a click.
             self.does(2, 0x110, down)
             time.sleep(0.05)
 
@@ -355,6 +360,13 @@ def message(text, back=True):
     see(text)
     grey = lambda: any(offers(part, False) for part in parts())
     see("sam-jail-gui", lambda _: any(map(offers, parts())) == back and not grey(), f"{text}: Undo {back}")
+
+
+# The message `text` is whole in a window 360 pixels wide: it has the width that it asked for
+# beside its buttons, and more than one line. A screen reader hears it once.
+def whole(text):
+    see(text, lambda part: box(part).width == 140 and box(part).height > 40, f"all of {text}")
+    assert [one for one in heard if text in one] == [text], heard
 
 
 # Answers a question or a message with a key, once its button `name` has the
