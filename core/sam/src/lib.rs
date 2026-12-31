@@ -150,8 +150,8 @@ fn escaped(text: &str) -> String {
 // the file, which may hold codes a terminal obeys, so it is escaped.
 fn toml_error(what: &str, text: &str, e: &toml::de::Error) -> Error {
     let before = e.span().and_then(|s| text.get(..s.start));
-    let line = before.map(|t| t.matches('\n').count() + 1);
-    let at = line.map(|n| format!(", line {n}")).unwrap_or_default();
+    let line = before.map(|t| format!(", line {}", t.matches('\n').count() + 1));
+    let at = line.unwrap_or_default();
     let why = escaped(e.message());
     Error::Failed(format!("{what}{at}: {why}"))
 }

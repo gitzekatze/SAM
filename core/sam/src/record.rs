@@ -255,8 +255,8 @@ impl Record {
         let at = quoted(&file);
         let link = "is a link; SAM reads a record only as a file of its own";
         let text = crate::read_text(&file, false).map_err(|e| match e.raw_os_error() {
-            Some(libc::ELOOP) => Error::Failed(format!("{at}: {link}")),
-            _ => Error::Failed(format!("{at}: {e}")),
+            Some(libc::ELOOP) => failed(&file, link),
+            _ => failed(&file, e),
         })?;
         let record: Record = crate::format_1(&format!("{at}: the record"), &text)?;
         if record.id != *id {
