@@ -649,6 +649,17 @@ see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start
 see("No server for Documents")
 see("At least 1.3 GB, and 312.0 MB for the unpacked app. Files that you saved")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
+
+
+# "Open" is no higher than about its own word. Beside the text it was as high as that, more
+# than the window: a click on it had the page scroll under the mouse, and opened nothing. Nor
+# does it take any width from the heading, which was cut then.
+def on_its_own(part):
+    title = places().get(("label", "Files This App Saved"))
+    return title and title.width > 330 and box(part).height < 2 * title.height
+
+
+see("Open the files this app saved", on_its_own)
 run("grim", "large-text-app.png")
 for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     go(f"Advice about {name}")
