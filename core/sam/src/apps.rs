@@ -68,6 +68,7 @@ use crate::{
     boxes, escaped, groups, intake, log, menu, open_read_only, presets, quoted, readable_in,
     replace, run, sound, words, Error,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering::{Equal, Greater, Less};
@@ -552,13 +553,6 @@ fn leaves_out(id: &str, why: &Error) -> String {
     format!("SAM leaves out {id}: {why}")
 }
 
-const RISKS: [Risk; 4] = [
-    Risk::Harmless,
-    Risk::SomeAccess,
-    Risk::ThinkTwice,
-    Risk::Dangerous,
-];
-
 // Puts into the reply `data` the `rows` of a page, in the order of words.rs, and last
 // those that it does not name; the `areas` in which that places them, each with the
 // keys of what is on elsewhere and has `reached` into it, once also where that has
@@ -573,6 +567,8 @@ const RISKS: [Risk; 4] = [
 // empty list of `apps` where it has none yet: only a page of several apps names them
 // (several()).
 pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
+    // None where it has no rating, or a place rule refuses it.
+    let rated = |row: &Value| Risk::deserialize(&row["rating"]).ok();
     for row in &mut rows {
         let of = words::of(&row["key"]).unwrap_or_default();
         let (_, area, [_, short, with, without, know]) = of;
@@ -591,7 +587,7 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
         row["more"] = json!({"with": with, "without": without, "know": know});
         // As set() does. It gives a user folder without a question wherever that leads.
         let key = row["key"].as_str().unwrap_or_default();
-        row["asks"] = match RISKS.iter().find(|risk| row["rating"] == json!(risk)) {
+        row["asks"] = match rated(row) {
             None => "",
             Some(Risk::Dangerous) if preset => {
                 "SAM asks you before a preset gives it, and a simple yes is not enough."
@@ -627,13 +623,8 @@ pub(crate) fn tell(data: &mut Value, mut rows: Vec<Value>, preset: bool) {
         json!({"title": title, "reached": on})
     });
     data["areas"] = json!(areas);
-    data["risk"] = "".into();
-    for risk in RISKS {
-        let mut on = rows.iter().filter(is_on);
-        if on.any(|row| row["rating"] == json!(risk)) {
-            data["risk"] = json!(risk);
-        }
-    }
+    let highest = rows.iter().filter(is_on).filter_map(rated).max();
+    data["risk"] = highest.map_or("".into(), |risk| json!(risk));
     data["rows"] = rows.into();
 }
 

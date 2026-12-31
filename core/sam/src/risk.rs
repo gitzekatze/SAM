@@ -47,7 +47,9 @@ use std::{fmt, fs, iter};
 
 // From ThinkTwice on, `set` asks, and --yes alone is no yes to an add. A reply
 // has it as a code, "think-twice" (docs/json.md).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum Risk {
     Harmless,
