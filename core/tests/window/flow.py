@@ -16,6 +16,13 @@ from screen import (
 
 from gi.repository import GLib
 
+# This desktop's program for folders writes down which it is to open.
+run("mkdir", "-p", "home/.config", "home/.local/share/applications")
+write("home/.config/mimeapps.list", "[Default Applications]\ninode/directory=folders.desktop\n")
+folders = "[Desktop Entry]\nType=Application\nName=Folders\nExec=sh home/folders.sh %f\n"
+write("home/.local/share/applications/folders.desktop", folders)
+write("home/folders.sh", 'echo "$@" >>home/opened\n')
+
 # This computer, by the real sam-jail: every point, in SAM's own words. The
 # keys alone go through the menu, whose lines have no names here. The keyboard
 # goes along to the page: else Escape would not lead back from it. The button to
@@ -663,6 +670,12 @@ agree("Allow")
 see(BACK)
 page("appimage-calm-1")
 
+# An app that never started takes room, but has saved nothing that could be opened.
+saved, opens = "Files This App Saved", "Open the files this app saved"
+see(saved)
+see("Nothing, and ", lambda part: part.get_name().endswith("B for the unpacked app"))
+none(opens)
+
 # The start options of an app are one line, with a field for the arguments and two for each
 # variable, the last two for a new one. SAM asks each time, with each new text whole. Any user
 # of the computer can read the commands of all programs, and there is none of it. Whatever the
@@ -829,8 +842,23 @@ press("Launch calm")
 see("The app runs")
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 see("Documents", lambda part: line_of(part) is part and has(part, "FOCUSED"))
+
+# What the app saved can be opened while it runs, too. SAM counts it again once the app
+# ended. One click opens that very folder, once, with the desktop's own program.
+see(saved)
+see(opens, lambda part: has(part, "SENSITIVE"))
+run("fallocate", "-l", "5000000", f"{apps}calm-1/home/more")
 press("Close the App")
 gone("The app runs")
+too = ". Files that you saved to a folder the app may not use are here, too. Open only what you know"
+see("5.0\xa0MB, and ", lambda part: "B for the unpacked app" + too in part.get_name())
+go(opens)
+run("grim", "disk.png")
+assert not os.path.exists("home/opened")
+key("Return")
+see("", lambda _: os.path.exists("home/opened"), "the folder opens")
+time.sleep(1)  # More than another one takes to come.
+assert open("home/opened").read() == f"{GLib.get_home_dir()}/.local/share/sam-jail/apps/appimage-calm-1/home\n"
 
 # Where something else changed the settings, the page leads on to SAM's question
 # about all that the app may do. In the list a label says so, and the line below
@@ -910,12 +938,15 @@ view("Several Apps")
 lists("appimage-asks-1")
 view("One App")
 
-# Its page has only the ways to add it again, which bring back what it saved, and to delete that.
+# Its page has only what it saved, and the ways to add it again, which bring that back, and
+# to delete that.
 pick("appimage-calm-1")
 at("You removed it and kept what it saved.")
 label("Removed")
 see("Update from a File…")
-none("Launch", "Documents", "Show the Log")
+see("5.0\xa0MB" + too)
+see(opens)
+none("Launch","Documents", "Show the Log")
 run("grim", "kept.png")
 press("Add Again…")
 see("Add This App With What It Saved?")

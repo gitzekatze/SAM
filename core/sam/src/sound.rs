@@ -164,12 +164,11 @@ pub(crate) fn started(
     helper: &Path,
     folder: &Path,
 ) -> Result<(Beside, OwnedFd), Error> {
-    let not = |why: &str| Error::Failed(why.into());
     if !Path::new(PIPEWIRE).is_file() {
-        return Err(not("PipeWire is not installed"));
+        return Err(failed("PipeWire is not installed"));
     }
     let server = places::open_file(&host.runtime().join("pipewire-0")).and_then(answering);
-    let server = server.map_err(|e| not(&format!("PipeWire does not answer: {e}")))?;
+    let server = server.map_err(|e| failed(format!("PipeWire does not answer: {e}")))?;
     // What a killed start of the same number left goes first.
     let _ = fs::remove_dir_all(folder);
     new_private_folder(folder).map_err(failed)?;
@@ -205,10 +204,10 @@ pub(crate) fn started(
             return Ok((relay, socket));
         }
         if let Some(ended) = relay.child.try_wait().map_err(failed)? {
-            return Err(not(&format!("it ended at its start: {ended}")));
+            return Err(failed(format!("it ended at its start: {ended}")));
         }
         if Instant::now() > until {
-            return Err(not("it did not open its socket within 10 s"));
+            return Err(failed("it did not open its socket within 10 s"));
         }
         thread::sleep(Duration::from_millis(20));
     }

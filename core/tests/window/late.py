@@ -20,9 +20,16 @@ write("home/.config/gtk-4.0/settings.ini", "[Settings]\ngtk-enable-animations=fa
 size("480x860")
 run("sed", "-i", '/"appimage-old-1"/,+1d', "stand-in/list.json")  # flow.py shows a removed app.
 gui = subprocess.Popen(["env", "GDK_DEBUG=default-settings", "stand-in/sam-jail-gui"])
+
+# SAM counts what an app saved beside its page, which is there at once, and no longer than
+# the person is on that.
+run("touch", "stand-in/counts")
 pick("appimage-example-1")
 top("<b> & _x")
+none("Files This App Saved")
 back("appimage-example-1")
+see("", lambda _: os.path.exists("stand-in/ended"), "the count ends")
+run("rm", "stand-in/counts")
 size()
 see("Select an AppImage")
 chosen()
@@ -653,7 +660,19 @@ see("Risk of these settings", lambda part: "Dangerous" in lines(part))
 says = "Think twice: start with it; start with it"
 see("Start options", lambda part: "2 set" in lines(part) and says in part.get_description())
 see("No server for Documents")
+see("At least 1.3 GB, and 312.0 MB for the unpacked app. Files that you saved")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
+
+
+# "Open" is no higher than about its own word. Beside the text it was as high as that, more
+# than the window: a click on it had the page scroll under the mouse, and opened nothing. Nor
+# does it take any width from the heading, which was cut then.
+def on_its_own(part):
+    title = places().get(("label", "Files This App Saved"))
+    return title and title.width > 330 and box(part).height < 2 * title.height
+
+
+see("Open the files this app saved", on_its_own)
 run("grim", "large-text-app.png")
 for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     go(f"Advice about {name}")
@@ -665,6 +684,8 @@ line_at("Start options")
 key("Return")
 see("Store…", lambda part: button(part, "Store…", True) and places())
 run("grim", "large-text-starts.png")
+go("Open the files this app saved")
+run("grim", "large-text-disk.png")
 key("Escape")
 see("AppImages found")
 gone("Risk of these settings")

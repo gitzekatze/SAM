@@ -120,13 +120,13 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
     let device = |what| format!("/sys/dev/char/{number}/device/{what}");
     let device = |what| read_text(device(what).as_ref(), false);
     let called = quoted(clean(&device("name").unwrap_or_default(), NAME));
+    let refused = |why: &str| {
+        let why = format!("SAM does not give the app {called}, {why}.");
+        Err((Hears::Person, why))
+    };
     match (is("JOYSTICK"), opened) {
         (true, Ok(_)) => {}
-        (true, Err(_)) => {
-            let why = "as your account may not open it.";
-            let why = format!("SAM does not give the app {called}, {why}");
-            return Err((Hears::Person, why));
-        }
+        (true, Err(_)) => return refused("as your account may not open it"),
         (false, Ok(_)) => {
             let why = "udev does not call it a game controller";
             return Err((Hears::Log, not(why)));
@@ -139,9 +139,7 @@ fn allowed(at: PathBuf) -> Result<Pad, (Hears, String)> {
     let keys = keys.split_whitespace().rev();
     let keys = keys.map(|word| u64::from_str_radix(word, 16).unwrap_or(!0));
     if TYPED.iter().zip(keys).any(|(t, k)| t & k != 0) || OTHER.into_iter().any(is) {
-        let why = "as it is also a keyboard or a mouse.";
-        let why = format!("SAM does not give the app {called}, {why}");
-        return Err((Hears::Person, why));
+        return refused("as it is also a keyboard or a mouse");
     }
     let id = (seen.dev(), seen.ino());
     Ok(Pad { at, id, called })
