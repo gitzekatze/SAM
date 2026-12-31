@@ -244,7 +244,7 @@ size("360x294")
 press("Store…")
 see("Start options", lambda part: "1 set" in lines(part) and '"--kiosk --quiet' in part.get_description())
 with Mouse() as mouse:
-    mouse.goes(180, 150)
+    mouse.goes(180, 290)  # Over the list: the head of the page, which stays, is high here.
     mouse.turns(3)
     time.sleep(1)  # More than the button takes to go by it.
     creates(False)
