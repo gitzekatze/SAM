@@ -18,33 +18,24 @@
 # meets. It warns early, and it never keeps out code that SAM needs.
 #
 # It was first set as the design's product share, 14,365. The raises since then
-# served three purposes, each decided by the owner:
+# served four purposes, each decided by the owner:
 # - functions and a look that SAM had before its core was built anew, most of
 #   which Flatpak offers for its own apps too, to 18,900;
 # - repairs that readers asked for who had not written the code, and read all
 #   of it, together with the rest of those functions, to 19,900;
 # - a new design of the window, which shows at one glance what an app can do, with
-#   undo, one table for several apps and groups of apps, to 22,980 in three steps.
+#   undo, one table for several apps and groups of apps, to 22,980 in three steps;
+# - functions that SAM still lacked for its first release, to 23,500. The window
+#   changes an app's start options, gives an app all visible folders of the home at
+#   once, says how much an app takes, opens the folder with what it saved, and keeps
+#   that when the app is removed. SAM's question names what Ubuntu closes to an app
+#   outside SAM, and an app's entry under "Open With" follows its switch.
 #
-# What was built of this is merged, and the budget went down to what the code then
-# counted: 22,906, of which 7,128 are the window, 14,535 `sam-jail`, and 1,243 what
-# builds and checks them.
-#
-# Raised by 594, for six functions that SAM still lacks and that the owner wants in the
-# first release. In code units, estimated when this was written, but for the first
-# number, which is counted:
-# - the window can keep what a removed app saved, 45, and opens the folder with what an
-#   app saved, 40;
-# - before an app may build sandboxes of its own, SAM's question says that Ubuntu closes
-#   this part of the kernel to it outside SAM, and an app's entry under "Open With"
-#   follows its switch: 30;
-# - an opening for printers, for programs that print without the desktop's window: 45;
-# - an app's start options can be changed in the window: 140;
-# - all visible folders of the home can be given at once, each as one of its own: 90;
-# - the size of an app: 30.
-# Together 420, and 580 with what such parts took above their estimates before, so
-# 23,486, rounded up to 23,500. This raise serves nothing else. Openings for USB
-# devices and Bluetooth are not in it, and need a raise of their own. Without a raise
+# All of this is merged, and the budget stands at what the code counts: 23,500, of
+# which 7,467 are the window, 14,790 `sam-jail`, and 1,243 what builds and checks
+# them. The last raise had 45 units for printers, for programs that print without the
+# desktop's window. That is not built, and the other functions took its room. Openings
+# for printers, USB devices and Bluetooth need a raise of their own. Without a raise
 # there is no room on purpose: a change that adds code saves as much elsewhere.
 core_paths = ["core", ".github"]
 core_budget = 23500
@@ -61,14 +52,9 @@ core_budget = 23500
 #
 # The budget was first set as the sum of what these tests were planned to hold,
 # plus 10% headroom: 15,300. It was raised together with `core_budget`, for the
-# tests of the same work, to 19,150 in the end. The window's test took more of that
+# tests of the same work, to 19,570 in the end. The window's test took more of that
 # than planned, as it goes through the table for several apps at several widths of
-# the window, and got steps for faults that it found. Then it went down to what the
-# tests counted: 19,116.
-#
-# Raised by 454, together with `core_budget`. The tests for keeping what a removed app
-# saved, counted: 55. Those of everything else, estimated: 400, which is 75 for every 100
-# of shipped code, as three of them open something to an app and need cases that try to
-# get more. Together 19,571, rounded down to 19,570.
+# the window, and got steps for faults that it found. Now it stands at what the
+# tests count: 19,567.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 19570
+core_test_budget = 19567
