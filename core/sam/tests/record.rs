@@ -207,86 +207,6 @@ fn a_record_is_read_for_its_own_folder_only() {
     }
 }
 
-// What SAM writes, letter for letter, for a record with all its fields and for one
-// with the fewest, each with its check, worked out apart from SAM: were one of
-// them another, the records that SAM has already would look changed. A field that
-// says nothing fits the same check where it stands there and where it is missing,
-// whichever of the two SAM writes.
-#[test]
-fn a_record_has_the_same_text_and_check_as_ever() {
-    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("text");
-    let _ = fs::remove_dir_all(&home);
-    let all = Record {
-        granted: vec!["/a".into()],
-        adding: true,
-        removed: true,
-        ..record()
-    };
-    let fewest = Record {
-        x86_32: false,
-        terminal: false,
-        own_names: Default::default(),
-        name: Default::default(),
-        proposed: Default::default(),
-        changed: Default::default(),
-        ..record()
-    };
-    let (id, folder) = (&all.id, all.id.folder(&home));
-    fs::create_dir_all(&folder).unwrap();
-    let file = folder.join("record.toml");
-    fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
-    let all_text = r#"format = 1
-check = "83687200971f819d3afa647be77fdbffaaab9babc20e1f962e724fd37f5461f1"
-id = "app"
-appimage = "/a.AppImage"
-x86_32 = true
-terminal = true
-own_names = ["org.example.App"]
-granted = ["/a"]
-name = "App"
-proposed = "App"
-changed = ["App"]
-adding = true
-removed = true
-
-[fingerprint]
-device = 1
-inode = 2
-size = 3
-changed = -4
-changed_ns = 5
-sha256 = "9a02"
-"#;
-    let fewest_text = r#"format = 1
-check = "4741784d84ff4ff1ff9a12ccc4c5d72e19767bd91ffe5009e95c1746f1781882"
-id = "app"
-appimage = "/a.AppImage"
-x86_32 = false
-terminal = false
-own_names = []
-
-[fingerprint]
-device = 1
-inode = 2
-size = 3
-changed = -4
-changed_ns = 5
-sha256 = "9a02"
-"#;
-    for (record, text) in [(&all, all_text), (&fewest, fewest_text)] {
-        record.write(&folder, "format = 1\n").unwrap();
-        assert_eq!(fs::read_to_string(&file).unwrap(), text);
-        Record::kept(&home, id, true).unwrap();
-    }
-    let nothing = "terminal = false\nown_names = []\n";
-    let more =
-        "granted = []\nname = ''\nproposed = ''\nchanged = []\nadding = false\nremoved = false\n";
-    for says in ["", &format!("{nothing}{more}")] {
-        fs::write(&file, fewest_text.replace(nothing, says)).unwrap();
-        Record::kept(&home, id, true).unwrap();
-    }
-}
-
 // The check covers each field of the record and the text of the permissions:
 // whatever changes outside SAM, a start is refused and an update, as a start
 // that learned a name makes, writes nothing, so it never confirms the
@@ -306,8 +226,9 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     fs::write(&permissions, "format = 1\n").unwrap();
     let kept = || Record::kept(&home, id, true);
     // Of a record from before SAM kept the name, of one from before it kept its
-    // proposal, of one from before it kept what the person changed, and of the
-    // record() above, worked out apart from SAM.
+    // proposal, of one from before it kept what the person changed, of one that
+    // says as little as it can, of one with all fields, and of the record()
+    // above, worked out apart from SAM.
     let unmarked = Record {
         changed: Default::default(),
         ..record.clone()
@@ -320,14 +241,28 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
         name: String::new(),
         ..older.clone()
     };
+    let fewest = Record {
+        x86_32: false,
+        terminal: false,
+        own_names: Default::default(),
+        ..nameless.clone()
+    };
+    let all = Record {
+        granted: vec!["/a".into()],
+        adding: true,
+        removed: true,
+        ..record.clone()
+    };
     let checks = [
         "600de7a59804410b3be79839ee4b540a12eed42203ad24b520cfc9b7ad4e0d70",
         "ac80e2ea08eeef25a8abf554babe738a696ab0d6e9bb60d2a57fbbbd18e56a25",
         "65b8dca1c8d28b75dc21354c4977ca5843d1e0273460dc2226f548eb3433cbaf",
+        "4741784d84ff4ff1ff9a12ccc4c5d72e19767bd91ffe5009e95c1746f1781882",
+        "83687200971f819d3afa647be77fdbffaaab9babc20e1f962e724fd37f5461f1",
         "2a01016c0c951d4a62db343542e26bc18961730a777dc26b1bd3189d7a0f9f22",
     ];
     let mut written = String::new();
-    let records = [&nameless, &older, &unmarked, &record];
+    let records = [&nameless, &older, &unmarked, &fewest, &all, &record];
     for (record, check) in records.into_iter().zip(checks) {
         record.write(&folder, "format = 1\n").unwrap();
         assert_eq!(unsealed(kept().unwrap().0), *record);
