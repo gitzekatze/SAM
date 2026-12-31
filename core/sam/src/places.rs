@@ -1237,7 +1237,7 @@ fn links_inside(top: &Path) -> Result<Vec<PathBuf>, Error> {
 // A folder that cannot be searched has none, as no program of the
 // person's can reach into it; one that can be searched but not listed
 // fails, as its entries cannot be known.
-fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
+pub(crate) fn entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Error> {
     let list = match fs::read_dir(folder) {
         Err(e) if nowhere(&e) && fs::symlink_metadata(folder.join(".")).is_err() => {
             return Ok(Vec::new())

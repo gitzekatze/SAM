@@ -212,7 +212,7 @@ impl Table<'_> {
             // folder goes from all lists (app::find()).
             let adds = keys.iter().any(|one| one.key == "folder:");
             band.set_widget_name(&named("", if adds { "folder:" } else { &area.title }));
-            keys.retain(|one| !["folder:", "variable:"].contains(&&one.key[..]));
+            keys.retain(|one| !one.adds() && one.key != "variable:");
             let mut inside = vec![];
             for one in keys {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
