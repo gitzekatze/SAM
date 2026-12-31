@@ -33,7 +33,7 @@ button.sam-trash:hover { background-color: rgba(224, 27, 36, 0.15); }
 .sam-chosen { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
 #sam-groups .header { min-height: 30px; }
 .sam-list list { background: none; }
-.sam-list row, button.link { padding: 0; }
+.sam-list row { padding: 0; }
 .sam-band, .sam-list expander-widget > box > title {
   min-height: 32px;
   padding: 0 12px;
