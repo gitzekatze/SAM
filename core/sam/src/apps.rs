@@ -1302,13 +1302,14 @@ fn visible(
         }
     }
     if !out.is_empty() {
-        let mut names = out[..out.len().min(5)].join(", ");
         if out.len() > 5 {
-            names += &format!(" and {} more", out.len() - 5);
+            out[5] = format!("and {} more", out.len() - 5);
+            out.truncate(6);
         }
         left.push(format!(
-            "SAM left out {names}. Each looks empty, is a link, is or holds a drive or a folder \
-             that is off, or is never shown to an app"
+            "SAM left out {}. Each is a link, a drive, switched off, never shown to apps or \
+             looks empty, or holds such a folder",
+            out.join(", ")
         ));
     }
     let why = match all.len() {
