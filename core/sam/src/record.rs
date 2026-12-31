@@ -81,7 +81,7 @@
 
 use crate::permissions::Permissions;
 use crate::{failed, quoted, readable_in, replace, Error};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -100,7 +100,7 @@ pub const PRESETS: &str = ".local/share/sam-jail/presets";
 pub const STATE: &str = ".local/state/sam-jail";
 pub const STARTS: &str = "sam-jail";
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct AppId(String);
 
 impl AppId {
@@ -177,20 +177,58 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+// An app's record, as record.toml holds it. The check covers the fields as they
+// stand here (sealed()), so none of them may move.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Record {
+    // Always 1: format_1 reads no other, and sealed() stores no other.
+    pub format: u32,
+    // The check that the file held when SAM read it. It proves nothing by itself:
+    // kept() compares it, and write() stores a new one, whatever stands here.
+    // Missing in a record of a SAM that knew no check yet: it fits nothing.
+    #[serde(default)]
+    pub check: String,
+    #[serde(deserialize_with = "safe_id")]
     pub id: AppId,
     pub appimage: PathBuf,
-    pub fingerprint: Fingerprint,
     pub x86_32: bool,
+    // Missing in a record of a SAM that did not read it yet: that app counts
+    // as no terminal program, as it did there, until it is added again.
+    #[serde(default)]
     pub terminal: bool,
+    // Missing in a record of a SAM that learned no names yet.
+    #[serde(default)]
     pub own_names: Vec<String>,
+    // Missing in a record of a SAM that did not keep it yet, and of an app
+    // with no granted folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub granted: Vec<String>,
+    // Missing in a record of a SAM that did not keep it yet.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    pub adding: bool,
+    // Missing in a record of a SAM that did not keep it yet, where SAM could not
+    // look at the app's programs, and after a review of changed settings.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub proposed: String,
+    // Missing in a record of a SAM that did not keep it yet, and where the person
+    // changed nothing.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub changed: BTreeSet<String>,
+    // Each missing unless it is true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adding: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
+    pub fingerprint: Fingerprint,
+}
+
+// The ID that a record holds, if it is a safe name: so every AppId is one, whoever
+// reads the record. Whether it is also the ID of the record's folder, Record::read
+// looks at.
+fn safe_id<'de, D: Deserializer<'de>>(id: D) -> Result<AppId, D::Error> {
+    let why = "the app ID is not a safe name; the record is ignored";
+    AppId::new(&String::deserialize(id)?).map_err(|_| serde::de::Error::custom(why))
 }
 
 // The ID of each app below `home`, by its folder alone.
@@ -208,15 +246,11 @@ impl Record {
     // Reads the record of the app `id` from its folder below `home`. It
     // fails when the record is missing, not a regular file of its own (a
     // link is refused), not well formed, in another format, holds an
-    // unknown key, or names another ID; the last error says "is not a safe
+    // unknown key or an ID that is no safe name (safe_id()), or names
+    // another ID than its folder; the last error says "is not a safe
     // name or does not match the file name; the record is ignored". It does
-    // not look at the check.
+    // not look at whether the check fits.
     pub fn read(home: &Path, id: &AppId) -> Result<Record, Error> {
-        Ok(Record::stored(home, id)?.0)
-    }
-
-    // The same, and the check the record holds.
-    fn stored(home: &Path, id: &AppId) -> Result<(Record, String), Error> {
         let file = id.folder(home).join("record.toml");
         let at = quoted(&file);
         let link = "is a link; SAM reads a record only as a file of its own";
@@ -224,28 +258,14 @@ impl Record {
             Some(libc::ELOOP) => Error::Failed(format!("{at}: {link}")),
             _ => Error::Failed(format!("{at}: {e}")),
         })?;
-        let stored: Stored = crate::format_1(&format!("{at}: the record"), &text)?;
-        if stored.id != id.0 {
+        let record: Record = crate::format_1(&format!("{at}: the record"), &text)?;
+        if record.id != *id {
             return Err(Error::Failed(format!(
                 "{at}: the app id {} is not a safe name or does not match the file name; the record is ignored",
-                quoted(stored.id)
+                quoted(record.id.0)
             )));
         }
-        let record = Record {
-            id: id.clone(),
-            appimage: stored.appimage,
-            fingerprint: stored.fingerprint,
-            x86_32: stored.x86_32,
-            terminal: stored.terminal,
-            own_names: stored.own_names,
-            granted: stored.granted,
-            name: stored.name,
-            adding: stored.adding,
-            proposed: stored.proposed,
-            changed: stored.changed,
-            removed: stored.removed,
-        };
-        Ok((record, stored.check))
+        Ok(record)
     }
 
     // What SAM keeps of the app `id`, each file read once: its record, its
@@ -263,23 +283,22 @@ impl Record {
     ) -> Result<(Record, Permissions, String), Error> {
         let folder = id.folder(home);
         let file = folder.join("permissions.toml");
-        let kept = Record::stored(home, id).and_then(|(record, check)| {
+        let kept = Record::read(home, id).and_then(|record| {
             let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
             Ok((
                 record,
-                check,
                 Permissions::parse(&text).map_err(|e| failed(&file, e))?,
                 text,
             ))
         });
-        let (mut record, check, permissions, text) = kept.map_err(|e| match folder.exists() {
+        let (mut record, permissions, text) = kept.map_err(|e| match folder.exists() {
             true => Error::Failed(format!(
                 "SAM cannot read what it stored of this app: {e}. Put this right, or remove the \
                  app, or add its AppImage again under another path, as a new app"
             )),
             false => e,
         })?;
-        if record.sealed(&text)?.check != check {
+        if record.sealed(&text)?.check != record.check {
             if checked {
                 let id = id.as_str();
                 let why = format!(
@@ -320,30 +339,18 @@ impl Record {
     // The record as it is stored beside a permissions file with the text
     // `permissions`, with its check: over the fields as JSON, whose form
     // does not depend on how a later toml writes them, and which holds no
-    // zero byte, so nothing moves unseen from one to the other. No field of
-    // Stored or Fingerprint may change its place, its name or its form, and
-    // one added later is left out while it says nothing
-    // (skip_serializing_if), or every record from before would look changed.
-    pub(crate) fn sealed(&self, permissions: &str) -> Result<Stored, Error> {
-        let mut stored = Stored {
-            _format: 1,
-            check: String::new(),
-            id: self.id.0.clone(),
-            appimage: self.appimage.clone(),
-            x86_32: self.x86_32,
-            terminal: self.terminal,
-            own_names: self.own_names.clone(),
-            granted: self.granted.clone(),
-            name: self.name.clone(),
-            adding: self.adding,
-            proposed: self.proposed.clone(),
-            changed: self.changed.clone(),
-            removed: self.removed,
-            fingerprint: self.fingerprint.clone(),
-        };
-        let fields = serde_json::to_string(&stored).map_err(crate::apps::failed)?;
-        stored.check = hex(&Sha256::digest(format!("{fields}\0{permissions}")));
-        Ok(stored)
+    // zero byte, so nothing moves unseen from one to the other. The check
+    // itself is empty there. No field of Record or Fingerprint may change its
+    // place, its name or its form, and one added later is left out while it
+    // says nothing (skip_serializing_if), or every record from before would
+    // look changed.
+    pub(crate) fn sealed(&self, permissions: &str) -> Result<Record, Error> {
+        let mut sealed = self.clone();
+        sealed.format = 1;
+        sealed.check.clear();
+        let fields = serde_json::to_string(&sealed).map_err(crate::apps::failed)?;
+        sealed.check = hex(&Sha256::digest(format!("{fields}\0{permissions}")));
+        Ok(sealed)
     }
 
     // Writes the record in the folder `folder`, the app's, sealed with the
@@ -353,46 +360,4 @@ impl Record {
         let text = toml::to_string(&self.sealed(permissions)?).map_err(|e| failed(&file, e))?;
         replace(&file, &text)
     }
-}
-
-// record.toml as it is stored; format_1 has read its format.
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Stored {
-    #[serde(rename = "format")]
-    _format: u32,
-    // Missing in a record of a SAM that knew no check yet: it fits nothing.
-    #[serde(default)]
-    pub(crate) check: String,
-    id: String,
-    appimage: PathBuf,
-    x86_32: bool,
-    // Missing in a record of a SAM that did not read it yet: that app counts
-    // as no terminal program, as it did there, until it is added again.
-    #[serde(default)]
-    terminal: bool,
-    // Missing in a record of a SAM that learned no names yet.
-    #[serde(default)]
-    own_names: Vec<String>,
-    // Missing in a record of a SAM that did not keep it yet, and of an app
-    // with no granted folder.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    granted: Vec<String>,
-    // Missing in a record of a SAM that did not keep it yet.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    name: String,
-    // Missing in a record of a SAM that did not keep it yet, where SAM could not
-    // look at the app's programs, and after a review of changed settings.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    proposed: String,
-    // Missing in a record of a SAM that did not keep it yet, and where the person
-    // changed nothing.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    changed: BTreeSet<String>,
-    // Each missing unless it is true.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    adding: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    removed: bool,
-    fingerprint: Fingerprint,
 }

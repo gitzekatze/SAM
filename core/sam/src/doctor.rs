@@ -136,6 +136,8 @@ fn checked(host: &Host, helper: &Path, at: &Path, tx: &mpsc::Sender<Found>) -> C
     fs::create_dir_all(app.join("app"))?;
     symlink(SHELL, app.join("app/AppRun"))?;
     let record = Record {
+        format: 1,
+        check: String::new(),
         id,
         appimage: at.join("gone"),
         fingerprint: Fingerprint::of(&fs::metadata(SHELL)?),

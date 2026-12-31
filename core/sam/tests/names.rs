@@ -87,6 +87,8 @@ fn a_name_is_refused_for_what_it_is_and_every_other_while_no_bus_answers() {
     };
     let app = |id: &str, appimage: &str, own: &str| {
         let record = Record {
+            format: 1,
+            check: String::new(),
             id: AppId::new(id).unwrap(),
             appimage: appimage.into(),
             fingerprint: fingerprint.clone(),

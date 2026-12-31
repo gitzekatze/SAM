@@ -24,4 +24,4 @@ seccomp = "filter"
 
 [[then]]
 change = { record = { "/id" = "../../victim" } }
-expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "is not a safe name or does not match the file name; the record is ignored" } } }
+expect = { started = false, exit = "code 1", reply = { ok = false, error = { contains = "the app ID is not a safe name; the record is ignored" } } }

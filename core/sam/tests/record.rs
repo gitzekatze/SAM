@@ -58,6 +58,8 @@ fn record() -> Record {
         sha256: "9a02".into(),
     };
     Record {
+        format: 1,
+        check: String::new(),
         id: AppId::new("app").unwrap(),
         appimage: "/a.AppImage".into(),
         fingerprint,
@@ -71,6 +73,12 @@ fn record() -> Record {
         changed: ["App".into()].into(),
         removed: false,
     }
+}
+
+// The record `read` without the check that it was stored with, as record() has none.
+fn unsealed(read: Record) -> Record {
+    let check = String::new();
+    Record { check, ..read }
 }
 
 // How SAM's program ended with `args` in the home `home`, on a terminal of
@@ -141,7 +149,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     assert!(missing.starts_with(&format!("{at}: ")), "{missing}");
     let record = record();
     record.write(&id.folder(&home), "").unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), record);
+    assert_eq!(unsealed(Record::read(&home, &id).unwrap()), record);
     let written = fs::read_to_string(&file).unwrap();
     fs::remove_file(&file).unwrap();
     // A link to a well-formed record is no record: it is not opened.
@@ -162,7 +170,7 @@ fn a_record_is_read_for_its_own_folder_only() {
         ..record
     };
     next.write(&id.folder(&home), "").unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), next);
+    assert_eq!(unsealed(Record::read(&home, &id).unwrap()), next);
     assert_eq!(fs::read_to_string(&elsewhere).unwrap(), written);
     assert_eq!(fs::read_dir(id.folder(&home)).unwrap().count(), 1);
     fs::write(&file, [b'#'; 64 * 1024 + 1]).unwrap();
@@ -175,9 +183,13 @@ fn a_record_is_read_for_its_own_folder_only() {
          `name`, `proposed`, `changed`, `adding`, `removed`, `fingerprint`"
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
-    let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
+    let another = format!("{at}: the app id \"other\" {ignored}");
+    let line = |n: u8, why: &str| format!("{at}: the record, line {n}: {why}");
+    let unsafe_id = "the app ID is not a safe name; the record is ignored";
     let changed = [
-        (1, "id = '../../victim'", not("../../victim")),
+        (1, "id = '../../victim'", line(2, unsafe_id)),
+        (1, "id = 'other'", another),
+        (1, "", line(1, "missing field `id`")),
         (1, "id = 'app'\nroot = '/'", unknown),
         (2, "id = 'app'\nroot = '/'", other),
     ];
@@ -187,7 +199,7 @@ fn a_record_is_read_for_its_own_folder_only() {
     let older = written.replace(newer, "");
     assert_ne!(older, written);
     fs::write(&file, older).unwrap();
-    assert_eq!(Record::read(&home, &id).unwrap(), next);
+    assert_eq!(unsealed(Record::read(&home, &id).unwrap()), next);
     let rest = written.split_once("\nid = \"app\"\n").unwrap().1;
     for (format, text, said) in changed {
         fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();
@@ -214,8 +226,9 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
     fs::write(&permissions, "format = 1\n").unwrap();
     let kept = || Record::kept(&home, id, true);
     // Of a record from before SAM kept the name, of one from before it kept its
-    // proposal, of one from before it kept what the person changed, and of the
-    // record() above, worked out apart from SAM.
+    // proposal, of one from before it kept what the person changed, of one that
+    // says as little as it can, of one with all fields, and of the record()
+    // above, worked out apart from SAM.
     let unmarked = Record {
         changed: Default::default(),
         ..record.clone()
@@ -228,17 +241,31 @@ fn what_changed_outside_sam_starts_nothing_until_the_person_says_yes() {
         name: String::new(),
         ..older.clone()
     };
+    let fewest = Record {
+        x86_32: false,
+        terminal: false,
+        own_names: Default::default(),
+        ..nameless.clone()
+    };
+    let all = Record {
+        granted: vec!["/a".into()],
+        adding: true,
+        removed: true,
+        ..record.clone()
+    };
     let checks = [
         "600de7a59804410b3be79839ee4b540a12eed42203ad24b520cfc9b7ad4e0d70",
         "ac80e2ea08eeef25a8abf554babe738a696ab0d6e9bb60d2a57fbbbd18e56a25",
         "65b8dca1c8d28b75dc21354c4977ca5843d1e0273460dc2226f548eb3433cbaf",
+        "4741784d84ff4ff1ff9a12ccc4c5d72e19767bd91ffe5009e95c1746f1781882",
+        "83687200971f819d3afa647be77fdbffaaab9babc20e1f962e724fd37f5461f1",
         "2a01016c0c951d4a62db343542e26bc18961730a777dc26b1bd3189d7a0f9f22",
     ];
     let mut written = String::new();
-    let records = [&nameless, &older, &unmarked, &record];
+    let records = [&nameless, &older, &unmarked, &fewest, &all, &record];
     for (record, check) in records.into_iter().zip(checks) {
         record.write(&folder, "format = 1\n").unwrap();
-        assert_eq!(kept().unwrap().0, *record);
+        assert_eq!(unsealed(kept().unwrap().0), *record);
         written = fs::read_to_string(&file).unwrap();
         assert!(written.contains(&format!("\ncheck = \"{check}\"\n")));
     }

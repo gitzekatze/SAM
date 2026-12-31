@@ -627,6 +627,8 @@ impl Prepared {
         let (marked, was) = was.unzip();
         let marked = marked.unwrap_or_default();
         Record {
+            format: 1,
+            check: String::new(),
             id: id.clone(),
             appimage: self.appimage.clone(),
             fingerprint: self.fingerprint.clone(),
