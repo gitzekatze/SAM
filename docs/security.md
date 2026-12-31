@@ -528,6 +528,9 @@ that yours does not.
   cannot, as SAM then reads the text from its input. SAM repeats nothing of a line that
   it cannot use. The window always takes this way. It shows the text only on the app's own
   page and in SAM's question, not in the table for several apps, and keeps none for *Undo*.
+- Text that is selected in a field of the window, as it is once the Tab key leads there, is
+  on the clipboard of the middle mouse button, as in other apps, and another program can read
+  it there.
 
 *Proven by:* `the_helper_reports_its_layers_then_starts_the_app_with_its_variables`, `life-cycle-the-app-opens-nothing-the-boxs-first-process-holds`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`, `a_start_option_has_its_bounds`.
 
