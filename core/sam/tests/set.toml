@@ -3040,7 +3040,7 @@ echo; group Broken no $app; group Newer no $app; group Large no $app; "$0" remov
 "$0" set group:Good "secret = 1" --where group:Good "$none"; "$0" set group:Good "$none" --where group:Good "secret = 1"
 cksum $presets/[BLNO]*.group | cmp - sums && echo "all are as before"
 cmp $at/permissions.toml was && echo "the app is as before"
-echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -c1-49
+echo; ungroup Broken yes; ungroup Link yes; ungroup Newer yes; groups | cut -d. -f1
 ''', '''
 {"data": {"apps": [], "group": "Good", "left_out": [], ...
 SAM cannot use your group "Broken". If a newer SAM saved it, use that one again. Else it is damaged: delete it before you save another by this name
@@ -3070,12 +3070,12 @@ Delete This Group? [Delete] SAM deletes your group "Link". Its apps stay as they
 Delete This Group? [Delete] SAM deletes your group "Newer". Its apps stay as they are.
 {"data": {"apps": [], "group": "Newer", "left_out": [], "redo": [], "undo": []}, "ok": true}
 Good appimage-app-1 0
-SAM cannot use your group "Large": it is damaged,
+SAM cannot use your group "Large"
 Mine appimage-app-1 1
-SAM cannot use your group "Odd level": it is dama
-SAM cannot use your group "Odd part": it is damag
-SAM cannot use your group "Odd setting": it is da
-SAM cannot use your group "Odd value": it is dama
+SAM cannot use your group "Odd level"
+SAM cannot use your group "Odd part"
+SAM cannot use your group "Odd setting"
+SAM cannot use your group "Odd value"
 ''']
 
 # SAM saves no group that it could not read again: one byte more than 64 KiB, and it
