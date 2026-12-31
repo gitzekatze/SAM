@@ -131,15 +131,24 @@ pub fn quoted(text: impl AsRef<OsStr>) -> String {
 }
 
 // The same without the quotes, as for what another tool said: each character
+// The signs that look like a double quote, and so could seem to end what SAM puts
+// into quotes: the quotes of Unicode, the double primes and accents that look the
+// same, the ditto mark and the one of Hebrew abbreviations. Not the single ones, as
+// names such as "L’Équipe" have them, nor «, 「 and the like, which look different.
+const QUOTES: &str = "\"“”„‟❝❞❠⹂〝〞〟＂🙶🙷🙸″‶ʺˮ˝˶〃״";
+
 // that a person sees stands as it is (log::seen), whatever the compiler's own
 // rule, and any other, which could begin a line, reach past the terminal or
-// turn text around, by its number, as do the quote and the backslash by one
-// more backslash, so that nothing in the text seems to end it.
+// turn text around, by its number. A backslash stands before each quote
+// (QUOTES) and each backslash, so that nothing in the text seems to end it.
 fn escaped(text: &str) -> String {
     let mut shown = String::new();
     for c in text.chars() {
         match log::seen(c) {
-            Some(same) if same == c && !"\"\\".contains(c) => shown.push(c),
+        if c == '\\' || QUOTES.contains(c) {
+            shown.push('\\');
+        }
+            Some(same) if same == c => shown.push(c),
             _ => shown.extend(c.escape_default()),
         }
     }
