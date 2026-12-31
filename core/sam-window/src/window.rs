@@ -12,7 +12,7 @@ use crate::call::List;
 use crate::left::Left;
 use crate::new::NewPage;
 use crate::panel::Marks;
-use crate::parts::{column, sign};
+use crate::parts::{column, sign, text};
 use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::undo::{self, Steps};
@@ -666,6 +666,16 @@ impl Main {
     pub fn says(&self, says: &str, back: bool) -> Rc<dyn Fn()> {
         self.hush(true);
         let toast = ask::toast(says);
+        // The toolkit's own label would cut a long message off. This one wraps where its
+        // buttons need the room, also with large text.
+        let room = (self.toasts.width() - 220).max(140);
+        let wraps = adw::Clamp::builder()
+            .maximum_size(room)
+            .tightening_threshold(room);
+        toast.set_custom_title(Some(&wraps.child(&text(says, &["heading"])).build()));
+        // The toolkit tells a screen reader only of its own.
+        let calm = gtk::AccessibleAnnouncementPriority::Medium;
+        self.toasts.announce(says, calm);
         if back {
             toast.set_button_label(Some("_Undo"));
             toast.set_action_name(Some("win.undo"));

@@ -18,6 +18,7 @@
 row listview label { min-width: 7em; }
 #sam-tight row label { min-width: 0; }
 dialog .labels label { font-weight: bold; opacity: 1; }
+toast { border-radius: 24px; }
 button.sam-leads { margin: 6px 12px; }
 .warning .subtitle, .error .subtitle { opacity: 1; }
 button.sam-trash {
