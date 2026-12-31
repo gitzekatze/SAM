@@ -250,10 +250,14 @@ run("wtype", "--", "--kiosk" + " --quiet" * 99)
 size("360x294")
 press("Store…")
 see("Start options", lambda part: "1 set" in lines(part) and '"--kiosk --quiet' in part.get_description())
+# The wheel turns over the list, as the head of the page is high here and stays, and not at
+# once, as a page that just came takes none for half a second. The first turns lead far past
+# "Store…", and a second is more than "Create Sandbox" takes to go by them.
 with Mouse() as mouse:
-    mouse.goes(180, 290)  # Over the list: the head of the page, which stays, is high here.
-    mouse.turns(3)
-    time.sleep(1)  # More than the button takes to go by it.
+    mouse.goes(180, 290)
+    time.sleep(1)
+    mouse.turns(9)
+    time.sleep(1)
     creates(False)
     mouse.turns(99)
     creates(True)
