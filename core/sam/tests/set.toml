@@ -2635,7 +2635,7 @@ ask no true like=preset:Broken | short; cmp $broken was && echo "it is as before
 preset Broken no true like=$app; cmp $broken was && echo "it is as before"
 preset Broken yes true like=$app; held Broken; preset Good no true network.access=off; held Good
 "$0" remove preset:Link --yes; held Good; ask yes true "folder:$PWD/$presets=read-only" | cut -c1-36
-preset Keys no true network.access=full folder:/none=read-only "folder:$PWD/.ssh=read-only"
+preset Zero no true network.access=full folder:/none=read-only "folder:$PWD/.ssh=read-only"
 "$0" presets | grep network.access
 echo; mv $presets far; ln -s "$PWD/far" $presets; ls -A far >was; "$0" presets | sort -u
 preset New no true; "$0" remove preset:Good --yes; ls -A far | cmp - was && echo "it is as before"
@@ -2690,7 +2690,7 @@ SAM deletes your preset "Link", and it cannot be brought back. Apps that used it
 SAM deleted your preset "Link"
 files.extra_folders=[{'path': '/var/none', 'access': 'read-only'}] format=1
 {"data": {"answer": "refused-place"}
-{"data": {"preset": "Keys"}, "ok": true}
+{"data": {"preset": "Zero"}, "ok": true}
         "network.access" (off, full): [Think twice] read "/none", and send its files to anyone; read "{root}/shelf/.ssh", and send its files to anyone; use every network, and services on this computer
 
 "{root}/shelf/.local/share/sam-jail/presets": SAM follows no link here
@@ -3008,7 +3008,7 @@ With this change, appimage-app-1 may
 - [Think twice] read "/own", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old','access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
 Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
 Start options stay as they are
 With this change, appimage-app-1 may
