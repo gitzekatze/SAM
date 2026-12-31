@@ -399,7 +399,7 @@ impl AppPage {
                     let open = opens(&size.path);
                     ask::call(&open, "Open the files this app saved");
                     // It looks like the buttons above it, and not like a link.
-                    open.set_css_classes(&[]);
+                    open.set_css_classes(&["text-button"]);
                     // Beside the text it would be as high as that, and with large text higher
                     // than the window. A click then scrolls the page, and opens nothing.
                     open.set_halign(gtk::Align::Start);
