@@ -882,9 +882,9 @@ for the second.
 
 SAM offers only to delete everything if it cannot read what it stored of the app, or if
 the settings [were changed outside SAM](#when-sam-asks-for-a-review) and you have not
-confirmed them. Its question then begins with why, and with what helps. If a newer SAM
-wrote what is stored of the app, do not remove it here: use that SAM again, which can
-keep what the app saved.
+confirmed them. Where the app is still there, its question then begins with why, and with
+what helps. If a newer SAM wrote what is stored of the app, do not remove it here: use
+that SAM again, which can keep what the app saved.
 
 The [menu entries of other programs](#menu-entries-of-other-programs) that SAM
 hid for the app come back with both answers. They start the AppImage **without a

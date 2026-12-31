@@ -233,6 +233,14 @@ fn read_text(path: &Path, follow: bool) -> io::Result<String> {
     String::from_utf8(read_file(path, follow)?).map_err(io::Error::other)
 }
 
+// The text of the permissions file `file`, an app's or one that a person hands in. Each
+// error names the file, also where a newer SAM wrote it, as parse() does not know it.
+fn read_permissions(file: &Path, follow: bool) -> Result<String, Error> {
+    let text = read_text(file, follow).map_err(|e| failed(file, e))?;
+    format_1::<toml::Table>(&quoted(file), &text)?;
+    Ok(text)
+}
+
 // Writes `text` as the file `at`: as a new file beside it, which then takes
 // its name at once, so who reads it meanwhile, or a computer that stops,
 // finds the old file or the new one, whole, and a link already there is

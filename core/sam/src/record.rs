@@ -287,11 +287,8 @@ impl Record {
         let folder = id.folder(home);
         let file = folder.join("permissions.toml");
         let kept = Record::read(home, id).and_then(|record| {
-            let text = crate::read_text(&file, false).map_err(|e| failed(&file, e))?;
-            let permissions = Permissions::parse(&text).map_err(|e| match e {
-                Error::Failed(why) => failed(&file, why),
-                newer => newer,
-            })?;
+            let text = crate::read_permissions(&file, false)?;
+            let permissions = Permissions::parse(&text).map_err(|e| failed(&file, e))?;
             Ok((record, permissions, text))
         });
         let (mut record, permissions, text) = kept.map_err(|e| match e {

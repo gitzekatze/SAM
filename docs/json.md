@@ -32,7 +32,7 @@ fields and codes do not change it, so skip what you do not know.
 | `needs-yes` | The person has not agreed. SAM changed nothing |
 | `review` | The app's settings, or where its folders lead, changed outside SAM: `review` |
 | `add-again` | The app's AppImage changed, or the person removed the app and kept its files: `add` it again |
-| `newer-sam` | A newer SAM wrote what is stored of the app: use that SAM again. Do not remove the app, as that deletes what it saved |
+| `newer-sam` | A newer SAM wrote what this one was to read, the app's record or permissions or the file of `--permissions`: use that SAM again. Do not remove an app for it, as that deletes what the app saved |
 | `refused-place` | A place rule refuses this folder, or this file by this path: `error` says why |
 | `no-box` | This computer cannot build SAM's sandbox: `doctor` says why |
 | `usage` | SAM does not know the command or an argument: `help` |
