@@ -1477,7 +1477,7 @@ app does not start.
 script that hands this checksum back, without anybody looking at the file,
 confirms whatever lies there.
 
-*Proven by:* `a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`.
+*Proven by:* `a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`, `sam_shows_what_an_app_may_do_and_gives_it_more_only_with_a_yes`.
 That a loss of power leaves the app whole is not tested.
 
 ### Settings changed outside SAM
