@@ -304,7 +304,7 @@ network, gpu = (next(row["more"] for row in rows if row["title"] == name) for na
 none(network["with"], gpu["with"])
 line_at("Network access")
 key("Return")
-asks = "Lets the app use every network, and services on this computer. SAM asks you before it gives it."
+asks = "Lets the app read and change your Downloads folder, and send its files to anyone; use every network, and services on this computer. SAM asks you before it gives it."
 for says in network["with"], network["without"], asks:
     see(says)
 see("Network access", lambda part: has(part, "EXPANDED") and network["without"] in part.get_description())

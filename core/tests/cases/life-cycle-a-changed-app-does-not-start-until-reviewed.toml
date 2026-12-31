@@ -13,7 +13,8 @@
 # read are neither started nor reviewed, and SAM names their file and says
 # what the person can do. With many switches on, the review names each, with
 # what it really gives and how risky that is, the riskiest last, and warns
-# first that SAM cannot always tell what was changed. Without the network the
+# first that SAM cannot always tell what was changed. With the network a folder
+# is riskier, as the app can send its files to anyone. Without the network the
 # file manager is a way out of the sandbox, as it opens any address the app
 # hands it: that permission is then riskier, says so, and with the keyring
 # lets the app send your passwords away. So do links that open without a
@@ -79,18 +80,18 @@ show_in_folder = true
 [then.review]
 reply = { ok = true }
 tells = { contains = '''
-- [Harmless] read your Documents folder
 - [Harmless] show windows
 - [Harmless] open links, use dialogs, notifications and the tray
 - [Harmless] use your input method
 - [Harmless] answer media keys, lock the screen or keep it on
 - [Harmless] open folders in your file manager
 - [Some access] run 32-bit programs, with more of the kernel in reach
-- [Some access] read and change your Music folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
+- [Think twice] read your Documents folder, and send its files to anyone
+- [Think twice] read and change your Music folder, and send its files to anyone
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Dangerous] start other programs and send data out by links, without a question

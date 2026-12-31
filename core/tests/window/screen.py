@@ -962,11 +962,11 @@ def widen(narrow):
 
 
 # The page of an app that SAM does not have yet names at its top all of `may` by its rating,
-# the riskiest first. Each risky thing stands in the list in SAM's words. Gives the names of
-# all these things.
+# the riskiest first. Each risky thing stands in the list in SAM's words, that of the network
+# after the folders whose files it lets out. Gives the names of all these things.
 def first(may):
     known = {rated(one["rating"]) for one in may}
-    risky = [f"{rated(one['rating'])}: {one['words']}" for one in may if one["rating"] in RATED[2:]]
+    risky = [f"{rated(one['rating'])}: .*{re.escape(one['words'])}" for one in may if one["rating"] in RATED[2:]]
     things = []
 
     def fits(part):
@@ -975,7 +975,8 @@ def first(may):
         said = [one.split(": ") for one in part.get_name().split(": ", 1)[1].split(". ")]
         things[:] = [thing for _, names in said for thing in names.split(", ")]
         order = [rating for rating in reversed(RATINGS) if rating in known]
-        return [rating for rating, _ in said] == order and {*risky} <= {one.get_name() for one in parts()}
+        there = all(any(re.match(says, one.get_name()) for one in parts()) for says in risky)
+        return there and [rating for rating, _ in said] == order
 
     see("Risk of these settings: ", fits)
     return things
@@ -1023,10 +1024,10 @@ def creates(works):
 
 
 # The page of "asks" takes a yes once the person came past its last risky line, here with
-# the keyboard: the window has room for the first of the two alone.
+# the keyboard: the window has room for the first of them alone.
 def passes():
     creates(False)
-    line_at("X11 / XWayland")
+    line_at("Downloads")
     creates(True)
 
 

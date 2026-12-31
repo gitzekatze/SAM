@@ -59,9 +59,9 @@ fn a_missing_key_means_off() {
 }
 
 // Every field is named here, so a new one does not build until it is, and
-// each has its rating: each switch its own, a folder by its
-// access, and one that leads into the system's own folders, also by a name
-// that is no valid text, or to a place nobody judged, Dangerous. A folder
+// each has its rating: each switch its own, a folder beside the network at
+// least "Think twice", and one that leads into the system's own folders, also by a
+// name that is no valid text, or to a place nobody judged, Dangerous. A folder
 // that is off has none.
 #[test]
 fn every_permission_has_its_rating() {
@@ -120,7 +120,7 @@ fn every_permission_has_its_rating() {
     ];
     let grants = all.grants("/h".as_ref(), &[], &places.map(String::from));
     // Each rating by its first letter: Harmless, Some access, Think twice,
-    // Dangerous. The folders, then opened files, the network, Wayland, X11,
+    // Dangerous. The folders beside the network (without it: set.toml), then opened files, the network, Wayland, X11,
     // graphics, sound, the camera, screen sharing, the bus, links unasked, input
     // methods, the keyring, the keyring with a way out, the SSH agent, media keys,
     // the file manager, game controllers, all of /usr, nested sandboxes by this
@@ -133,7 +133,7 @@ fn every_permission_has_its_rating() {
     } else {
         "S"
     };
-    assert_eq!(letters, format!("HSSTDDDDSTHTSSTTHDHDDDHHST{nested}TTT"));
+    assert_eq!(letters, format!("TTTTDDDDSTHTSSTTHDHDDDHHST{nested}TTT"));
     // The keyring without a way out.
     let text = "format = 1\nfiles.opened_files = 'read-only'\ndesktop.saved_logins = true";
     let said = "\n- [Harmless] read files you open with it\

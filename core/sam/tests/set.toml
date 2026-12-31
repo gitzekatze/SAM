@@ -215,7 +215,8 @@ groups True
 ''']
 
 # What a person reads of an app. Each setting is rated beside the others that
-# are on: with the network the app can also send the passwords away, and the
+# are on: with the network the app can also send the passwords and the files of its
+# folders away, which the network's own line names too, and the
 # file manager is Harmless there. A folder's name is shown on one line, with its
 # codes written out, and its key is exact. A folder that a place rule refuses
 # says why, also one that is only offered, and one that is on but not there says
@@ -252,7 +253,7 @@ echo "format = 2" >$at/record.toml; "$0" info $app | cut -d: -f1-3; rows
 appimage-app-1 (ready): App
 Goes out
     Network access: full
-        "network.access" (off, full): [Think twice] use every network, and services on this computer
+        "network.access" (off, full): [Dangerous] read and change your Documents folder, and send its files to anyone; use every network, and services on this computer; read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there, and send its files to anyone
     Open links without asking: off
         "desktop.links_unasked" (off, true), if on: [Dangerous] start other programs and send data out by links, without a question
     SSH agent: off
@@ -270,24 +271,24 @@ Sees and hears you
         "desktop.x11" (off, true), if on: [Think twice] read your typing in all X11 apps, capture and control them
 Your files and passwords
     Documents: read-write
-        "files.user_folders.documents" (off, read-only, read-write): [Some access] read and change your Documents folder
+        "files.user_folders.documents" (off, read-only, read-write): [Think twice] read and change your Documents folder, and send its files to anyone
         There is no folder "{root}/page/Documents" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
     Downloads: off
-        "files.user_folders.downloads" (off, read-only, read-write), if on: [Harmless] read your Downloads folder
+        "files.user_folders.downloads" (off, read-only, read-write), if on: [Think twice] read your Downloads folder, and send its files to anyone
     Pictures: off
-        "files.user_folders.pictures" (off, read-only, read-write), if on: [Harmless] read your Pictures folder
+        "files.user_folders.pictures" (off, read-only, read-write), if on: [Think twice] read your Pictures folder, and send its files to anyone
     Music: off
         "files.user_folders.music" (off, read-only, read-write), if on: [Refused] place rule 2: the user folder Music at "{root}/page/Music", which leads to "{root}/page/.secret", is "{root}/page/.secret", an entry at the top of the home whose name starts with a dot; SAM never shows those
     Videos: off
-        "files.user_folders.videos" (off, read-only, read-write), if on: [Harmless] read your Videos folder
+        "files.user_folders.videos" (off, read-only, read-write), if on: [Think twice] read your Videos folder, and send its files to anyone
     Desktop folder: off
-        "files.user_folders.desktop" (off, read-only, read-write), if on: [Harmless] read your Desktop folder
+        "files.user_folders.desktop" (off, read-only, read-write), if on: [Think twice] read your Desktop folder, and send its files to anyone
     Files you open with the app: off
         "files.opened_files" (off, read-only, read-write), if on: [Harmless] read files you open with it
     Passwords & keyring: true
         "desktop.saved_logins" (off, true): [Dangerous] read and change all passwords in your keyring; send all passwords in your keyring to anyone
     /var/no\u{1b}\u{202e}\nne: read-only
-        "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there
+        "folder:/var/no\u{1b}\u{202e}\nne" (off, read-only, read-write): [Dangerous] read "/var/no\u{1b}\u{202e}\nne", a place of the system or its administrator, and reach any program that listens there, and send its files to anyone
         There is no folder "/var/no\u{1b}\u{202e}\nne" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 Your computer
     Wayland: off
@@ -389,7 +390,7 @@ echo "format = 2" >$at/record.toml; tells
 think-twice
 without a line: folder: visible_folders
 network.access ['', 'think-twice'] The internet, your local network and services on this computer.
-files.user_folders.music ['', 'harmless', 'some-access'] Your files in ~/Musik\u{1b}.
+files.user_folders.music ['', 'think-twice', 'think-twice'] Your files in ~/Musik\u{1b}.
 desktop.saved_logins ['', 'dangerous'] Your keyring or KWallet. The app can read and change every password in it.
 Network access | proposal | SAM recommends: No network
 Sound & microphone | proposal | SAM recommends: Off
@@ -699,17 +700,17 @@ Let the App Do This? [Allow] With this change, appimage-app-1 may
 - [Harmless] use your input method
 - [Harmless] answer media keys, lock the screen or keep it on
 - [Harmless] open folders in your file manager
-- [Some access] read and change your Desktop folder
-- [Some access] read and change your Documents folder
-- [Some access] read and change your Downloads folder
-- [Some access] read and change your Music folder
-- [Some access] read and change your Pictures folder
-- [Some access] read and change your Videos folder
 - [Some access] read and change files you open with it
 - [Some access] use the graphics cards
 - [Some access] play sound, record the microphone and what other apps play, and stop their sound
 - [Some access] use and recognise your game controllers, and fake their presses for other programs
 {open}- [Some access] build sandboxes, with more of the kernel in reach
+- [Think twice] read and change your Desktop folder, and send its files to anyone
+- [Think twice] read and change your Documents folder, and send its files to anyone
+- [Think twice] read and change your Downloads folder, and send its files to anyone
+- [Think twice] read and change your Music folder, and send its files to anyone
+- [Think twice] read and change your Pictures folder, and send its files to anyone
+- [Think twice] read and change your Videos folder, and send its files to anyone
 - [Think twice] use every network, and services on this computer
 - [Think twice] read your typing in all X11 apps, capture and control them
 - [Think twice] film you with your cameras while it runs, without asking you
@@ -1166,8 +1167,8 @@ format=1
 ''']
 
 # Each of several apps gets the folders that it lacks, in one question, and SAM leaves out
-# an app that has them all. Where the network comes after the folders, SAM asks about it as
-# always.
+# an app that has them all. Where the network comes after the folders, SAM's question names
+# each of them again, as the app can then send its files away.
 together = ['''
 format = 1
 ''', '''
@@ -1198,6 +1199,8 @@ With this change, the apps named in each line may
 {"data": {"apps": ["appimage-app-1"], "left_out": ["SAM leaves out appimage-two-1: There is no other folder in your home that SAM can add"], "undo": ["appimage-app-1", "folder:{root}/together/Work=remove"]}, "ok": true}
 3
 Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] read "{root}/together/appdir", and send its files to anyone
+- [Think twice] read "{root}/together/Work", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 ''']
@@ -1719,7 +1722,7 @@ files.extra_folders=[{'path': '{root}/held/shared', 'access': 'read-write'}] for
 # without a question, but not where a link lies in its place by now.
 #
 # SAM judges each app alone: the passwords can leave only the one that also gets
-# the network. All of /usr and the SSH agent, for two apps at once, are each one
+# the network, and so can the files of the folder that only the second one has. All of /usr and the SSH agent, for two apps at once, are each one
 # line of the question with both. And what SAM tells of a folder names the app.
 several = ['''
 format = 1
@@ -1800,6 +1803,7 @@ format=1
 granted = ["{root}/several/a=b"]
 
 Let These Apps Do This? [Allow] With this change, the apps named in each line may
+- [Think twice] read "{root}/several/a=b", and send its files to anyone: appimage-two-1
 - [Think twice] use every network, and services on this computer: appimage-app-1, appimage-two-1
 - [Dangerous] read and change all passwords in your keyring: appimage-two-1, appimage-three-1
 - [Dangerous] send all passwords in your keyring to anyone: appimage-two-1
@@ -1880,6 +1884,7 @@ desktop.gpu=True desktop.x11=True format=1
 {"data": {"apps": ["appimage-app-1", "appimage-two-1"], "left_out": [], "undo": ["appimage-app-1", "folder:{root}/leaves/docs=remove", "appimage-two-1", "folder:{root}/leaves/docs=read-only"]}, "ok": true}
 
 Let the App Do This? [Allow] With this change, appimage-app-1 may
+- [Think twice] read "{root}/leaves/docs", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 SAM leaves out appimage-app-1: appimage-app-1 is being changed, removed, reviewed or added again
 With this change, the apps named in each line may
@@ -2223,7 +2228,7 @@ SAM also takes from appimage-app-1: "Webcam", "/own"
 Let These Apps Do This? [Change All] [Change Only the Others] One app may stop working, as SAM takes away what it proposed for it:
 appimage-app-1: "Downloads" (stays read-only)
 With this change, the apps named in each line may
-- [Harmless] read your Downloads folder: appimage-two-1
+- [Think twice] read your Downloads folder, and send its files to anyone: appimage-two-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 Let These Apps Do This? [Change All] [Change Only the Others] Some apps may stop working, as SAM takes away what it proposed for them:
 appimage-two-1, appimage-five-1: "Network access", "Sound & microphone"
@@ -2313,9 +2318,10 @@ desktop.gpu=True desktop.x11=True files.extra_folders=[{'path': '{root}/stores/b
 # that is missing shows too.
 #
 # So two apps with the same value share a row only where that means the same for both:
-# only the app that has the network can also send the passwords away, so both share that row
-# once it has none; to take /work/kept away gives something only to the app that
-# may change /work; and each app misses something else. Where SAM shows a folder
+# only the app that has the network can also send the passwords and the files of its
+# folders away, so both share the row of the passwords once it has none; what the network
+# would let out goes by each app's own folders; to take /work/kept away gives something
+# only to the app that may change /work; and each app misses something else. Where SAM shows a folder
 # read-only to one of two apps that may change it, as another one of that app's is the
 # same place, each has a row of its own.
 #
@@ -2411,15 +2417,16 @@ network.access=off [dangerous] two | The app has no internet, as "Network access
 network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
 network.access=full [dangerous] app
 files.user_folders.documents=off [harmless] three
-files.user_folders.documents=read-only [harmless] two, app
+files.user_folders.documents=read-only [harmless] two
+files.user_folders.documents=read-only [think-twice] app
 desktop.saved_logins=off [dangerous] three
 desktop.saved_logins=true [dangerous] two
 desktop.saved_logins=true [dangerous] app
 folder:/work= [some-access] two, three ['', 'some-access', 'think-twice']
-folder:/work=read-write [think-twice] app ['', 'some-access', 'think-twice']
+folder:/work=read-write [think-twice] app ['', 'think-twice', 'think-twice']
 folder:/work/kept= [some-access] three ['', 'some-access', 'think-twice']
 folder:/work/kept=read-only [some-access] two ['', 'some-access', 'think-twice']
-folder:/work/kept=read-only [some-access] app ['think-twice', 'some-access', 'think-twice']
+folder:/work/kept=read-only [think-twice] app ['think-twice', 'think-twice', 'think-twice']
 folder:= [] two, app, three
 desktop.gpu=off [some-access] app, three
 desktop.gpu=true [some-access] two
@@ -2428,7 +2435,8 @@ desktop.saved_logins=true [dangerous] two
 desktop.saved_logins=true [dangerous] app
 SAM changed the settings of appimage-app-1
 risk: dangerous
-network.access=off [dangerous] two, app | The app has no internet, as "Network access" is off for it
+network.access=off [dangerous] two | The app has no internet, as "Network access" is off for it
+network.access=off [dangerous] app | The app has no internet, as "Network access" is off for it
 network.access=off [think-twice] three | The app has no internet, as "Network access" is off for it
 desktop.saved_logins=off [dangerous] three
 desktop.saved_logins=true [dangerous] two, app
@@ -2440,13 +2448,13 @@ risk: dangerous
 folder:/var/none=read-only [dangerous] three ['', 'dangerous', 'dangerous']
 folder:/var/none=read-write [dangerous] four ['', 'dangerous', 'dangerous']
 folder:/work/in= [some-access] app ['', 'some-access', 'think-twice'] reached: read-write [think-twice]
-folder:/work/in=read-only [some-access] four ['', 'some-access', 'think-twice']
+folder:/work/in=read-only [think-twice] four ['', 'think-twice', 'think-twice']
 
 SAM leaves out appimage-none-1: SAM has no app appimage-none-1
     Network access for appimage-app-1: off
-        "network.access" (off, full), if on: [Dangerous] use every network, and services on this computer; send all passwords in your keyring to anyone
+        "network.access" (off, full), if on: [Dangerous] read your Documents folder, and send its files to anyone; read and change "/work", and send its files to anyone; read "/work/kept", and send its files to anyone; use every network, and services on this computer; send all passwords in your keyring to anyone
     Network access for appimage-four-1: full
-        "network.access" (off, full): [Think twice] use every network, and services on this computer
+        "network.access" (off, full): [Dangerous] read "/work/in", and send its files to anyone; use every network, and services on this computer; read and change "/var/none", a place of the system or its administrator, and reach any program that listens there, and send its files to anyone
     Its AppImage for appimage-app-1: [Harmless] read its AppImage, "{root}/views/App.AppImage"
     Its AppImage for appimage-four-1: [Harmless] read its AppImage, "{root}/views/Four.AppImage"
 Change one with `sam-jail set ID... KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH, and with remove takes it off this list. The key launch.arguments takes options for each start, and variable:NAME the value of the variable NAME.
@@ -2595,7 +2603,9 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.toml
 # and changes in no byte; only a yes replaces or deletes it. Of one that a newer SAM
 # wrote it says to use that SAM again. Of a link SAM deletes
 # the link. What has no name of a preset is none, and through a link in the place of
-# the folder SAM reads, writes and deletes nothing. No app may have that folder.
+# the folder SAM reads, writes and deletes nothing. No app may have that folder. Where
+# a place rule refuses one folder of a preset, SAM still says of each that it is at its
+# own path, also in the network's line.
 shelf = ['''
 format = 1
 ''', '''
@@ -2625,6 +2635,8 @@ ask no true like=preset:Broken | short; cmp $broken was && echo "it is as before
 preset Broken no true like=$app; cmp $broken was && echo "it is as before"
 preset Broken yes true like=$app; held Broken; preset Good no true network.access=off; held Good
 "$0" remove preset:Link --yes; held Good; ask yes true "folder:$PWD/$presets=read-only" | cut -c1-36
+preset Keys no true network.access=full folder:/none=read-only "folder:$PWD/.ssh=read-only"
+"$0" presets | grep network.access
 echo; mv $presets far; ln -s "$PWD/far" $presets; ls -A far >was; "$0" presets | sort -u
 preset New no true; "$0" remove preset:Good --yes; ls -A far | cmp - was && echo "it is as before"
 ''', '''
@@ -2634,10 +2646,10 @@ SAM cannot use your preset "Broken": the permissions file, line 2: unknown field
 "Good"
 Goes out
     Network access: full
-        "network.access" (off, full): [Think twice] use every network, and services on this computer
+        "network.access" (off, full): [Dangerous] use every network, and services on this computer; read "/var/none", a place of the system or its administrator, and reach any program that listens there, and send its files to anyone
 Your files and passwords
     /var/none: read-only
-        "folder:/var/none" (off, read-only, read-write): [Dangerous] read "/var/none", a place of the system or its administrator, and reach any program that listens there
+        "folder:/var/none" (off, read-only, read-write): [Dangerous] read "/var/none", a place of the system or its administrator, and reach any program that listens there, and send its files to anyone
         There is no folder "/var/none" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start.
 SAM cannot use your preset "Large": not a regular file of at most 64 KiB
 SAM cannot use your preset "Link": Too many levels of symbolic links (os error 40)
@@ -2678,6 +2690,8 @@ SAM deletes your preset "Link", and it cannot be brought back. Apps that used it
 SAM deleted your preset "Link"
 files.extra_folders=[{'path': '/var/none', 'access': 'read-only'}] format=1
 {"data": {"answer": "refused-place"}
+{"data": {"preset": "Keys"}, "ok": true}
+        "network.access" (off, full): [Think twice] read "/none", and send its files to anyone; read "{root}/shelf/.ssh", and send its files to anyone; use every network, and services on this computer
 
 "{root}/shelf/.local/share/sam-jail/presets": SAM follows no link here
 {"data": null, "error": "\"{root}/shelf/.local/share/sam-jail/presets\": SAM follows no link here", "ok": false}
@@ -2991,14 +3005,14 @@ ask yes true like=group:../Office | cut -c1-62; echo secret >$presets/Office.gro
 Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
 Start options stay as they are
 With this change, appimage-app-1 may
-- [Some access] read "/own"
+- [Think twice] read "/own", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
-desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
+desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old','access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
 Set "Office" Back as You Saved It? [Go Back] SAM takes from appimage-app-1: "Files you open with the app", "/old"
 Start options stay as they are
 With this change, appimage-app-1 may
-- [Some access] read "/own"
+- [Think twice] read "/own", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 {"note": "There is no folder \"/own\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "files.opened_files=read-only", "folder:/old=read-only", "folder:/own=listed", "network.access=off"]}, "ok": true}
@@ -3013,7 +3027,7 @@ SAM also takes from appimage-app-1: "/old"
 Start options stay as they are
 SAM leaves out appimage-two-1: SAM has nothing to set back
 With this change, the apps named in each line may
-- [Some access] read "/own": appimage-app-1
+- [Think twice] read "/own", and send its files to anyone: appimage-app-1
 - [Think twice] use every network, and services on this computer: appimage-app-1
 {"data": {"answer": "needs-yes"}, "error": "SAM changed nothing without your yes.", "ok": false}
 "changes":{"appimage-app-1":4,"appimage-two-1":1}
@@ -3022,7 +3036,7 @@ appimage-app-1: "Files you open with the app"
 SAM also takes from appimage-app-1: "/old"
 Start options stay as they are
 With this change, the apps named in each line may
-- [Some access] read "/own": appimage-app-1
+- [Think twice] read "/own", and send its files to anyone: appimage-app-1, appimage-two-1
 - [Think twice] use every network, and services on this computer: appimage-app-1, appimage-two-1
 {"data": {"apps": ["appimage-two-1"], "kept": 1, "left_out": ["SAM leaves out appimage-app-1: you chose to change only the others"], "undo": ["appimage-two-1", "network.access=off"]}, "ok": true}
 desktop.dbus=True desktop.wayland=True files.extra_folders=[{'path': '/old', 'access': 'read-only'}] files.folders_off=['/own'] files.opened_files=read-only format=1 launch.arguments=--other
@@ -3233,7 +3247,7 @@ With this change, appimage-app-1 may
 {"data": {"app": "appimage-app-1", "apps": ["appimage-app-1"], "left_out": [], "undo": ["appimage-app-1", "desktop.saved_logins=off", "files.user_folders.documents=off", "folder:/own=read-only", "folder:/work=remove", "network.access=full"]}, "ok": true}
 desktop.saved_logins=True desktop.x11=True files.extra_folders=[{'path': '/work', 'access': 'read-only'}] files.folders_off=['/own'] files.user_folders.documents=read-only format=1
 Let the App Do This? [Allow] With this change, appimage-app-1 may
-- [Some access] read "/own"
+- [Think twice] read "/own", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 {"note": "There is no folder \"/own\" now, so the app does not see it. Create it or connect its drive, and the app sees it at its next start."}
 {"data": {"app": "appimage-app-1"}, "ok": true}
@@ -3285,7 +3299,7 @@ With this change, the apps named in each line may
 
 Let the App Do This? [Allow] SAM takes from appimage-three-1: "Sound & microphone", "Documents"
 With this change, appimage-three-1 may
-- [Think twice] read and change "/work"
+- [Think twice] read and change "/work", and send its files to anyone
 - [Think twice] use every network, and services on this computer
 - [Dangerous] read and change all passwords in your keyring
 - [Dangerous] send all passwords in your keyring to anyone

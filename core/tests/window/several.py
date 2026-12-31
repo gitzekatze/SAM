@@ -173,22 +173,22 @@ def comes(name, title, *values):
 
 # The switch beside the name changes both. The keyboard stays there. A message says how
 # many SAM changed, and that is one step. A new change leaves nothing to make again.
-pictures = "Pictures for 2 apps"
+media = every("Media controls")
 step("Redo", videos)
-to(every("Pictures"))
+to(media)
 key("space")
-comes(every("Pictures"), "Pictures", "read-only", "read-only")
-message("SAM changed 2 apps: Pictures")
-step("Undo", pictures)
+comes(media, "Media controls", "true", "true")
+message("SAM changed 2 apps: Media controls")
+step("Undo", "Media controls for 2 apps")
 step("Redo")
 press("Undo")
-comes(every("Pictures"), "Pictures", "off", "off")
+comes(media, "Media controls", "off", "off")
 for by in "Redo", "Undo":
     bar(by)
     time.sleep(1)  # More than the toolkit takes to place the keyboard.
     at([*lacks, "Everything"][0])  # What stands first on the page.
-step("Redo", pictures)
-to(every("Pictures"))
+step("Redo", "Media controls for 2 apps")
+to(media)
 
 # For something risky the question names each app that gets it. A no changes none.
 webcam = every("Webcam")
@@ -205,7 +205,7 @@ comes(webcam, "Webcam", "off", "off")
 
 # A cell changes one app alone. Then the switch for all stands halfway, and beside it a
 # folder's level is none. Turned on from there, the folder goes only to the app that lacks
-# it, and the other keeps its level.
+# it, and the other keeps its level. That app has the network, so SAM asks.
 takes("calm, Pictures: No access", "Read & write")
 comes("calm, Pictures: Read & write", "Pictures", "off", "read-write")
 see('SAM changed "calm": Pictures')
@@ -213,6 +213,7 @@ see(every("Pictures"), lambda part: halfway(part, "1 of 2"))
 run("grim", "manager-half.png")
 to(every("Pictures"))
 key("space")
+press("Allow")
 comes(every("Pictures"), "Pictures", "read-only", "read-write")
 message('SAM changed "asks": Pictures')
 see(every("Pictures"), lambda part: halfway(part, "differ"))
@@ -222,7 +223,8 @@ press("Undo")
 comes(every("Pictures"), "Pictures", "off", "off")
 
 # A folder of the person's own stands in the list of calm alone. The level beside the
-# switch gives it to both, by one question that names them. Off for all it keeps its line,
+# switch gives it to both, by one question with a line for each, as only asks can send the
+# files away. Off for all it keeps its line,
 # with the button that takes it off the list of each, and says so. A folder that no app has
 # any more has no line, so the keyboard goes to the heading of its area.
 run("mkdir", "home/own")
@@ -232,7 +234,8 @@ key("F5")
 see(f"asks, {own}: No access")
 table(*both)
 takes(f"{every(own)}: 1 of 2", "Read & write")
-see("read and change ", lambda part: all(one in part.get_name() for one in (own, *both)))
+for id in both:
+    see(id, lambda part: own in part.get_name())
 run("grim", "manager-level.png")
 answer("Cancel", "Escape")
 at(f"{every(own)}: 1 of 2")
@@ -292,10 +295,10 @@ none("asks, Webcam: ")
 view("Only differences")
 see("calm, Network access: No network")
 none("asks, Webcam: ")
-line_at("Network access")
+line_at("X11 / XWayland")
 key("Return")
-see("Full network:")
-see("Network access", lambda part: part is line_of(part) and part.get_description().count("SAM asks you ") == 1)
+see("On:")
+see("X11 / XWayland", lambda part: part is line_of(part) and part.get_description().count("SAM asks you ") == 1)
 run("grim", "manager-differences.png")
 go("Choose Only These")
 key("Return")
@@ -582,21 +585,21 @@ def runs():
 go("Select all 2 apps")
 key("space")
 with runs():
-    see("calm, Videos: No access", lambda part: not has(part, "SENSITIVE"))
-    to(every("Videos"))
+    see("calm, Media", lambda part: not has(part, "SENSITIVE"))
+    to(media)
     key("space")
-    see('SAM changed "asks": Videos. What is running stays as it was')
+    see('SAM changed "asks": Media controls. What is running stays as it was')
 press("Undo")
-comes(every("Videos"), "Videos", "off", "off")
+comes(media, "Media controls", "off", "off")
 key("space")
-comes(every("Videos"), "Videos", "read-only", "read-only")
+comes(media, "Media controls", "true", "true")
 with runs():
     press("Undo")
-    see('Undone: Videos for "asks". What is running stays as it was')
-    step("Undo", 'Videos for "calm"')
+    see('Undone: Media controls for "asks". What is running stays as it was')
+    step("Undo", 'Media controls for "calm"')
 bar("Undo")
-see('Undone: Videos for "calm"')
-step("Redo", 'Videos for "calm"')
+see('Undone: Media controls for "calm"')
+step("Redo", 'Media controls for "calm"')
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Undo")  # Another step is left.
 ctrl("f")
@@ -636,7 +639,7 @@ run("grim", "preset.png")
 key("Escape")
 see("Mine", lambda part: has(part, "FOCUSED") and "Harmless" in lines(part))
 key("Escape")
-step("Redo", 'Videos for "calm"')
+step("Redo", 'Media controls for "calm"')
 
 # The page of an app applies the one that the person chooses there. SAM's question says
 # what the app loses, too. The keyboard stays there.
@@ -693,9 +696,9 @@ press("Apply the preset")
 press("Allow")
 see("SAM changed ")
 assert values(sam("info", both[0])) == values(sam("info", both[1]))
-to(every("Pictures"))
+to(media)
 key("space")
-see("SAM changed 2 apps: Pictures")
+see("SAM changed 2 apps: Media controls")
 
 # The bin deletes one after SAM's question. The menu leads there from the other page.
 key("F10 Up Up Up Up Return")
@@ -802,7 +805,7 @@ page("appimage-calm-1")
 # To remove an app is no step, and its message offers none. What a step did to it goes with
 # it, and what the same step did to another app stays. SAM cannot keep what a damaged app
 # saved, so the question has no button for that.
-step("Undo", pictures)
+step("Undo", "Media controls for 2 apps")
 press("Remove…")
 see("as SAM cannot keep it for a later add")
 none("Keep Its Files")
@@ -811,10 +814,10 @@ message("SAM removed appimage-calm-1", back=False)
 see("Select an AppImage")
 at(single)
 gone("appimage-calm-1")
-step("Undo", 'Pictures for "asks"')
+step("Undo", 'Media controls for "asks"')
 press("Undo")
-see('Undone: Pictures for "asks"')
-assert values(sam("info", both[0]))["files.user_folders.pictures"] == "off"
+see('Undone: Media controls for "asks"')
+assert values(sam("info", both[0]))["desktop.media_keys"] == "off"
 
 # The button, here by its key, for a file that is called like an app SAM has. In
 # the smallest window the sentence about what is risky begins in sight of the button,
@@ -934,7 +937,7 @@ time.sleep(1)  # More than a page takes to go.
 top("asks", "Its AppImage is gone")
 for by, says in ("Redo", "Done again"), ("Undo", "Undone"):
     bar(by)
-    see(f'{says}: Pictures for "asks"')
+    see(f'{says}: Media controls for "asks"')
 time.sleep(1)  # More than the toolkit takes to place the keyboard.
 at("Undo")
 back("appimage-asks-1")
