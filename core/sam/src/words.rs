@@ -341,7 +341,8 @@ const STARTS: [&str; 3] = [
     "The app starts with its usual settings.",
     "They do not open the sandbox, but they can weaken the app's own protection, send its \
      data elsewhere or let others control the app. If a website tells you to set one, find \
-     out first what it does. Write no password in the options.",
+     out first what it does. Write no password in the options. SAM asks before each new \
+     text, but not before you take one away, even one that protects you, such as a proxy.",
 ];
 
 // Where the row with the key `key` stands among all, its area, and its words. None for

@@ -3535,7 +3535,8 @@ for line in TEXT '"TEXT"' '[]' '["variable:A"]' '["variable:A","TEXT","launch.ar
     '["variable:A",["TEXT"]]' '["variable:A","TEXT","desktop.gpu","true"]' '["like","preset:TEXT"]' \
     "$(printf '["variable:A","TEXT\377"]')" '["variable:A","TEXT\ud800"]' \
     '["variable:","TEXT"]' '["variable:2A","TEXT"]' '["variable:A B","TEXT"]' '["variable:A","TEXT\u0000"]' \
-    '["variable:A",""]' "[\"variable:A\",\"TEXT$(head -c 4096 /dev/zero | tr '\0' a)\"]"
+    '["variable:A",""]' "[\"variable:A\",\"TEXT$(head -c 4096 /dev/zero | tr '\0' a)\"]" \
+    '["variable:A=TEXT",""]' '["variable:A=TEXT","b"]'
 do printf '%s\n' "$line" | refused -; done
 printf '["variable:A","%s"]\n' $n | "$0" --ask set $app - 2>&1 >/dev/null | grep -c $n; launch; echo
 python3 - "$0" $app <<'END'
@@ -3593,6 +3594,8 @@ Do you agree? [y/N] y 0
 1 0 "error":"the permissions file holds a start option of more than 4096 bytes, or with a zero byte","
 1 0 "error":"the variable \"A\" needs a value. An empty one takes a variable away, but the app has none of that name","
 1 0 "error":"the permissions file holds a start option of more than 4096 bytes, or with a zero byte","
+1 0 "error":"the name of a variable cannot hold \"=\". What stands behind that is the value","
+1 0 "error":"the name of a variable cannot hold \"=\". What stands behind that is the value","
 0
 {'arguments': '/dev/null\n/dev/null', 'variables': {'B': 'a=b "c"\n\u202ed', 'C': 'on a terminal'}}
 

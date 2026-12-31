@@ -37,6 +37,10 @@ def reach():
 
 
 BUS = reach()
+# What a screen reader is told at once, in the words of the window and of the toolkit.
+heard = []
+told = "org.a11y.atspi.Event.Object", "Announcement", None, None, Gio.DBusSignalFlags.NONE
+BUS.signal_subscribe(None, *told, lambda *event: heard.append(event[5].unpack()[3]))
 
 
 # The answers to `questions`, each a part, an interface, a method and its arguments.
@@ -197,9 +201,17 @@ class Mouse:
         self.goes(x, y)
         see("sam-jail-gui", lambda _: look() != before, "the mouse is there")
         for _ in range(2):
-            for down in 1, 0:
-                self.does(2, 0x110, down)
-            time.sleep(0.1)
+            self.clicks()
+
+    # Clicks where the mouse is, or first goes to the middle of `at`. The button comes up
+    # there, or in the middle of `to`.
+    def clicks(self, at=None, to=None):
+        for down, there in (1, at), (0, to):
+            if there:
+                self.goes(there.x + there.width // 2, there.y + there.height // 2)
+                time.sleep(0.5)  # More than a question waits before it takes a click.
+            self.does(2, 0x110, down)
+            time.sleep(0.05)
 
     # Turns the wheel down by so many `notches`, and waits until the page has moved.
     def turns(self, notches):
@@ -350,6 +362,22 @@ def message(text, back=True):
     see("sam-jail-gui", lambda _: any(map(offers, parts())) == back and not grey(), f"{text}: Undo {back}")
 
 
+# A screen reader has heard the message `text` once.
+def hears(text):
+    assert [one for one in heard if text in one] == [text], heard
+
+
+# The message `text` is whole on the screen, too: its last four letters have their width, which
+# they lack where it ends in "…", and lie within it.
+def whole(text):
+    def fits(part):
+        end = part.do("Text", "GetRangeExtents", "(iiu)", len(text) - 4, len(text), int(Atspi.CoordType.WINDOW))
+        return end[2] > 25 and end[1] + end[3] <= box(part).y + box(part).height
+
+    see(text, fits, f"all of {text}")
+    hears(text)
+
+
 # Answers a question or a message with a key, once its button `name` has the
 # focus: before that the key would go to what lies below.
 def answer(name, by):
@@ -481,10 +509,20 @@ def count(name, many):
     see("sam-jail-gui", lambda _: [part.get_name() for part in parts()].count(name) == many, f"{many} × {name}")
 
 
-# What the real sam-jail replies, also where it refuses.
+# What the real sam-jail replies, also where it refuses. The start options of each app are one
+# setting, as in the window: it says how many are set, and is as risky as these.
 def sam(*args):
     done = subprocess.run(["sam-jail", "--json", *args], check=False, stdout=subprocess.PIPE)
-    return json.loads(done.stdout)["data"]
+    data = json.loads(done.stdout)["data"]
+    if args[0] == "info":
+        own = [row for row in data["rows"] if row["key"].startswith(("launch.", "variable:"))]
+        data["rows"] = [row for row in data["rows"] if row not in own]
+        for app in sorted({app for row in own for app in row["apps"] or [""]}):
+            on = [row for row in own if app in (row["apps"] or [""]) and row["value"]]
+            one = {**[own[0], *on][-1], "key": "launch.arguments", "title": "Start options", "apps": [app]}
+            one.update(value=f"{len(on)} set" * (on != []), words="; ".join(row["words"] for row in on))
+            data["rows"].append({**one, "line": "Options and variables", "short": "Options and variables for each start"})
+    return data
 
 
 def write(file, text):
@@ -621,6 +659,7 @@ def line(part, row):
         and ("Would let the app " in says) == (bool(row["choices"]) and not is_on(row) and row["rating"] in RATED)
         and (MARK in says) == row.get("changed", False)
         and all(one in ["", *names] for one in must)
+        and (row["choices"] != [] or stand(row) in names)
         and turns == [is_on(row)] * (bool(row["choices"]) and not no)
         and ways(part) == [choice["title"] for choice in both if choice["value"] == row["value"]]
         and all(choice["title"] in names for choice in both)
@@ -704,7 +743,7 @@ ADDS = "folder:", "visible_folders"  # The lines that add folders. They have no 
 # How the setting `row` of one app stands in the table of several, in words.
 def stand(row):
     if not row["choices"]:
-        return f"Set to \"{row['value']}\"" if is_on(row) else "None"
+        return row["value"] or "None"
     if unknown(row):
         return f"{UNKNOWN} \"{row['value']}\"."
     now = [one["title"] for one in row["choices"] if one["value"] == row["value"]][0]
@@ -722,7 +761,7 @@ def table(*ids):
     both = sam("info", *ids)
     order, first = {area["title"]: [] for area in areas(both)}, {}
     for row in both["rows"]:
-        if row["area"] and row["key"] not in ("variable:", *ADDS, *first):
+        if row["area"] and row["key"] not in (*ADDS, *first):
             first[row["key"]] = row
             order[row["area"]] += [row["title"]]
     risks = max(risk(row) for info in infos for row in info["rows"])
@@ -739,7 +778,7 @@ def table(*ids):
         for info, one in zip(infos, own):
             of = f"{info['name']}, {row['title']}: "
             stands = sign(one).removeprefix("On, ") if one else ""
-            says = of + stand(one) + f", {stands}" * (stands in RATINGS[2:]) if one else of + stand_off(row)
+            says = of + (stand(one) + f", {stands}" * (stands in RATINGS[2:]) if one else row["choices"][0]["title"])
             wanted += [(says, lambda part, says=says, one=one: part.get_name() == says or not one)]
         on = [stand(one) for one in own if one and is_on(one)]
         many = "none" if not on else f"{len(on)} of {len(ids)}" if len(on) < len(ids) else "all" if len({*on}) == 1 else "differ"
@@ -770,11 +809,6 @@ def below_heads(_):
         aside = [(part.get_name(), level(part) - name) for part in own]
         wrong.extend(f"{says}, {by} below its name" for says, by in aside if abs(by) > 2)
     return heads and not wrong
-
-
-# How a setting stands for an app that does not have it.
-def stand_off(row):
-    return row["choices"][0]["title"] if row["choices"] else "None"
 
 
 # Whether the part is the switch for all apps and stands where `many` have the setting: at the

@@ -10,6 +10,7 @@
 use crate::app::{named, Last, Set, Sheet};
 use crate::call::{sam, Preset, Presets};
 use crate::parts::sign;
+use crate::starts::Fields;
 use crate::window::{bar, page, Main};
 use crate::{ask, head, look, panel};
 use adw::prelude::*;
@@ -212,7 +213,7 @@ const FAILS: &str = "SAM Did Not Change Your Presets";
 // then gets the keyboard's focus.
 fn change(main: &Rc<Main>, sheet: &Rc<Sheet>, last: Last, args: Vec<String>) {
     sheet.last.replace(last);
-    let done = main.makes::<IgnoredAny>(Some(sheet), args);
+    let done = main.makes::<IgnoredAny>(Some(sheet), args, None);
     let done = async { done.await.map(|_| ()) };
     main.ends(Some(sheet.clone()), FAILS.into(), None, done);
 }
@@ -334,6 +335,7 @@ fn one(main: &Rc<Main>, sheet: &Rc<Sheet>) {
         asks: None,
         opens: &sheet.opens,
         set: &set,
+        fields: &Fields::default(),
         each: &|_| {},
     };
     let (top, _) = list.shows(&page);

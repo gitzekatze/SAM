@@ -12,7 +12,7 @@ use crate::call::List;
 use crate::left::Left;
 use crate::new::NewPage;
 use crate::panel::Marks;
-use crate::parts::{column, sign};
+use crate::parts::{column, sign, text};
 use crate::presets::{self, Shelf};
 use crate::several::{self, Several};
 use crate::undo::{self, Steps};
@@ -569,6 +569,16 @@ impl Main {
         gtk::prelude::GtkWindowExt::focus(&self.window)
     }
 
+    // Turns `content` grey, until it is shown anew. The keyboard leaves it first: the
+    // toolkit tells nothing to a text field that is grey already, so its cursor would
+    // blink on, of which the toolkit warns.
+    pub fn greys(&self, content: &adw::Bin) {
+        if content.focus_child().is_some() {
+            GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
+        }
+        content.set_sensitive(false);
+    }
+
     // Whether the keyboard is on the left, or in the bar. What changes on the right by
     // itself leaves it there.
     pub fn aside(&self) -> bool {
@@ -656,6 +666,22 @@ impl Main {
     pub fn says(&self, says: &str, back: bool) -> Rc<dyn Fn()> {
         self.hush(true);
         let toast = ask::toast(says);
+        // The toolkit's own label would cut a long message off after one line. This one has up
+        // to four, for which the smallest window has room, also with large text. The toolkit
+        // makes a message as high as its text is at the width that it asks for, so it asks
+        // for no more than its buttons leave.
+        let label = text(says, &["heading"]);
+        label.set_lines(4);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let room = (self.toasts.width() - 180).max(180);
+        let wraps = adw::Clamp::builder()
+            .unit(adw::LengthUnit::Px)
+            .maximum_size(room)
+            .tightening_threshold(room);
+        toast.set_custom_title(Some(&wraps.child(&label).build()));
+        // The toolkit tells a screen reader only of its own.
+        self.toasts
+            .announce(says, gtk::AccessibleAnnouncementPriority::Medium);
         if back {
             toast.set_button_label(Some("_Undo"));
             toast.set_action_name(Some("win.undo"));

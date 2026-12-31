@@ -449,7 +449,8 @@ impl Main {
             }
         };
         let mut notes = vec![];
-        let done = until::<Added>(window, &args, &stop, &mut notes, new.as_ref(), &heard).await;
+        let new_page = new.as_ref();
+        let done = until::<Added>(window, &args, None, &stop, &mut notes, new_page, &heard).await;
         if let Some(ended) = ends.take() {
             ended();
         }

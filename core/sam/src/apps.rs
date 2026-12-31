@@ -1095,6 +1095,12 @@ pub(crate) fn put(permissions: &mut Permissions, key: &str, value: &str) -> Resu
         let launch = &mut permissions.launch;
         match key.strip_prefix(VARIABLE) {
             None => launch.arguments = value.into(),
+            // Without a word of what may be a password.
+            Some(name) if name.contains('=') => {
+                return Err(failed(
+                    "the name of a variable cannot hold \"=\". What stands behind that is the value",
+                ));
+            }
             Some(name) if value.is_empty() => {
                 launch.variables.remove(name).ok_or_else(|| {
                     let name = quoted(name);

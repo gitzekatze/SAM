@@ -8,8 +8,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # which -I leav
 sys.dont_write_bytecode = True
 from screen import (
     Mouse, act, answer, at, away, back, below_heads, beside, box, button, choose, chosen, count, creates, ctrl, go, gone,
-    halfway, has, in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on, page,
-    paints, parts, pick, press, rests, run, see, see_all, since, size, stands, step, to, top, view, walk, widen, write, wrong,
+    halfway, has, hears, in_sight, key, label, leads_to, line_at, line_of, lines, listed, low, message, named, none, on,
+    page, paints, parts, pick, press, rests, run, see, see_all, since, size, stands, step, to, top, view, walk, widen,
+    write, wrong,
 )
 
 # Without the toolkit's animations the way back ends in another order. The
@@ -464,10 +465,13 @@ at("Search apps")
 
 # Who goes back to the list before SAM is done with a change stays there, and the Tab key
 # leads through it, though the row of that setting cannot have the keyboard any more: its
-# line goes from "Only differences", or all of the apps run by then.
+# line goes from "Only differences", or all of the apps run by then. Start options differ by
+# their texts, which stand on the page of their app alone, also where each app has one.
 unlike, alike = json.loads(again), json.loads(again)
-unlike["data"]["rows"] = x11 = [row for row in unlike["data"]["rows"] if row["title"] == "X11 / XWayland"]
-alike["data"]["rows"] = [{**x11[1], "apps": ids}]
+x11 = [row for row in unlike["data"]["rows"] if row["title"] == "X11 / XWayland"]
+starts = [{**row, "key": "launch.arguments", "value": f"--{row['value']}", "choices": []} for row in x11]
+unlike["data"]["rows"] = x11 + starts
+alike["data"]["rows"] = [{**row, "apps": ids} for row in (x11[1], starts[1])]
 for then, apps, says in (alike, many, "2 apps, all set the same"), (unlike, busy, "SAM leaves these out"):
     write("stand-in/several.json", json.dumps(unlike))
     write("stand-in/list.json", json.dumps(many))
@@ -476,8 +480,10 @@ for then, apps, says in (alike, many, "2 apps, all set the same"), (unlike, busy
     key("Return Down space")
     see("2 apps selected")
     press("Change Them")
-    see("2 apps, different in 1 setting")
+    see("2 apps, different in 2 settings")
     view("Only differences")
+    see("Start options", lambda part: line_of(part) is part)
+    none("--")
     to("X11 / XWayland for all 2 apps")
     run("touch", "stand-in/slow")
     key("space")
@@ -530,7 +536,8 @@ step("Undo", its)
 
 # It goes, too, once SAM has the app that it names no more: its button would take back the
 # change before, in another app. As here the two call themselves the same, SAM's own names
-# tell them apart, for as long as both are there.
+# tell them apart, for as long as both are there. The smallest window has no room for all of
+# the message, as the text is twice as large, but a screen reader hears it.
 other = many["data"]["apps"][3]
 other["name"] = f"Example of {ids[0]}"
 write("stand-in/list.json", json.dumps(many))
@@ -540,8 +547,13 @@ step("Undo", f"{its} ({ids[0]})")
 to("X11 / XWayland")
 key("space")
 press("Allow")
-answer("Close", "Return")
-message(f'SAM changed "Example of {ids[0]}" ({other["app"]}): X11 / XWayland')
+at("Close")
+size("360x294")
+key("Escape")  # The toolkit took the keyboard off the button as the question got narrow.
+message(says := f'SAM changed "Example of {ids[0]}" ({other["app"]}): X11 / XWayland')
+hears(says)
+run("grim", "large-text-message.png")
+size()
 step("Undo", f"{its} ({other['app']})")
 many["data"]["apps"].remove(other)
 write("stand-in/list.json", json.dumps(many))
@@ -625,9 +637,9 @@ write("stand-in/new.json", replies)
 
 # All has room, too, on the page of an app whose settings are each on, Dangerous, and have
 # all that SAM can say of one. A piece of advice brings the setting that it speaks of into sight. A
-# start option is on, whatever its text
-# says, also "off". SAM's own name for an app can be one word as long as SAM allows: the
-# head of the page has all of it, and gets no wider by it.
+# start option is on, whatever its text says, also "off", and the fields for them fit, too.
+# SAM's own name for an app can be one word as long as SAM allows: the head of the page has
+# all of it, and gets no wider by it.
 word = f"appimage-{'w' * 64}-1"
 replies = open("stand-in/info.json").read()
 most = json.loads(replies)
@@ -636,16 +648,17 @@ for row in most["data"]["rows"]:
     if row["choices"]:
         row.update(value=row["choices"][-1]["value"], rating="dangerous", proposal="SAM recommends: Off")
         row.update(hint=f"Advice about {row['title']}", lacks=f"No server for {row['title']}")
-start = {"key": "variable:LANG", "title": "LANG", "value": "off", "rating": "think-twice", "words": "start with it"}
-start.update(area="Your computer", short="A start option")
-most["data"]["rows"].insert(-1, {**most["data"]["rows"][-1], **start})
+start = {**most["data"]["rows"][-1], "area": "Your computer", "rating": "think-twice", "words": "start with it"}
+for name, value in ("launch.arguments", "off"), ("variable:LANG", "de"), ("variable:", ""):
+    most["data"]["rows"].insert(-1, {**start, "key": name, "value": value})
 write("stand-in/info.json", json.dumps(most))
 pick("appimage-example-1")
 top("<b> & _x")
 gone("AppImages found")
 label(word)
 see("Risk of these settings", lambda part: "Dangerous" in lines(part))
-see("LANG", lambda part: "A start option" in lines(part) and "Think twice: start with it" in part.get_description())
+says = "Think twice: start with it; start with it"
+see("Start options", lambda part: "2 set" in lines(part) and says in part.get_description())
 see("No server for Documents")
 see("At least 1.3 GB, and 312.0 MB for the unpacked app. Files that you saved")
 see("Update from a File…", lambda part: button(part, "Update from a File…", True) and places())
@@ -667,6 +680,10 @@ for name, state in ("X11 / XWayland", "On"), ("Documents", "Read & write"):
     see(name, lambda part: line_of(part) is part and has(part, "FOCUSED"))
     see(name, lambda part, on=state: part.get_role_name() == "switch" and stands(part, on) and in_sight(part))
 run("grim", "large-text-advice.png")
+line_at("Start options")
+key("Return")
+see("Store…", lambda part: button(part, "Store…", True) and places())
+run("grim", "large-text-starts.png")
 go("Open the files this app saved")
 run("grim", "large-text-disk.png")
 key("Escape")

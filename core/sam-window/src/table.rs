@@ -61,7 +61,7 @@ pub struct Table<'a> {
 }
 
 // One setting: a row about it, for what is the same in all, and that of each app, in
-// their order. A start option has none where the app does not have it.
+// their order.
 struct Line<'a> {
     one: &'a Row,
     cells: Vec<Option<&'a Row>>,
@@ -74,17 +74,16 @@ fn turn(all: &Turns) {
     all.borrow().iter().for_each(|turn| turn());
 }
 
-// How the setting of `one` stands for the app with the row `cell`, in words, after how far
-// that goes. Two apps with the same words have the same.
-fn stands(one: &Row, cell: Option<&Row>) -> (usize, String) {
+// How a setting stands for the app with the row `cell`, in words, after how far that goes.
+// Two apps with the same words have the same, but of start options they say only how many
+// there are.
+pub fn stands(cell: Option<&Row>) -> (usize, String) {
     let Some(cell) = cell else {
-        let known = one.choices.is_empty();
-        let says = if known { "None" } else { Sign::Unknown.says() };
-        return (0, says.into());
+        return (0, Sign::Unknown.says().into());
     };
     if cell.choices.is_empty() {
         return match on(cell) {
-            true => (1, format!("Set to {:?}", cell.value)),
+            true => (1, cell.value.clone()),
             false => (0, "None".into()),
         };
     }
@@ -102,23 +101,25 @@ fn stands(one: &Row, cell: Option<&Row>) -> (usize, String) {
 impl Line<'_> {
     // Whether the window knows how it stands for each app.
     fn known(&self) -> bool {
-        let known = |cell: &Option<&Row>| cell.map_or(self.one.choices.is_empty(), |c| !unknown(c));
+        let known = |cell: &Option<&Row>| cell.is_some_and(|cell| !unknown(cell));
         self.cells.iter().all(known)
     }
 
     // The apps by how it stands for them, by their places in the table: what goes furthest
-    // comes first.
+    // comes first. Of start options each text counts, but only the words come out.
     fn who(&self) -> Vec<(String, Vec<usize>)> {
-        let mut all: Vec<((usize, String), Vec<usize>)> = vec![];
+        let mut all: Vec<(_, Vec<usize>)> = vec![];
         for (at, cell) in self.cells.iter().enumerate() {
-            let how = stands(self.one, *cell);
+            let how = (stands(*cell), cell.map(|cell| &cell.starts));
             match all.iter_mut().find(|one| one.0 == how) {
                 Some(one) => one.1.push(at),
                 None => all.push((how, vec![at])),
             }
         }
-        all.sort_by_key(|one| usize::MAX - one.0 .0);
-        all.into_iter().map(|((_, how), who)| (how, who)).collect()
+        all.sort_by_key(|((how, _), _)| usize::MAX - how.0);
+        all.into_iter()
+            .map(|((how, _), who)| (how.1, who))
+            .collect()
     }
 }
 
@@ -207,12 +208,12 @@ impl Table<'_> {
             keys.dedup_by(|one, other| one.key == other.key);
             let band = gtk::ListBoxRow::new();
             list.append(&band);
-            // One app's page adds a folder or a variable, so that this is for that app alone.
+            // One app's page adds a folder, so that this is for that app alone.
             // The heading has the name of that line, so that the keyboard comes there where a
             // folder goes from all lists (app::find()).
             let adds = keys.iter().any(|one| one.key == "folder:");
             band.set_widget_name(&named("", if adds { "folder:" } else { &area.title }));
-            keys.retain(|one| !one.adds() && one.key != "variable:");
+            keys.retain(|one| !one.adds());
             let mut inside = vec![];
             for one in keys {
                 let row = gtk::ListBoxRow::builder().name(named("", &one.key)).build();
@@ -716,11 +717,13 @@ impl Table<'_> {
     }
 
     // What the opened `line` explains: the same for all, and then what holds for some of the
-    // apps, after their names.
+    // apps, after their names. The text of a start option stands on its app's page alone.
     fn more(&self, line: &Line) -> Vec<(String, String)> {
         let mut own: Vec<((String, String), Vec<String>)> = vec![];
         for (app, cell) in self.apps.iter().zip(&line.cells) {
-            let Some(cell) = cell else { continue };
+            let Some(cell) = cell.filter(|cell| !cell.choices.is_empty()) else {
+                continue;
+            };
             let mut says = vec![];
             // Of a folder it is the path, where that leads, and why it is read-only.
             if cell.choices.len() > 2 {
@@ -835,14 +838,10 @@ impl Table<'_> {
     // option opens the page of the app, which has its text.
     fn cell(&self, line: &Line, at: usize, odd: bool) -> gtk::Widget {
         let (app, one, cell) = (&self.apps[at], line.one, line.cells[at]);
-        let shape = match cell {
-            Some(cell) => sign(cell),
-            None if one.choices.is_empty() => Sign::Off,
-            None => Sign::Unknown,
-        };
+        let shape = cell.map_or(Sign::Unknown, sign);
         let drawn = shape.draw();
         drawn.set_halign(gtk::Align::Center);
-        let mut says = format!("{}, {}: {}", app.called(), one.title, stands(one, cell).1);
+        let mut says = format!("{}, {}: {}", app.called(), one.title, stands(cell).1);
         if [Sign::Twice, Sign::Dangerous].contains(&shape) {
             says += &format!(", {}", shape.says().trim_start_matches("On, "));
         }
@@ -855,8 +854,6 @@ impl Table<'_> {
             [] => {
                 let opens = gtk::Button::builder().child(&drawn).build();
                 opens.add_css_class("flat");
-                // An app without this variable has the line that adds one.
-                let key = cell.map_or("variable:".into(), |_| key);
                 let (main, area) = (self.main.clone(), one.area.clone());
                 opens.connect_clicked(move |_| {
                     main.turns();

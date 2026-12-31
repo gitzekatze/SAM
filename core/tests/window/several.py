@@ -378,16 +378,16 @@ view("One App")
 see("AppImages found")
 page("appimage-calm-1")
 
-# The sign of a start option leads to its line there and opens it, also where the person
+# The sign of the start options leads to their line there and opens it, also where the person
 # folded the area that it stands in. Its heading had the keyboard last. If that led on from
 # there into what is folded, the toolkit would warn, and flow.sh fail.
 go("Your computer, ")
 key("space")
-gone("Launch arguments")
+gone("Start options")
 view("Several Apps")
-to("calm, Launch arguments: None")
+to("calm, Start options: None")
 key("space")
-see("Launch arguments", lambda part: has(part, "FOCUSED") and has(part, "EXPANDED"))
+see("Start options", lambda part: has(part, "FOCUSED") and has(part, "EXPANDED"))
 view("Several Apps")
 table("appimage-calm-1")
 ctrl("f")
