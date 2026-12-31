@@ -176,8 +176,13 @@ fn a_record_is_read_for_its_own_folder_only() {
     );
     let other = format!("{at}: the record is in format 2; this SAM reads format 1");
     let not = |id: &str| format!("{at}: the app id {id:?} {ignored}");
+    let line = |n: u8, why: &str| format!("{at}: the record, line {n}: {why}");
+    let number = "invalid type: integer `5`, expected a string";
     let changed = [
         (1, "id = '../../victim'", not("../../victim")),
+        (1, "", line(1, "missing field `id`")),
+        (1, "id = 5", line(2, number)),
+        (1, "id = 'app'\nid = 'app'", line(3, "duplicate key")),
         (1, "id = 'app'\nroot = '/'", unknown),
         (2, "id = 'app'\nroot = '/'", other),
     ];
@@ -192,6 +197,86 @@ fn a_record_is_read_for_its_own_folder_only() {
     for (format, text, said) in changed {
         fs::write(&file, format!("format = {format}\n{text}\n{rest}")).unwrap();
         assert_eq!(Record::read(&home, &id).unwrap_err().to_string(), said);
+    }
+}
+
+// What SAM writes, letter for letter, for a record with all its fields and for one
+// with the fewest, each with its check, worked out apart from SAM: were one of
+// them another, the records that SAM has already would look changed. A field that
+// says nothing fits the same check where it stands there and where it is missing,
+// whichever of the two SAM writes.
+#[test]
+fn a_record_has_the_same_text_and_check_as_ever() {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("text");
+    let _ = fs::remove_dir_all(&home);
+    let all = Record {
+        granted: vec!["/a".into()],
+        adding: true,
+        removed: true,
+        ..record()
+    };
+    let fewest = Record {
+        x86_32: false,
+        terminal: false,
+        own_names: Default::default(),
+        name: Default::default(),
+        proposed: Default::default(),
+        changed: Default::default(),
+        ..record()
+    };
+    let (id, folder) = (&all.id, all.id.folder(&home));
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("record.toml");
+    fs::write(folder.join("permissions.toml"), "format = 1\n").unwrap();
+    let all_text = r#"format = 1
+check = "83687200971f819d3afa647be77fdbffaaab9babc20e1f962e724fd37f5461f1"
+id = "app"
+appimage = "/a.AppImage"
+x86_32 = true
+terminal = true
+own_names = ["org.example.App"]
+granted = ["/a"]
+name = "App"
+proposed = "App"
+changed = ["App"]
+adding = true
+removed = true
+
+[fingerprint]
+device = 1
+inode = 2
+size = 3
+changed = -4
+changed_ns = 5
+sha256 = "9a02"
+"#;
+    let fewest_text = r#"format = 1
+check = "4741784d84ff4ff1ff9a12ccc4c5d72e19767bd91ffe5009e95c1746f1781882"
+id = "app"
+appimage = "/a.AppImage"
+x86_32 = false
+terminal = false
+own_names = []
+
+[fingerprint]
+device = 1
+inode = 2
+size = 3
+changed = -4
+changed_ns = 5
+sha256 = "9a02"
+"#;
+    for (record, text) in [(&all, all_text), (&fewest, fewest_text)] {
+        record.write(&folder, "format = 1\n").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        Record::kept(&home, id, true).unwrap();
+    }
+    let nothing = "terminal = false\nown_names = []\n";
+    let more =
+        "granted = []\nname = ''\nproposed = ''\nchanged = []\nadding = false\nremoved = false\n";
+    for says in ["", &format!("{nothing}{more}")] {
+        fs::write(&file, fewest_text.replace(nothing, says)).unwrap();
+        Record::kept(&home, id, true).unwrap();
     }
 }
 
