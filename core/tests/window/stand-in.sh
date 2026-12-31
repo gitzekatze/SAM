@@ -2,7 +2,8 @@
 # Stands in for sam-jail beside a copy of the window, for what the real one
 # does not do yet, or never does here. It answers by the contract of
 # `sam-jail --ask`. list and info give what list.json and info.json beside it
-# hold, list only once the file `hangs` is gone, and info once `slow` is. For
+# hold, list only once the file `hangs` is gone, and info once `slow` is. size
+# gives size.json once `counts` is gone, or makes `ended` where it is told to end. For
 # several apps info gives several.json. It and set add to `calls` what they got then.
 # locations gives locations.json, with the file that it is to add as added, and
 # "Games" for the folder "games". That one and the file "new" it adds only once
@@ -84,6 +85,11 @@ info\ *\ ?*)
 info*)
     gone slow
     exec tr -d '\n' <info.json
+    ;;
+size*)
+    trap 'exec touch ended' TERM
+    gone counts
+    exec tr -d '\n' <size.json
     ;;
 run*)
     echo >>starts

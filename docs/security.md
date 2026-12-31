@@ -298,7 +298,8 @@ switch it on again.
   sandbox: a build script, a Git hook, or a plugin that your editor or shell
   loads from there. SAM does not look for these in the folder. It knows only
   the places to which the links named above lead. Give an app the one project
-  that it needs, not the folder that holds all of them.
+  that it needs, not the folder that holds all of them. The same holds for the
+  [private home](guide.md#see-what-an-app-saved) of an app if you open it.
 - Links in the settings folders that lead to the home, a folder above it or a
   system folder are passed over, as they would refuse every grant. So is
   `~/.config` or `~/.local/share` itself where it leads there: what programs
@@ -1687,6 +1688,14 @@ Besides these:
   names those that a start shows, and no others, in a `user-dirs.dirs` in the
   private home at each start. It leaves out one whose path programs would read
   differently, as with a quote or a dollar sign in it.
+- **What you open in an app's private home** meets your other programs without a
+  sandbox, and the app can put anything there. The window's *Open* only has the desktop
+  show the folder, and SAM looks into none of its files.
+  [The guide](guide.md#see-what-an-app-saved) says what to leave alone.
+- **How much an app saved**, and how much the unpacked app takes, is counted by the system's
+  `du`, which follows no link. It leaves out what is mounted there and a btrfs subvolume,
+  so an app can hide how much it saved. It gets 30 seconds, but while it waits for a dead
+  drive it may not end, and `sam-jail size` waits with it.
 - **An app can use up memory, processor time and disk space** while it runs.
   SAM limits only an unpacking.
 
