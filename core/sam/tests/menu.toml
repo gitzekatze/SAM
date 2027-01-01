@@ -680,13 +680,13 @@ sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.
 .config/autostart/double.desktop
 .local/share/applications/action.desktop
 .local/share/applications/argument.desktop
-.local/share/applications/copy.desktop starts "{root}/an other/copy{root}/an other/App.AppImage" without SAM's box, by its name maybe another version of this app. If it is one, delete that entry, or switch it off with the line Hidden=true. Or let SAM hide it, if it can: set "Hide other menu entries of this app" to "Other versions too" (menu.hide_others=versions)
+.local/share/applications/copy.desktop starts "{root}/an other/copy{root}/an other/App.AppImage" without SAM's box, by its name maybe another version of this app. If it is one, delete that entry, or switch it off with the line Hidden=true. If it can, SAM hides it each time you set "Hide other menu entries of this app" to "Other versions too" (menu.hide_others=versions)
 .local/share/applications/double.desktop
 .local/share/applications/env.desktop
 .local/share/applications/escaped.desktop
 .local/share/applications/indented.desktop
 .local/share/applications/link.desktop
-.local/share/applications/old.desktop starts "{root}/an other/App.AppImage old" without SAM's box, by its name maybe another version of this app. If it is one, delete that entry, or switch it off with the line Hidden=true. Or let SAM hide it, if it can: set "Hide other menu entries of this app" to "Other versions too" (menu.hide_others=versions)
+.local/share/applications/old.desktop starts "{root}/an other/App.AppImage old" without SAM's box, by its name maybe another version of this app. If it is one, delete that entry, or switch it off with the line Hidden=true. If it can, SAM hides it each time you set "Hide other menu entries of this app" to "Other versions too" (menu.hide_others=versions)
 sys/applications/paint.desktop
 .local/share/applications/percent.desktop
 .local/share/applications/quiet.desktop
@@ -1218,14 +1218,19 @@ as before
 # Entries that start another file, whose name gives the same app. SAM hides none of
 # them by itself, and names each with its file, which is not the app's own AppImage:
 # one in the menu, one at the login, one of the system, one that leads there through a
-# link, and one that starts another program too. It names neither "program", whose file
-# of the very same name is no AppImage, nor "calls", whose AppImage has another file
-# name and only calls itself like the app, as its entry does. Where SAM may hide none,
-# it does not even make its folder for them. Once the person chooses the other
-# versions, it hides what it can, but leaves the one with the link and the one that
-# starts more. What comes later it names, and hides at the next add. With less again
-# all are back but the one that starts the app's own AppImage. The words of `undo` lead
-# back to that, too. Off brings back all.
+# link, and one that starts another program too. Of "pair", which hands its file another
+# one like it, SAM names the first. A file's name can hold a line of its own, as "odd" has
+# it, and SAM says it in one line. It names neither "program", whose file of the very same
+# name is no AppImage, nor "calls", whose AppImage has another file name and only calls
+# itself like the app, as its entry does, nor "pipe", whose file is a pipe. That it does
+# not even open: whoever writes to it waits until the row itself reads from it.
+#
+# Where SAM may hide none, it does not even make its folder for them. Once the person
+# chooses the other versions, it hides what it can, but leaves the one with the link and
+# the one that starts more. What comes later it names, and hides at the next add, or once
+# the person chooses the same again. With less again all are back but the one that starts
+# the app's own AppImage. The words of `undo` lead back to that, too. Off brings back all,
+# and from there the person can choose the other versions at once.
 versions = ['''
 format = 1
 ''', '''
@@ -1235,27 +1240,35 @@ Name=App
 export XDG_DATA_DIRS="$PWD/sys"; mkdir -p $menu $login $system old new bin
 cp App.AppImage old/App-1.0.AppImage; cp App.AppImage new/app_2.AppImage
 cp App.AppImage Other.AppImage; cp /bin/true bin/App-1.0.AppImage; ln -s old link
-old=$PWD/old/App-1.0.AppImage
-put $menu/old "Exec=$old %U"; put $login/login "Exec=$old"
-put $system/new "Exec=$PWD/new/app_2.AppImage"
+old=$PWD/old/App-1.0.AppImage new=$PWD/new/app_2.AppImage
+put $menu/old "Exec=$old %U"; put $login/login "Exec=$old"; put $system/new "Exec=$new"
 put $menu/linked "Exec=$PWD/link/App-1.0.AppImage"
 put $menu/more "Exec=$old" '[Desktop Action new]' 'Exec=/bin/true'
+put $menu/pair "Exec=$old --beside $new"
+odd=$(printf 'old/App-2\nsam-jail: no entry starts it\033[2J.AppImage')
+cp App.AppImage "$odd"; ln -s "$odd" odd; put $menu/odd "Exec=$PWD/odd"
 put $menu/program 'Name=App' "Exec=$PWD/bin/App-1.0.AppImage"
 put $menu/calls 'Name=App' 'StartupWMClass=App' "Exec=$PWD/Other.AppImage"
+mkfifo bin/app-3.AppImage; put $menu/pipe "Exec=$PWD/bin/app-3.AppImage"
+{ : >bin/app-3.AppImage; echo "the pipe was opened"; } &
 sums >before; add | brief; ls .local/share/sam-jail/apps/$app | grep hidden; same
-put $menu/own "Exec=$image"; sums >before
+rm $menu/odd.desktop; put $menu/own "Exec=$image"; sums >before
 turn versions | brief; "$0" info $app | grep -A 1 '^    Hide'
 put $menu/later "Exec=$old"; "$0" info $app | grep '^    The menu' | brief; add | brief
+put $menu/since "Exec=$old"; turn versions | brief
 turn true | brief; "$0" --json set $app menu.hide_others=versions | grep -o '"undo":[^]]*]'
-turn off; rm $menu/later.desktop; same
+turn off; turn versions | brief; turn off; rm $menu/later.desktop $menu/since.desktop; same
+echo "SAM is done"; timeout 5 cat bin/app-3.AppImage; wait
 ''', '''
 maybe login: App-1.0.AppImage
 maybe linked: App-1.0.AppImage
 maybe more: App-1.0.AppImage
 maybe new: app_2.AppImage
+maybe odd: App-2\nsam-jail: no entry starts it\u{1b}[2J.AppImage
 maybe old: App-1.0.AppImage
+maybe pair: App-1.0.AppImage
 as before
-hid login, new, old, own
+hid login, new, old, own, pair
 maybe linked: App-1.0.AppImage
 maybe more: App-1.0.AppImage
 SAM changed the settings of appimage-app-1
@@ -1267,6 +1280,10 @@ maybe more: App-1.0.AppImage
 hid later
 maybe linked: App-1.0.AppImage
 maybe more: App-1.0.AppImage
+hid since
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
 hid own
 maybe login: App-1.0.AppImage
 maybe later: App-1.0.AppImage
@@ -1274,10 +1291,19 @@ maybe linked: App-1.0.AppImage
 maybe more: App-1.0.AppImage
 maybe new: app_2.AppImage
 maybe old: App-1.0.AppImage
+maybe pair: App-1.0.AppImage
+maybe since: App-1.0.AppImage
 SAM changed the settings of appimage-app-1
 "undo":["appimage-app-1","menu.hide_others=true"]
 SAM changed the settings of appimage-app-1
+hid login, later, new, old, own, pair, since
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
 as before
+SAM is done
+the pipe was opened
 ''']
 
 # The choice for the other versions holds for the app that SAM has, and no longer: a
