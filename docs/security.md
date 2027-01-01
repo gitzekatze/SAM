@@ -1290,7 +1290,10 @@ runs that program to unpack the folder, unless you agree to it (see below).
 4. A cleaning pass goes through the result. It removes the bits that give a
    program another user's rights, devices, pipes and sockets, and relative
    links that lead out of the app or in a circle. A link to an absolute path
-   stays, as it leads only to what the box shows.
+   stays, as it leads only to what the box shows. Of the files that the image
+   does not let run, only a loader may run afterwards, a file whose name begins
+   with "ld-": some start scripts take the first one they find. That gives the
+   app nothing new, as it can hand any file that it can read to a loader.
 5. A second unpack box looks at the app's programs, menu entry and icon.
    Nothing of the app runs or is loaded there. SAM takes one short answer and
    the icon from it, and checks both without decoding the picture.
@@ -1353,8 +1356,10 @@ as your fonts, has none.
 For a new app SAM proposes the fewest permissions that its kind of app needs.
 It goes by the categories in the app's menu entry, by what the look found in its
 programs and, for X11, by whether your session has X11 and no Wayland, never by
-the app's name or description. It never proposes a folder other than your user folders, the camera, screen sharing, saved
-passwords, links without asking, all of `/usr`, launch arguments, variables, or
+the app's name or description. Whether a program sets itself to X11 SAM reads from
+words in it, without running it, so it can miss that, or propose X11 to an app that
+does not need it. It asks you before an app gets X11. SAM never proposes a folder
+other than your user folders, the camera, screen sharing, saved passwords, links without asking, all of `/usr`, launch arguments, variables, or
 anything rated *Dangerous*. A proposal grants nothing by itself.
 
 *Proven by:* `an_app_is_proposed_the_fewest_and_never_more_than_today`,

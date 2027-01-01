@@ -191,8 +191,9 @@ More on sharing your screen:
 - **Without it:** An app that knows only X11 shows no window. An app that can use
   Wayland usually misses nothing, if your desktop offers that.
 - **Good to know:** SAM proposes it only where the app or your desktop cannot use
-  Wayland, as far as SAM can tell. While such an app runs, type no password in
-  another X11 app.
+  Wayland, as far as SAM can tell. SAM cannot see it in every app: one that stops right
+  after starting, without a reason in its output, may need X11. While such an app runs,
+  type no password in another X11 app.
 
 ### WirePlumber
 
@@ -532,10 +533,10 @@ proposal but never a permission, as you decide.
   that fit, for example Pictures and Documents for a picture editor. A player
   also gets the media controls.
 - Apps that contain a browser engine: "Sandboxes of its own".
-- X11: where the app cannot use Wayland, as far as SAM can tell, and for every
-  app with a window where your desktop has X11 and no Wayland, as no window
-  would open otherwise. The app keeps X11 when you later use a Wayland desktop:
-  turn it off there if the app works without it. SAM then still says that it
+- X11: where the app cannot use Wayland, as far as SAM can tell, or sets itself to
+  X11 in a start script or in a program, and for every app with a window where your
+  desktop has X11 and no Wayland, as no window would open otherwise. The app keeps
+  X11 when you later use a Wayland desktop: turn it off there if the app works without it. SAM then still says that it
   proposed X11, and asks before you turn it off for several apps at once, until
   you update the app or add its AppImage again there.
 - Programs for the terminal: nothing of the desktop's but sound, where the

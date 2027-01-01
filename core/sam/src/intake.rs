@@ -1468,8 +1468,8 @@ fn kept(pipe: impl Read) -> String {
 
 // The cleaning pass over the unpacked app `top`, which nothing else writes
 // now, by handles with no link followed, until `until`: each folder gets
-// mode 0755 and each file 0755 or 0644, by whether it may run, so no
-// setuid, setgid or sticky bit stays, nor anything writable for others;
+// mode 0755 and each file 0755 or 0644, by whether it may run or is a
+// loader, so no setuid, setgid or sticky bit stays, nor anything writable for others;
 // device nodes, pipes and sockets are removed; and so is each link that
 // leads out of the app or round in a loop (walk), judged once every folder
 // is open, so that a folder the image locked hides no link on the way. A
@@ -1496,7 +1496,12 @@ pub fn clean(top: &Path, until: Instant, room: u64) -> Result<(), Error> {
     };
     each_entry(&root, mode, Some(&mut held), &mut |folder, _, name, it| {
         let Some((it, m)) = it else { return Ok(()) };
-        let mode = if m.mode() & 0o111 != 0 { 0o755 } else { 0o644 };
+        // An app may hold its loader twice, and only one that may run. A start
+        // script that looks for it takes the first one that the disk names, so it
+        // would start on one disk and not on another. This gives the app nothing
+        // new: it may start any file that it can read by a loader, the system's too.
+        let runs = name.as_bytes().starts_with(b"ld-") || m.mode() & 0o111 != 0;
+        let mode = if runs { 0o755 } else { 0o644 };
         if !m.is_file() && !m.is_symlink() {
             fs::remove_file(by(folder).join(name))
         } else if m.is_file() && m.mode() & 0o7777 != mode {
