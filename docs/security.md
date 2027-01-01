@@ -1588,10 +1588,10 @@ whoever draws it for gigabytes of memory. When you add the app, `rsvg-convert` d
 the logo and the lock in an unpack box ([Safe unpacking](#safe-unpacking)), without the
 network and without your files, and the desktop gets the result: `menu.png` beside the
 unpacked app, 256 pixels wide and high. An SVG logo is first drawn alone, in such a box
-too. SAM then hands the logo to the box inside a picture of its own, in letters and
-digits (base64), so that nothing in it can change SAM's picture around it. A script in a
-logo does not run, and no file of yours that it names is drawn. SAM checks that a PNG of
-limited size comes back. The app cannot see or change this file.
+too. SAM then hands the logo to the box inside a picture of its own, each byte as a
+percent sign and two letters or digits, so that nothing in it can change SAM's picture
+around it. A script in a logo does not run, and no file of yours that it names is drawn.
+SAM checks that a PNG of limited size comes back. The app cannot see or change this file.
 
 Not every entry has the logo with the lock, and an app can bring that about on purpose:
 

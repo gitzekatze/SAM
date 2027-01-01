@@ -148,16 +148,17 @@ fn exec(id: &AppId) -> String {
 // What the entry's icon is drawn from (intake.rs, inspected()), for an app with the logo
 // `png`: an SVG of SAM's own that holds that file as it is and a closed lock over its lower
 // right corner, so that the entry is told from another one of the app also where the
-// desktop shows no name. SAM decodes nothing for it. In base64 the file is letters, digits,
-// "+", "/" and "=" alone, so nothing in it ends its place.
+// desktop shows no name. SAM decodes nothing for it. Each byte of the file is "%" and two
+// digits, 0 to F, so nothing in it ends its place. It is not base64, as that would need
+// GLib's function for it here.
 //
 // 256 pixels a side are enough for the largest icons that are known here, the 128 of KDE's
 // window switcher with large icons, at twice the scale.
 pub(crate) fn locked(png: &[u8]) -> String {
-    let data = gio::glib::base64_encode(png);
+    let data: String = png.iter().map(|byte| format!("%{byte:02X}")).collect();
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256">
-<image width="256" height="256" xlink:href="data:image/png;base64,{data}"/>
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
+<image width="256" height="256" href="data:image/png,{data}"/>
 <circle cx="196" cy="196" r="56" fill="#1a7a4c" stroke="#fff" stroke-width="8"/>
 <path d="M168 192h56v36h-56z" fill="#fff"/>
 <path d="M180 192v-14a16 16 0 0 1 32 0v14" fill="none" stroke="#fff" stroke-width="10"/>
