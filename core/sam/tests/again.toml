@@ -790,11 +790,11 @@ SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam
 
 # The icon of the menu entry is the app's logo with SAM's lock on it: a PNG that is drawn
 # in the unpack box, for the person's account alone as all of the app. A wide logo and a
-# high one, each alike but for its sides, keep their shape. Each new version brings its
-# logo to the same place, also the largest that SAM takes, and an SVG, whose text tries to
-# end the place it has in SAM's own SVG. Of a PNG that holds no picture the lock alone is
-# drawn. A version without a logo leaves the last one there, as the entry still names it.
-# An entry that SAM writes for that version has the general icon.
+# high one, each alike but for its sides, keep their shape, and so does a wide SVG, whether
+# it names the part that it shows or its size alone. Each new version brings its logo to
+# the same place, also the largest that SAM takes. Of a PNG that holds no picture the lock
+# alone is drawn. A version without a logo leaves the last one there, as the entry still
+# names it. An entry that SAM writes for that version has the general icon.
 lock = ['''
 format = 1
 ''', '''
@@ -808,12 +808,13 @@ truncate -s 1048574 appdir/app.png; next 2; logo; stat -c %s $at/icon.png
 paint 128 256 >appdir/app.png; next 3; logo
 paint 256 128 >appdir/app.png; next 4; logo
 echo none >appdir/app.png
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><!-- "/></svg><script> -->
-<path fill="red" d="M0 0h2v2H0z"/><path fill="blue" d="M2 0h2v2H2z"/></svg>' >appdir/app.svg
-next 5; logo
-paint 256 256 | head -c 24 >appdir/app.png; next 6; logo
-echo none >appdir/app.png; rm appdir/app.svg; next 7; logo
-rm $entry; next 8; logo
+svg='><!-- "/></svg><script> -->
+<path fill="red" d="M0 0h2v2H0z"/><path fill="blue" d="M2 0h2v2H2z"/></svg>'
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"'"$svg" >appdir/app.svg; next 5; logo
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"'"$svg" >appdir/app.svg; next 6; logo
+paint 256 256 | head -c 24 >appdir/app.png; next 7; logo
+echo none >appdir/app.png; rm appdir/app.svg; next 8; logo
+rm $entry; next 9; logo
 ''', '''
 menu.png
 png 256 256
@@ -850,6 +851,8 @@ rrrrboob
 rrrrooo#
 ....ooo#
 .....##.
+menu.png
+as before
 menu.png
 as before
 menu.png
