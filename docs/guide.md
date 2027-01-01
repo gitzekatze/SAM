@@ -119,7 +119,8 @@ After your yes, SAM gives the app
 - a name for commands, its ID, such as `appimage-example-1`;
 - a home folder of its own, where it keeps its settings and logins. It never
   sees your real one;
-- an entry in your application menu, which says "sandboxed by SAM".
+- an entry in your application menu, whose name ends with "(SAM)", for example
+  "Example (SAM)".
 
 Keep the AppImage or delete it, as you like: the app runs from the unpacked
 copy.
@@ -610,9 +611,10 @@ SAM sets itself, and in what order the app gets its arguments.
 ### Menu entries of other programs
 
 A program that manages AppImages, or an AppImage itself, may have made an entry
-that starts your app *without* a sandbox, from the menu or at each login. SAM
-hides such entries when you add the app. This is the setting *Hide other menu
-entries for this AppImage*, and it is on until you turn it off:
+that starts your app *without* a sandbox, from the menu or at each login. Its name
+lacks the "(SAM)" with which SAM ends the name of its own. SAM hides such entries
+when you add the app. This is the setting *Hide other menu entries for this
+AppImage*, and it is on until you turn it off:
 
 ```sh
 sam-jail set appimage-example-1 menu.hide_others=off
