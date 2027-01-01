@@ -17,7 +17,7 @@
 # The budget is kept tight on purpose, because this is the code an attacker
 # meets. It warns early, and it never keeps out code that SAM needs.
 #
-# It was first set as the design's product share, 14,365. The raises since then
+# It was first set as the design's product share, 14,365. The raises up to 23,500
 # served four purposes, each decided by the owner:
 # - functions and a look that SAM had before its core was built anew, most of
 #   which Flatpak offers for its own apps too, to 18,900;
@@ -32,20 +32,18 @@
 #   system such as Ubuntu refuses this part of the kernel to the app outside SAM. And an
 #   app's entry under "Open With" follows its switch.
 #
-# All of this is merged, and counts 23,500, of which 7,467 are the window, 14,790
+# With all of this the code counted 23,500, of which 7,467 were the window, 14,790
 # `sam-jail`, and 1,243 what builds and checks them.
 #
-# Raised by 51, to 23,551, for one more function before the first release: the icon of a
-# menu entry that SAM writes is the app's logo with a closed lock on it, so that a person
-# can tell it from an entry that starts the app without a sandbox, also in a task bar or
-# a menu that shows no name. The number is counted on the finished code, which draws the
-# lock around the logo's file without decoding it, and needs no further program.
+# The owner then decided on one more function for the first release, for which the
+# budget was raised by 51, to 23,551: the icon of a menu entry that SAM writes is the
+# app's logo with a closed lock on it. So a person can tell it from an entry that starts
+# the app without a sandbox, also in a task bar or a menu that shows no name. The 51
+# units are counted on the code that does this, not estimated.
 #
-# The raise before this one had 45 units for printers, for programs that print without
-# the desktop's window. That is not built, and the other functions took its room.
-# Openings for printers, USB devices and Bluetooth need a raise of their own. Without
-# a raise there is no room on purpose: a change that adds code saves as much
-# elsewhere.
+# No room is left on purpose: a change that adds code saves as much elsewhere, or needs
+# a raise first. That holds too for openings for printers, USB devices and Bluetooth,
+# which SAM does not have.
 core_paths = ["core", ".github"]
 core_budget = 23551
 
