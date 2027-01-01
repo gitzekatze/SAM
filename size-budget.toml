@@ -43,11 +43,16 @@
 # The 65 units are counted, not estimated: 64 for the code that does this, and one as
 # the sum with the change before it rounds up.
 #
+# For a second one the budget was raised by 52, to 23,617: an entry in the menu or for the
+# login may start a copy of an app's AppImage, or an older version of it, without a
+# sandbox. SAM names such an entry and the file that it starts, and hides it once the
+# person chooses that. The code that does this counts 53 units, and one was left.
+#
 # No room is left on purpose: a change that adds code saves as much elsewhere, or needs
 # a raise first. That holds too for openings for printers, USB devices and Bluetooth,
 # which SAM does not have.
 core_paths = ["core", ".github"]
-core_budget = 23565
+core_budget = 23617
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
@@ -63,7 +68,8 @@ core_budget = 23565
 # plus 10% headroom: 15,300. It was raised together with `core_budget`, for the
 # tests of the same work, to 19,570 in the end. The window's test took more of that
 # than planned, as it goes through the table for several apps at several widths of
-# the window, and got steps for faults that it found. Now it stands at what the
-# tests count: 19,567.
+# the window, and got steps for faults that it found. Then it stood at what the
+# tests counted, 19,567, and got 6 more for the window's test of the entries of
+# other versions. Now it stands at what the tests count with that: 19,573.
 core_test_paths = ["core/tests", "core/sam/tests", "core/ci/tests"]
-core_test_budget = 19567
+core_test_budget = 19573
