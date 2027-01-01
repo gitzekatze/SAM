@@ -1282,13 +1282,12 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
     // about an app that runs. Without a reason SAM does not guess what the app
     // misses, and says so to a person alone, in the words of the window (failure()).
     let none = format!(
-        "The app {}. SAM found no reason for it. Some apps need something that is off for them: \
-         see sam-jail info {id}",
+        "The app {}. SAM found no reason in what it printed. Some apps need something that is \
+         off: see sam-jail info {id}",
         ended.summary
     );
     let why = ended.reason.as_ref().unwrap_or(&none);
-    let alone = ended.soon && std::io::stderr().is_terminal();
-    if !asks && (ended.reason.is_some() || alone) {
+    if !asks && (ended.reason.is_some() || ended.soon && std::io::stderr().is_terminal()) {
         told(why);
     }
     if ended.soon {

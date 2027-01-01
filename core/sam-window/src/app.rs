@@ -537,8 +537,8 @@ impl AppPage {
             area = &row.area;
         }
         format!(
-            "The app {}. SAM found no reason for it.\n\nThese are off for it, and some apps need \
-             them:{off}",
+            "The app {}. SAM found no reason in what it printed.\n\nThese are off for it, and \
+             some apps need them:{off}",
             end.summary
         )
     }

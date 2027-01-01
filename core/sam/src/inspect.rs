@@ -189,9 +189,12 @@ const WAYLAND: &[&str] = &[
     "libdecor",
 ];
 const GPU: &[&str] = &[
-    // Also libGLX, libGLESv2 and libGLdispatch, and GLEW and GLU, which link it.
-    "libGL",
+    "libGL.so",
     "libEGL.so",
+    "libGLX.so",
+    "libGLESv1",
+    "libGLESv2.so",
+    "libGLdispatch.so",
     "libOpenGL.so",
     "libvulkan.so",
     "libdrm.so",
@@ -205,7 +208,9 @@ const GPU: &[&str] = &[
 ];
 const SOUND: &[&str] = &[
     "libasound.so",
-    "libpulse",
+    "libpulse.so",
+    "libpulse-simple.so",
+    "libpulse-mainloop",
     "libpipewire",
     "libjack.so",
     "libportaudio.so",
@@ -225,7 +230,8 @@ const NETWORK: &[&str] = &[
     "libQt6WebEngine",
 ];
 const ENGINE: &[&str] = &[
-    "libwebkit",
+    "libwebkit2gtk",
+    "libwebkitgtk",
     "libcef",
     "libQt5WebEngineCore",
     "libQt6WebEngineCore",
@@ -406,7 +412,8 @@ fn facts(app: &Path) -> Facts {
         if let Ok(elf) = Elf::parse(&data) {
             facts.programs += 1;
             let names = elf.libraries.iter();
-            let names: Vec<&str> = names.map(|n| n.rsplit('/').next().unwrap_or(n)).collect();
+            let names = names.map(|n| n.rsplit('/').next().unwrap_or(n));
+            let names: Vec<&str> = names.collect();
             // One built for another C library (musl) or processor is a spare
             // that never runs here.
             let musl = |n: &&str| n.starts_with("libc.musl") || n.starts_with("ld-musl");
@@ -425,13 +432,11 @@ fn facts(app: &Path) -> Facts {
         }
         let words = |word: &str| memmem::find(&data, word.as_bytes()).is_some();
         facts.gpu |= LOADED.into_iter().any(words);
-        // It sets itself to X11: it holds the variable, maybe as the end of one of
-        // its own (APP_QT_QPA_PLATFORM), X11's value as a whole word, and a call
-        // that sets a variable. One that only asks for the display may hold the
-        // first two. SDL's variable is no sign, as SDL itself holds both.
-        sets_x11 |= (words("GDK_BACKEND\0") && words("\0x11\0")
-            || words("QT_QPA_PLATFORM\0") && words("\0xcb\0"))
-            && (words("setenv") || words("putenv"));
+        // With a variable of its own for Qt's display, as APP_QT_QPA_PLATFORM, and
+        // X11's value it sets Qt to X11 itself, unless that variable says otherwise.
+        // Qt's or GTK's plain variable is no sign: programs that run well on Wayland
+        // hold it and the value too, to ask for the display or for a special case.
+        sets_x11 |= words("_QT_QPA_PLATFORM\0") && words("\0xcb\0");
         if facts.electron {
             let versions = [facts.electron_version, electron_version(&data)];
             facts.electron_version = versions.into_iter().flatten().min();
@@ -445,14 +450,9 @@ fn facts(app: &Path) -> Facts {
     // Avalonia draws on X11, unless the app holds its part for Wayland too, and
     // loads X11 and OpenGL while it runs.
     let avalonia = named.contains("Avalonia.X11.dll") && !named.contains("Avalonia.Wayland.dll");
-    // Qt shows windows through its plugins alone. What a program holds is no sign
-    // in an app built on Electron, as Chromium names such words and chooses for
-    // itself, nor in one without a toolkit's library, as that program may hold
-    // the toolkit, which names them too.
-    let only_x11 = scripts_x11
-        || avalonia
-        || any(&["libqxcb.so"]) && !plugin
-        || sets_x11 && !electron && toolkit.is_some();
+    // Qt shows windows through its plugins alone.
+    let qt_on_x11 = any(&["libqxcb.so"]) && (sets_x11 || !plugin);
+    let only_x11 = qt_on_x11 || scripts_x11 || avalonia;
     facts.x11 = any(X11) || only_x11 || facts.java || electron;
     facts.wayland = !only_x11 && (any(WAYLAND) || plugin || toolkit.is_some_and(|t| t.1));
     facts.gpu |= any(GPU) || avalonia || electron;

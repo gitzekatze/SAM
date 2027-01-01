@@ -74,14 +74,12 @@ words.
   before.
 - Where SAM refuses a folder of an app only at a start, it now says first what helps:
   to switch this folder off for the app.
-- SAM now proposes X11 for more apps that show no window without it: those that set
-  themselves to X11 in their program, and those built with Avalonia without its part
-  for Wayland. An app that only names a setting of its own for the display no longer
-  gets X11 proposed for that alone. The apps that you have already added keep their
-  settings.
-- An app that holds its loader twice, one of them without the right to run, now starts
-  on every disk. Before, it depended on the disk which one its start script found. An
-  app that you have already added has this once you add its AppImage again.
+- SAM now proposes X11 for apps built with Avalonia without its part for Wayland, which
+  show no window without X11. The apps that you have already added keep their settings.
+- An app that holds its loader, the program that starts its other programs, twice, one
+  of them without the right to run, now starts on every disk. Before, it depended on
+  the disk which one its start script found. An app that you have already added has
+  this once you add its AppImage again.
 - Where an app stops right after starting and SAM finds no reason in its output, the
   notification and the terminal now say so, and name the command that shows what is off
   for the app.

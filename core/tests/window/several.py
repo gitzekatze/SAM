@@ -56,7 +56,7 @@ press("Launch calm")
 rows = [row for row in sam("info", "appimage-calm-1")["rows"] if row["value"] == "off"]
 assert [row["key"] for row in rows if row["rating"] == "refused"] == [never]
 see(
-    "SAM found no reason for it",
+    "SAM found no reason",
     lambda part: all((row["title"] in part.get_name()) == (row["key"] != never) for row in rows),
 )
 run("sam-jail", "set", "appimage-calm-1", f"{never}=remove")
