@@ -90,7 +90,7 @@ flock -s "$XDG_RUNTIME_DIR/sam-jail/.$app.lock" "$0" remove $app --yes; echo $me
 ''', '''
 [Desktop Entry]
 Type=Application
-Name=Paint It !
+Name=Paint It ! (SAM)
 Comment=Draw & paint (sandboxed by SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1 %F
 TryExec=/usr/bin/sam-jail
@@ -151,7 +151,7 @@ add; cat $entry; valid
 ''', '''
 [Desktop Entry]
 Type=Application
-Name=Menu Exec=/tmp/evil %F Terminal=true\\nX-Evil=1 %c
+Name=Menu Exec=/tmp/evil %F Terminal=true\\nX-Evil=1 %c (SAM)
 Comment=x Exec=/tmp/evil\\nTryExec=/tmp/evil\\ (sandboxed by SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1 %F
 TryExec=/usr/bin/sam-jail
@@ -164,10 +164,12 @@ StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
 
 # An app that says nothing of itself but that it is a terminal program and
 # opens pictures, which its permissions do not let it: the entry offers none, and
-# keeps their types under a key that no desktop reads. A data folder counts only by a whole path, and there the entry goes with the
-# app too. Where SAM cannot write the entry, here as a file lies in the menu
-# folder's place, it adds the app and says so. The second app is a copy of the
-# AppImage, as SAM knows an app by its AppImage's path.
+# keeps their types under a key that no desktop reads. Without words of the app the
+# blank before SAM's own is left, which counts for nothing there. A data folder
+# counts only by a whole path, and there the entry goes with the app too. Where SAM
+# cannot write the entry, here as a file lies in the menu folder's place, it adds the
+# app and says so. The second app is a copy of the AppImage, as SAM knows an app by
+# its AppImage's path.
 bare = ['''
 format = 1
 ''', '''
@@ -183,8 +185,8 @@ rm -r data/applications; echo >data/applications; add copy/App.AppImage; ls .loc
 ''', '''
 [Desktop Entry]
 Type=Application
-Name=App
-Comment=App (sandboxed by SAM)
+Name=App (SAM)
+Comment= (sandboxed by SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1
 TryExec=/usr/bin/sam-jail
 Icon=application-x-executable
@@ -515,7 +517,7 @@ sed -i 's/^Exec=.*/& more/' $entry; cp $entry mine; files off; kept
 ln -sf "$PWD/mine" $entry; files read-only; kept; readlink $entry
 rm $entry; files off; echo $menu/*.desktop
 ''', '''
-Name=App
+Name=App (SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1
 X-SAM-MimeType=image/png;
 nothing offers it
@@ -564,30 +566,30 @@ chmod a-w $menu; files read-only; chmod u+w $menu; shows
 files off; files read-only; shows; files off
 echo 'MimeType=image/gif;' >>$entry; files read-only; files off; shows
 ''', '''
-Name=App
+Name=App (SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1 %F
 MimeType=image/png;
 the desktop offers it
-Name=App
+Name=App (SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1
 X-SAM-MimeType=image/png;
 nothing offers it
 sam-jail: "Open With" in your file manager stays as it was, as the menu entry "{root}/handed/.local/share/applications/sam-appimage-app-1.desktop" stays: "{root}/handed/.local/share/applications/sam-appimage-app-1.desktop": Permission denied (os error 13)
 SAM changed the settings of appimage-app-1
-Name=App
+Name=App (SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1
 X-SAM-MimeType=image/png;
 nothing offers it
 SAM changed the settings of appimage-app-1
 SAM changed the settings of appimage-app-1
-Name=App
+Name=App (SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1 %F
 MimeType=image/png;
 the desktop offers it
 SAM changed the settings of appimage-app-1
 SAM changed the settings of appimage-app-1
 SAM changed the settings of appimage-app-1
-Name=App
+Name=App (SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1
 X-SAM-MimeType=image/png;
 MimeType=image/gif;
@@ -668,7 +670,7 @@ echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
 "$0" review $app --yes 2>&1 | grep -o -e 'use that one again' -e 'remove the app'
 ''', '''
 SAM changed the settings of appimage-app-1
-sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(SAM)"
 .config/autostart/double.desktop
 .local/share/applications/action.desktop
 .local/share/applications/argument.desktop
@@ -739,7 +741,7 @@ add >said; grep 'SAM hid' said | grep -o '[.]desktop"' | wc -l; grep -c 'starts 
 grep through said
 ''', '''
 sam-jail: SAM hid what would start this AppImage without SAM's box: "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop", "{root}/hostile/.local/share/applications/z.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries for this AppImage" (menu.hide_others)
-sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(sandboxed by SAM)"
+sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(SAM)"
 "other_entries":["{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":true
 "other_entries":["{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
 sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
