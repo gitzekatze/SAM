@@ -830,7 +830,7 @@ that takes it from there agrees to whatever file lies there.
    | What you see | What may be missing |
    |---|---|
    | The app finds no internet | Network access |
-   | No window appears | X11 / XWayland |
+   | No window appears, or the app ends at once without a reason | X11 / XWayland. Read [what that means](permissions.md#x11--xwayland) first |
    | It complains about a sandbox and ends | Sandboxes of its own |
    | It does not see your files | The folder, or open the file with the app |
    | You do not find a file that you saved in it | The folder that you chose, with "Read & write". If it is off, a file saved to Documents, for example, lies in [the app's private home](#see-what-an-app-saved). One saved to `/tmp` is gone once the app closes |

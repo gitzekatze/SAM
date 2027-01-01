@@ -219,12 +219,14 @@ appimage-app-2
 # that ends well only once it owns its name on the bus, so that SAM starts it
 # twice; and not at all where the app was not started from the menu.
 #
-# An app that ends well shows nothing; one that fails soon does, with its code
-# or the reason its output tells, also where SAM's errors go to a terminal of
-# another session, as those of a desktop begun on a console do. The same failure
-# shows nothing where a program reads SAM's reply (--json), where the app was
-# not started from the menu (run), and on SAM's own terminal; nor does a failure
-# after 11 seconds, an app that somebody ended, or one that is closed with SAM.
+# An app that ends well shows nothing; one that fails soon does, with the reason
+# its output tells, or how it ended and that SAM found none, also where SAM's
+# errors go to a terminal of another session, as those of a desktop begun on a
+# console do. That terminal shows the sentence without a reason too, and no
+# socket does. The same failure brings no notification where a program reads
+# SAM's reply (--json), where the app was not started from the menu (run), and
+# on SAM's own terminal; nor does a failure after 11 seconds, an app that
+# somebody ended, or one that is closed with SAM.
 # A program that asks for SAM (--ask) gets each sentence as a line, but a lost
 # part of Landlock shows all the same, and so does a failure once that program
 # no longer reads. The reason of a failure is in the reply alone.
@@ -334,7 +336,7 @@ DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" busctl --user call org.freedesktop.DBu
     org.freedesktop.Notifications 0 >/dev/null
 runs() { printf '#!/bin/sh\n%s\n' "$1" >.local/share/sam-jail/apps/$app/app/AppRun; }
 opens() { "$@"; echo "code $?"; cat told 2>/dev/null; rm -f told; }
-shown() { grep -e '^code' -e '^SAM |' shown; }
+shown() { tr -d '\r' <shown | grep -e '^code' -e '^SAM |' -e '^sam-jail: The app exited'; }
 marked() { "$0" --json list | grep -o '"failed":[a-z]*'; }
 
 add
@@ -400,9 +402,10 @@ SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protect
 code 0
 SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protection | this kernel lacks Landlock, the second layer around the app, or a part of it, or has it turned off (landlock none, version 0, fence off); the box's read-only mounts alone guard other files against some or all changes; with the full network the app can reach services of your desktop, such as the X server, through abstract sockets, which only Linux 6.12 or newer prevents (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
 code 3
-SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | The app exited with code 3. SAM found no reason in what it printed. Some apps need something that is off: see sam-jail info appimage-app-1 (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
+sam-jail: The app exited with code 3. SAM found no reason in what it printed. Some apps need something that is off: see sam-jail info appimage-app-1
 code 3
-SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | The app exited with code 3. SAM found no reason in what it printed. Some apps need something that is off: see sam-jail info appimage-app-1 (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
 code 4
 SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | The app's output says that it could not open a display, and its permissions leave wayland off. (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
 to nobody from the menu:
@@ -423,7 +426,7 @@ code 0
 SAM | 0 | dialog-warning | appimage-app-1 is running without some of its protection | this kernel lacks Landlock, the second layer around the app, or a part of it, or has it turned off (landlock none, version 0, fence off); the box's read-only mounts alone guard other files against some or all changes; with the full network the app can reach services of your desktop, such as the X server, through abstract sockets, which only Linux 6.12 or newer prevents (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
 code 0
 code 0
-SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | exited with code 3 (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
+SAM | 0 | dialog-warning | appimage-app-1 stopped right after starting | The app exited with code 3. SAM found no reason in what it printed. Some apps need something that is off: see sam-jail info appimage-app-1 (logs: ~/.local/state/sam-jail/logs/appimage-app-1) | [] | {} | -1
 "reason":"The app
 what the starts that run lack:
 "running":true

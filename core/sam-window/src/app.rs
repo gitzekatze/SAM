@@ -517,7 +517,8 @@ impl AppPage {
     }
 
     // Why the app failed: the reason SAM found, or else how it ended and all
-    // that is off for it, without a guess what of that the app misses. A setting
+    // that is off for it, without a guess what of that the app misses; a terminal
+    // and a notification begin with the same words (started() in sam-jail.rs). A setting
     // without a rating gives the app nothing, and neither does a folder that a place
     // rule refuses.
     fn failure(&self, end: &Ended) -> String {
