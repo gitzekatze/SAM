@@ -1574,9 +1574,11 @@ An app you add gets an entry in the desktop's menu. SAM writes it, and takes
 from the app only the name, the description, the categories, the file types,
 the name by which the desktop knows its windows, and whether it needs a
 terminal. SAM removes from them line breaks, control characters and
-characters that hide text or turn it around, and ends the description with
-"(sandboxed by SAM)". The command is always `/usr/bin/sam-jail open` with the
-app's ID, a program that no app can change.
+characters that hide text or turn it around. It ends the name with "(SAM)" and
+the description with "(sandboxed by SAM)", so that you can tell the entry from
+another one of the same name. Where the app gives no name for its windows, SAM
+writes the app's plain name there. The command is always `/usr/bin/sam-jail open`
+with the app's ID, a program that no app can change.
 
 An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
@@ -1647,6 +1649,10 @@ finds.
   A later remove may still name it.
 - An app can call itself by another app's name, and take the window name of
   another app, so that the desktop shows its windows under that app's icon.
+- "(SAM)" in a name proves nothing by itself, as an AppImage can have it in its own
+  name, which another program then writes into an entry without a box. An entry of
+  SAM's own has the command `/usr/bin/sam-jail open`. A menu that shortens a long
+  name may also cut off the "(SAM)".
 - The desktop and SAM's window draw the app's icon outside every box, with your
   rights. SAM takes only a PNG picture or an SVG picture of limited size, but
   does not check that the picture is harmless: one made to use a flaw in the

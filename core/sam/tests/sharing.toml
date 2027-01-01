@@ -68,8 +68,8 @@ mkdir -p .local/share/applications
 cat >written <<EOF
 [Desktop Entry]
 Type=Application
-Name=Screen
-Comment=Screen (sandboxed by SAM)
+Name=Screen (SAM)
+Comment= (sandboxed by SAM)
 Exec=/usr/bin/sam-jail open screen-1
 TryExec=/usr/bin/sam-jail
 Icon=application-x-executable
@@ -86,7 +86,7 @@ sys.exit(GioUnix.DesktopAppInfo.new("sam-screen-1.desktop") is None)' 2>/dev/nul
     echo "$1: GLib $glib, SAM $sam"
 }
 changed "another icon and name" 's/^Name.*/&\nName[de]=Bild/; s/^Icon.*/Icon=mine/; /^TryExec/d'
-changed "blanks, as SAM writes none" 's/=/ = /'
+changed "blanks behind the keys, as SAM writes none" 's/=/ = /'
 changed "hidden" 's/^Terminal.*/ Hidden = true/'
 changed "a link" 's/^Type.*/Type=Link/'
 changed "a blank too many" 's/^Type.*/& /'
@@ -154,7 +154,7 @@ started
 sam-jail: The app cannot share your screen: its menu entry is gone, hidden or changed, and your desktop would then show it your cameras too. Delete "~/.local/share/applications/sam-screen-1.desktop", if it is there, and add the app again, or allow the app the camera as well.
 started
 another icon and name: GLib finds it, SAM names the app
-blanks, as SAM writes none: GLib finds it, SAM names nothing
+blanks behind the keys, as SAM writes none: GLib finds it, SAM names nothing
 hidden: GLib finds nothing, SAM names nothing
 a link: GLib finds nothing, SAM names nothing
 a blank too many: GLib finds nothing, SAM names nothing
