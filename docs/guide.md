@@ -611,10 +611,9 @@ SAM sets itself, and in what order the app gets its arguments.
 ### Menu entries of other programs
 
 A program that manages AppImages, or an AppImage itself, may have made an entry
-that starts your app *without* a sandbox, from the menu or at each login. Its name
-lacks the "(SAM)" with which SAM ends the name of its own. SAM hides such entries
-when you add the app. This is the setting *Hide other menu entries for this
-AppImage*, and it is on until you turn it off:
+that starts your app *without* a sandbox, from the menu or at each login. SAM
+hides such entries when you add the app. This is the setting *Hide other menu
+entries for this AppImage*, and it is on until you turn it off:
 
 ```sh
 sam-jail set appimage-example-1 menu.hide_others=off
