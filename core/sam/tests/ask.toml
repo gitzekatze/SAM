@@ -482,7 +482,7 @@ stored as shown: True
     Wayland: true
     Desktop services: true
     Input method: true
-    Hide other menu entries for this AppImage: true
+    Hide other menu entries of this app: true
 ''']
 
 # Several changes in one answer, as an undo there needs them, are one: SAM asks once for

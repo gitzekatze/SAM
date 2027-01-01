@@ -532,9 +532,11 @@ def write(file, text):
 
 # Whether the part is a switch or a list that stands at `state`. The switch of a folder, in
 # the list of settings, stands at what the app may do there, which the line has beside it.
+# The one for the menu entries of others is in no line: whose entries those are stands
+# below it, and nothing else in the window has such a name.
 def stands(part, state):
     if part.get_role_name() == "switch":
-        return state in ((ways(line_of(part)) or ["On"]) if has(part, "CHECKED") else ["Off"])
+        return state in ((ways(line_of(part) or parts()[0]) or ["On"]) if has(part, "CHECKED") else ["Off"])
     return part.get_role_name() == "combo box" and state in [one.get_name() for one in parts(part)]
 
 
@@ -543,7 +545,8 @@ def switches():
     return [box(part) for part in parts() if part.get_role_name() == "switch" and line_of(part)]
 
 
-# What the app may do in the folder of the line `row`, of which one is chosen.
+# What the app may do in the folder of the line `row`, of which one is chosen. Of a part with
+# several lines, each such choice.
 def ways(row):
     inside = parts(row) if row else []
     return [one.get_name() for one in inside if one.get_role_name() == "radio button" and has(one, "CHECKED")]

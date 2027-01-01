@@ -672,6 +672,13 @@ assert not marked("appimage-calm-1")
 press("Undo")
 agree("Allow")
 see(BACK)
+
+# Below the switch for the menu entries of others the person chooses whose entries those are.
+# After that the page is as SAM has it, also with the marks that Undo brought back.
+go("This AppImage")
+key("Right space")
+time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+at("Other versions too")
 page("appimage-calm-1")
 
 # An app that never started takes room, but has saved nothing that could be opened.
