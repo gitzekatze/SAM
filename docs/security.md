@@ -1591,9 +1591,10 @@ unpacked app, 256 pixels wide and high. An SVG logo is first drawn alone, in suc
 too. SAM then hands the logo to the box inside a picture of its own, in letters and
 digits (base64), so that nothing in it can change SAM's picture around it. A script in a
 logo does not run, and no file of yours that it names is drawn. SAM checks that a PNG of
-limited size comes back. The app cannot see or change this file. An app without a logo that SAM can use, or with one that could not be drawn,
-gets a general icon without the lock. SAM does not fall back on the app's own file, as
-an app could then choose that by a logo that cannot be drawn.
+limited size comes back. The app cannot see or change this file. An app without a logo
+that SAM can use, or with one that could not be drawn, gets a general icon without the
+lock. SAM does not fall back on the app's own file, as an app could then choose that by
+a logo that cannot be drawn.
 
 An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
