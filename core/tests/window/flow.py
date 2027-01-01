@@ -682,6 +682,7 @@ answer("Close", "Return")
 time.sleep(1)  # More than SAM takes to build the page anew.
 at("Other versions too")
 page("appimage-calm-1")
+gone('SAM changed "calm"')  # Its button lies for ten seconds where the mouse clicks below.
 
 # An app that never started takes room, but has saved nothing that could be opened.
 saved, opens = "Files This App Saved", "Open the files this app saved"
