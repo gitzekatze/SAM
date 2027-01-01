@@ -94,7 +94,7 @@ Name=Paint It ! (SAM)
 Comment=Draw & paint (sandboxed by SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1 %F
 TryExec=/usr/bin/sam-jail
-Icon={root}/whole/.local/share/sam-jail/apps/appimage-app-1/icon.png
+Icon={root}/whole/.local/share/sam-jail/apps/appimage-app-1/menu.png
 Terminal=false
 Categories=Graphics;2DGraphics;
 MimeType=image/png;image/jpeg;
@@ -155,7 +155,7 @@ Name=Menu Exec=/tmp/evil %F Terminal=true\\nX-Evil=1 %c (SAM)
 Comment=x Exec=/tmp/evil\\nTryExec=/tmp/evil\\ (sandboxed by SAM)
 Exec=/usr/bin/sam-jail open appimage-app-1 %F
 TryExec=/usr/bin/sam-jail
-Icon={root}/back\\slash/.local/share/sam-jail/apps/appimage-app-1/icon.png
+Icon={root}/back\\slash/.local/share/sam-jail/apps/appimage-app-1/menu.png
 Terminal=false
 Categories=Game;Utility;
 MimeType=image/png;

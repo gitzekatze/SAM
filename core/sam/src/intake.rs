@@ -43,8 +43,10 @@
 //   damaged;
 // - it looks at the app's programs, its desktop entry and its icon in the
 //   unpack box, used a second time (inspected()). The icon it stores beside
-//   the app, as icon.png or icon.svg; all else goes to the caller, and only
-//   the app's name, and whether it is a terminal program, to its record;
+//   the app, as icon.png or icon.svg, and with SAM's lock on it as menu.png for
+//   the menu entry, which is drawn in the unpack box too (drawn()); all else goes to
+//   the caller, and only the app's name, and whether it is a terminal program, to its
+//   record;
 // - it reads whether the start program, AppRun, is a 32-bit x86 program, as only
 //   then the app may run such programs (boxes.rs), or a script in an AppImage
 //   whose own starter is one: such an app may not start, and the person hears so.
@@ -193,6 +195,25 @@
 // as what makes the look fail can also make it lie. Only a box that cannot be
 // built, or a full disk, stops the add.
 //
+// The icon of the menu entry is drawn in the same box too (drawn()), from an SVG of SAM's
+// own that holds the app's icon and a lock (menu::locked()) and lies read-only in the
+// image's place, into a new folder:
+//
+//   rsvg-convert -a -w256 -h256 -o menu.png IMAGE
+//
+// It holds a PNG alone. An icon that is an SVG is drawn to one first, the same way: inside
+// another SVG, librsvg would stretch one that names its size alone to a square.
+//
+// So the desktop, which draws outside every box, reads a picture that was made in the box,
+// never the app's own file: a small SVG can ask whoever draws it for gigabytes. librsvg
+// runs no script and opens no file outside the folder of the SVG, and the box shows none of
+// the person's anyway. The look and the drawing have the same 60 s together, and 1 MiB a
+// file. A crafted icon may take the tool over, so SAM takes the picture as it takes an
+// app's icon: a regular file, no link followed, that is a PNG by inspect::ending, and only
+// of a tool that ended well. Else, also where the tool is not installed, the add goes on,
+// and the entry has no picture. To hand the desktop the app's own file then would let an
+// app choose that by an icon that cannot be drawn.
+//
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
 // (each_entry()), with no link followed, so no folder swapped for a link
@@ -237,8 +258,8 @@ pub(crate) const HERE: &[u16] = if cfg!(target_arch = "x86_64") {
 // The ISO 9660 system area: its first 16 sectors of 2 KiB.
 const SYSTEM_AREA: usize = 16 * 2048;
 
-// What unpacks an AppImage's image, and what looks at the unpacked app (see
-// the top of this file).
+// What unpacks an AppImage's image, what looks at the unpacked app, and what draws its
+// menu entry's icon (see the top of this file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Unsquashfs,
@@ -246,6 +267,7 @@ pub enum Tool {
     Dwarfsextract,
     Itself,
     Inspection,
+    Drawing,
 }
 
 impl Tool {
@@ -257,6 +279,7 @@ impl Tool {
             Tool::Dwarfsextract => "dwarfsextract",
             Tool::Itself => "the AppImage itself",
             Tool::Inspection => "SAM's look at the app's programs",
+            Tool::Drawing => "rsvg-convert",
         }
     }
 }
@@ -821,7 +844,7 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
     let stored = |e| format!("SAM stored the app {}, but {e}", id.as_str());
     synced(&prepared.stage).map_err(|e| Error::Failed(stored(e)))?;
     let (folder, seen) = (apps.join(id.as_str()), prepared.seen);
-    let icon = seen.icon.as_ref().map(|i| folder.join(i));
+    let icon = Some(folder.join(menu::ICON)).filter(|i| i.exists());
     let files = asked.permissions.files.opened_files.is_some();
     // What lies at the entry's place stays: a new app's ID has nothing there
     // (commit()), and an app SAM had keeps what the person made of it, but for
@@ -853,7 +876,8 @@ fn write(at: &Path, bytes: &[u8]) -> Result<(), Error> {
 
 // What the unpacked and cleaned app `app` tells, as SAM's helper finds it in
 // the unpack box, which writes into `out`, a new folder (see the top of this
-// file); nothing where the look failed. It stores the icon beside the app.
+// file); nothing where the look failed. It stores the icon beside the app, and that of
+// its menu entry, which is drawn in the same box and by the same time.
 fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen, Error> {
     new_private_folder(out).map_err(|e| failed(out, e))?;
     let limits = Limits {
@@ -876,12 +900,31 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     let named = inspect::ending(&icon).map(|ending| format!("icon.{ending}"));
     if let Some(named) = &named {
         write(&app.with_file_name(named), &icon)?;
+        let draw = |svg: &[u8], at| drawn(host, helper, svg, &out.with_file_name(at), &limits);
+        let logo = match icon[0] {
+            0x89 => Some(icon),
+            _ => draw(&icon, "logo"),
+        };
+        if let Some(png) = logo.and_then(|png| draw(menu::locked(&png).as_bytes(), "menu")) {
+            write(&app.with_file_name(menu::ICON), &png)?;
+        }
     }
     Ok(Seen {
         facts: Some(facts),
         entry: entry.cleaned(),
         icon: named,
     })
+}
+
+// The SVG `svg` as a PNG of at most 256 pixels a side, as rsvg-convert draws it in the
+// unpack box into `at`, a new folder (see the top of this file); nothing where that fails.
+fn drawn(host: &Host, helper: &Path, svg: &[u8], at: &Path, limits: &Limits) -> Option<Vec<u8>> {
+    let image = at.with_extension("svg");
+    write(&image, svg).ok()?;
+    new_private_folder(at).ok()?;
+    unpack(host, helper, &image, Tool::Drawing, 0, at, limits).ok()?;
+    let png = crate::read_most(&at.join(menu::ICON), inspect::ICON_SIZE, false).ok()?;
+    (inspect::ending(&png) == Some("png")).then_some(png)
 }
 
 // Gives the staging folder of `prepared` the app's ID as its name, the add's
@@ -949,19 +992,21 @@ fn synced(stage: &Stage) -> Result<(), Error> {
 // record gets a mark, with which nothing starts (run.rs), and last it is
 // written anew without it. In between the old program, where there is one, goes
 // to the staging folder and the new one to its place, by two plain renames, as
-// not every file system can exchange two folders; then the icon, which is only
-// a picture, so no matter where it fails; and the permissions text, the last
-// before the record that is sealed with it. Each step reaches the disk before
-// the next that relies on it, and the record as store() ends. Where the old
-// program could not be replaced, it goes back and the record is written as it
-// was, but not while the old program still lies in the staging folder, as a
-// network disk may report a rename as failed that it did. Not told apart is
-// that same report for an app that had no program at all and no mark: the new
-// one is then in place with the old record, whose checksum a start compares
-// with the AppImage. After any later failure, and a SAM that was killed, the
-// mark stays, and the next add of this AppImage does it all again; one that
-// ended between the text and the record needs a review first, as the text is
-// then another than the record was sealed with.
+// not every file system can exchange two folders; then the icon and that of the
+// menu entry, which are only pictures, so no matter where it fails, and which a
+// version without an icon leaves, as the entry still names the last, while one whose
+// icon could not be drawn takes the last one's drawn picture away; and the
+// permissions text, the last before the record that is sealed with it. Each
+// step reaches the disk before the next that relies on it, and the record as
+// store() ends. Where the old program could not be replaced, it goes back and
+// the record is written as it was, but not while the old program still lies in
+// the staging folder, as a network disk may report a rename as failed that it
+// did. Not told apart is that same report for an app that had no program at
+// all and no mark: the new one is then in place with the old record, whose
+// checksum a start compares with the AppImage. After any later failure, and a
+// SAM that was killed, the mark stays, and the next add of this AppImage does
+// it all again; one that ended between the text and the record needs a review
+// first, as the text is then another than the record was sealed with.
 fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Error> {
     let (stage, was) = (&prepared.stage, &known.record);
     let folder = prepared.apps.join(was.id.as_str());
@@ -985,7 +1030,11 @@ fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Err
         }
         return Err(e);
     }
-    let _ = prepared.seen.icon.as_deref().map(taken);
+    if let Some(icon) = &prepared.seen.icon {
+        let _ = taken(icon);
+        let _ = fs::remove_file(folder.join(menu::ICON));
+        let _ = taken(menu::ICON);
+    }
     synced(stage).and_then(|()| taken("permissions.toml"))?;
     Record {
         own_names: was.own_names.clone(),
@@ -1290,6 +1339,7 @@ pub fn unpack(
         Tool::Dwarfsextract => vec![DWARFSEXTRACT, "-i", IMAGE, "-O", &at, "-o", &app],
         Tool::Itself => vec![IMAGE, "--appimage-extract"],
         Tool::Inspection => vec![boxes::HELPER, "--look", IMAGE, OUT],
+        Tool::Drawing => vec![tool.name(), "-a", "-w256", "-h256", "-o", menu::ICON, IMAGE],
     };
     if matches!(tool, Tool::Bsdtar | Tool::Dwarfsextract) {
         new_private_folder(out.join("app")).map_err(box_failed)?;

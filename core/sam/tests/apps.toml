@@ -659,11 +659,13 @@ Files this app saved: SAM could not count them
 # An uninstall takes every app, with what an add that was ended left, and the
 # folders SAM made, the list of the person's locations and their presets among them;
 # it asks once, and not where there is no app. The AppImages and the earlier SAM's folders stay.
+# The apps have a logo, so their folders hold all that SAM puts there.
 uninstall = ['''
 format = 1
 ''', '''
 [Desktop Entry]
 Name=App
+Icon=app
 ''', '''
 add App.AppImage; cp App.AppImage Other.AppImage; add Other.AppImage
 "$0" run $app >/dev/null 2>&1; mkdir -p $apps/.adding-1-1/app .local/share/sam/apps/old .config/sam
