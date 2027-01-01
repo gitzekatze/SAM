@@ -375,7 +375,8 @@ fn a_type_1_appimage_unpacks_with_bsdtar() {
 
 // The cleaning pass gives each folder mode 0755 and each file 0755 or 0644,
 // so no setuid, setgid or sticky bit and nothing writable for others
-// stays; it removes a pipe and a socket, and each link that leads out of
+// stays; of two files that may not run, a loader may afterwards and the other
+// one may not; it removes a pipe and a socket, and each link that leads out of
 // the app or round in a loop, also through a link and through a folder the
 // image locked, and keeps each link that stays inside the app or leads to
 // an absolute path, which only a box gives a meaning; past its time limit
@@ -387,7 +388,7 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
     for d in ["a", "locked", "open"] {
         fs::create_dir_all(top.join(d)).unwrap();
     }
-    for (f, mode) in [("run", 0o6777), ("data", 0o666), ("open/note", 0o1600)] {
+    for (f, mode) in [("run", 0o6777), ("data", 0o1666), ("open/ld-x", 0o1666)] {
         fs::write(top.join(f), "x").unwrap();
         fs::set_permissions(top.join(f), Permissions::from_mode(mode)).unwrap();
     }
@@ -443,8 +444,9 @@ fn the_cleaning_pass_keeps_no_special_bit_or_link_out() {
         }
     }
     seen.sort();
-    let want = "a 755,a/again -> up/start,a/up -> ..,abs -> /usr,data 644,locked 755,\
-                missing -> a/none,open 755,open/note 644,open/u -> ..,run 755,start -> a/up/run,\
-                through-abs -> abs/../..";
-    assert_eq!(seen.join(","), want);
+    assert_eq!(
+        seen.join(","),
+        "a 755,a/again -> up/start,a/up -> ..,abs -> /usr,data 644,locked 755,missing -> a/none,\
+         open 755,open/ld-x 755,open/u -> ..,run 755,start -> a/up/run,through-abs -> abs/../.."
+    );
 }

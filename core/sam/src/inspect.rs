@@ -160,7 +160,8 @@ pub fn unquoted(name: &str) -> String {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Facts {
-    // It links X11, needs it (Java) or sets itself to it.
+    // It links X11, needs it (Java, or Avalonia without its part for Wayland) or
+    // sets itself to it.
     pub x11: bool,
     // It can show its windows on Wayland, and does not set itself to X11.
     pub wayland: bool,
@@ -430,8 +431,12 @@ fn facts(app: &Path) -> Facts {
             continue;
         }
         let words = |word: &str| memmem::find(&data, word.as_bytes()).is_some();
-        facts.gpu = facts.gpu || LOADED.into_iter().any(words);
-        sets_x11 = sets_x11 || sets_qt(&data);
+        facts.gpu |= LOADED.into_iter().any(words);
+        // With a variable of its own for Qt's display, as APP_QT_QPA_PLATFORM, and
+        // X11's value it sets Qt to X11 itself, unless that variable says otherwise.
+        // Qt's or GTK's plain variable is no sign: programs that run well on Wayland
+        // hold it and the value too, to ask for the display or for a special case.
+        sets_x11 |= words("_QT_QPA_PLATFORM\0") && words("\0xcb\0");
         if facts.electron {
             let versions = [facts.electron_version, electron_version(&data)];
             facts.electron_version = versions.into_iter().flatten().min();
@@ -441,13 +446,16 @@ fn facts(app: &Path) -> Facts {
     let all = || needed.iter().chain(bundled());
     let any = |list: &[&str]| all().any(|n| list.iter().any(|l| n.starts_with(l)));
     let toolkit = all().find_map(|n| TOOLKITS.iter().find(|t| n.starts_with(t.0)));
+    let electron = facts.electron;
+    // Avalonia draws on X11, unless the app holds its part for Wayland too, and
+    // loads X11 and OpenGL while it runs.
+    let avalonia = named.contains("Avalonia.X11.dll") && !named.contains("Avalonia.Wayland.dll");
     // Qt shows windows through its plugins alone.
     let qt_on_x11 = any(&["libqxcb.so"]) && (sets_x11 || !plugin);
-    let only_x11 = qt_on_x11 || scripts_x11;
-    let electron = facts.electron;
+    let only_x11 = qt_on_x11 || scripts_x11 || avalonia;
     facts.x11 = any(X11) || only_x11 || facts.java || electron;
     facts.wayland = !only_x11 && (any(WAYLAND) || plugin || toolkit.is_some_and(|t| t.1));
-    facts.gpu |= any(GPU) || electron;
+    facts.gpu |= any(GPU) || avalonia || electron;
     facts.sound = any(SOUND) || electron;
     facts.network = any(NETWORK) || electron;
     facts.engine = any(ENGINE) || electron;
@@ -482,18 +490,6 @@ fn start(file: &Path, most: u64) -> Vec<u8> {
     let mut bytes = Vec::new();
     let read = File::open(file).and_then(|f| f.take(most).read_to_end(&mut bytes));
     read.map_or(Vec::new(), |_| bytes)
-}
-
-// Whether the program `data` names a variable of its own for Qt's display,
-// as APP_QT_QPA_PLATFORM: it sets Qt to X11 itself unless that variable
-// says otherwise.
-fn sets_qt(data: &[u8]) -> bool {
-    let own = |b: &u8| b.is_ascii_uppercase() || b.is_ascii_digit() || *b == b'_';
-    memmem::find_iter(data, b"_QT_QPA_PLATFORM\0").any(|at| {
-        // Back to the first byte that no variable's name holds: a zero.
-        let before = data[..at].iter().rposition(|b| !own(b));
-        before.is_some_and(|b| data[b] == 0 && data[b + 1].is_ascii_uppercase())
-    })
 }
 
 // The first two numbers of the first "Electron/N.N.N" in the program `data`.
