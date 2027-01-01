@@ -24,8 +24,9 @@
 // app without facts.
 //
 // Of the libraries and words in the files it looks only for what a
-// permission needs, and for X11 by two names alone, as every other library
-// that shows windows there loads one of the two.
+// permission needs, and for X11 by two names, as every other library that
+// shows windows there loads one of the two, and by Avalonia's parts, which
+// load them only while the app runs.
 //
 // It reads the start scripts, among them each file at the app's top that
 // begins as a script, then goes through the files by their paths, sorted, and
@@ -460,7 +461,8 @@ fn facts(app: &Path) -> Facts {
     let toolkit = all().find_map(|n| TOOLKITS.iter().find(|t| n.starts_with(t.0)));
     // Avalonia draws on X11, unless the app holds its part for Wayland too, and
     // loads X11 and OpenGL while it runs. In an app built on Electron only a helper
-    // does, such as Git's for passwords.
+    // does, such as Git's for passwords, and one that just holds Chromium gets X11
+    // without this.
     let avalonia =
         !electron && named.contains("Avalonia.X11.dll") && !named.contains("Avalonia.Wayland.dll");
     // Qt shows windows through its plugins alone.
