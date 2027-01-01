@@ -318,7 +318,7 @@ type Other = (String, Option<PathBuf>);
 fn hide(host: &Host, id: &AppId, others: &mut Vec<Other>) -> Option<String> {
     let app = id.folder(host.home());
     let may = |other: &Other| other.1.is_none() || apps::hides(&app) > 1;
-    others.iter().find(|other| may(other))?;
+    others.iter().any(may).then_some(())?;
     let _held = run::locked(host.runtime(), id, Some("")).ok()?;
     fs::metadata(file(&host.data, id)).ok()?;
     let appimage = Record::read(host.home(), id).ok()?.appimage;

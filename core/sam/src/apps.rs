@@ -103,10 +103,9 @@ pub(crate) const HIDES: Choices = &[
 pub(crate) fn hides(app: &Path) -> usize {
     let at = app.join("hidden");
     if at.is_file() {
-        0
-    } else {
-        1 + at.join(HIDES[2].0).exists() as usize
+        return 0;
     }
+    1 + at.join("versions").exists() as usize
 }
 
 // What "like" names for the way back to what SAM proposed for the app. No app has this
@@ -1907,7 +1906,7 @@ pub fn set(
                 return replace(&hidden, "");
             }
             let _ = fs::remove_file(&hidden);
-            if to == HIDES[2].0 {
+            if to == "versions" {
                 // Where that fails, so does the file in it.
                 let _ = crate::private_folders(&hidden);
                 replace(&hidden.join(to), "")?;

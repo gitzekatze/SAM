@@ -674,10 +674,12 @@ agree("Allow")
 see(BACK)
 
 # Below the switch for the menu entries of others the person chooses whose entries those are.
-# After that the page is as SAM has it, also with the marks that Undo brought back.
+# SAM says again which one it cannot hide: the one that starts the file by a shell. After
+# that the page is as SAM has it, also with the marks that Undo brought back.
 go("This AppImage")
 key("Right space")
-time.sleep(1)  # More than SAM takes to store it and to build the page anew.
+answer("Close", "Return")
+time.sleep(1)  # More than SAM takes to build the page anew.
 at("Other versions too")
 page("appimage-calm-1")
 
