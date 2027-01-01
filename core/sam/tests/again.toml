@@ -794,7 +794,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam
 # it names the part that it shows or its size alone. Each new version brings its logo to
 # the same place, also the largest that SAM takes. Of a PNG that holds no picture the lock
 # alone is drawn. A version without a logo leaves the last one there, as the entry still
-# names it. An entry that SAM writes for that version has the general icon.
+# names it, and so does an entry that SAM writes anew for that version.
 lock = ['''
 format = 1
 ''', '''
@@ -867,7 +867,8 @@ png 256 256
 .....##.
 menu.png
 as before
-application-x-executable
+menu.png
+as before
 ''']
 
 # What an SVG asks for beyond its own text is not drawn: no picture of the person's that
