@@ -51,10 +51,10 @@ signs the releases has it, on their own computer.
    program of the same person can use it. `gpgconf --reload gpg-agent` makes a
    running agent read the file again.
 3. On GitHub, rules let only the maintainer's account create, move or delete a
-   tag that begins with `v`. Each of them needs two patterns, `v*` and
-   `v*/**/*`, as the first alone leaves out names with a slash. The environment
-   `github-pages` accepts the tags `v*` and nothing else, and release
-   immutability is switched on.
+   tag that begins with `v`. Each rule needs two patterns, `v*` and `v*/**/*`, as
+   the first alone leaves out names with a slash. The environment `github-pages`
+   accepts the tags `v*` and nothing else, and release immutability is switched
+   on.
 
 ## Each release
 
