@@ -1256,7 +1256,8 @@ rm $menu/odd.desktop; put $menu/own "Exec=$image"; sums >before
 turn versions | brief; "$0" info $app | grep -A 1 '^    Hide'
 put $menu/later "Exec=$old"; "$0" info $app | grep '^    The menu' | brief; add | brief
 put $menu/since "Exec=$old"; turn versions | brief
-turn true | brief; "$0" --json set $app menu.hide_others=versions | grep -o '"undo":[^]]*]'
+turn true | brief
+"$0" --json set $app menu.hide_others=versions 2>/dev/null | grep -o '"undo":[^]]*]'
 turn off; turn versions | brief; turn off; rm $menu/later.desktop $menu/since.desktop; same
 echo "SAM is done"; timeout 5 cat bin/app-3.AppImage; wait
 ''', '''
