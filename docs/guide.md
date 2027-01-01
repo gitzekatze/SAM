@@ -119,7 +119,8 @@ After your yes, SAM gives the app
 - a name for commands, its ID, such as `appimage-example-1`;
 - a home folder of its own, where it keeps its settings and logins. It never
   sees your real one;
-- an entry in your application menu, which says "sandboxed by SAM".
+- an entry in your application menu, whose name ends with "(SAM)", for example
+  "Example (SAM)".
 
 Keep the AppImage or delete it, as you like: the app runs from the unpacked
 copy.
