@@ -16,7 +16,7 @@ Build-Depends: debhelper-compat (= 13), cargo (>= 1.92), libadwaita-1-dev, libse
 # findutils.
 Package: sam-jail
 Architecture: amd64 arm64
-Depends: ${shlibs:Depends}, ${misc:Depends}, ${sam:Depends}, libarchive-tools, squashfs-tools, systemd
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${sam:Depends}, libarchive-tools, librsvg2-bin, squashfs-tools, systemd
 # For the file manager, which then offers SAM for AppImages, and for sound.
 Recommends: desktop-file-utils, pipewire-pulse
 Description: runs AppImages in a sandbox with only the permissions you allow
