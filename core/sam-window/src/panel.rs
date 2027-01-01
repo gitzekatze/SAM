@@ -353,7 +353,7 @@ impl List<'_> {
         let mut signs: Vec<_> = shown.map(sign).collect();
         signs.extend(all.iter().any(|one| one.changed).then_some(Sign::Changed));
         page.add(&legend(&signs));
-        self.rest(page);
+        self.rest(page, &columns);
         columns.follow(page);
         (top, risky)
     }
@@ -517,7 +517,8 @@ impl List<'_> {
         Some(switch.upcast())
     }
 
-    // What the app may do in a folder, only while that is on.
+    // Which of its values a setting with several has, only while it is on: what the app may
+    // do in a folder, and whose menu entries SAM hides.
     fn ways(&self, one: &Row, columns: &Columns) -> Option<gtk::Widget> {
         let ways = one.choices.get(1..).filter(|ways| ways.len() > 1)?;
         ways.iter().find(|way| way.value == one.value)?;
@@ -530,8 +531,7 @@ impl List<'_> {
             both.add(way.build());
         }
         both.set_active_name(Some(&one.value));
-        let says = format!("{}: what the app may do there", one.title);
-        ask::call(&both, &says);
+        ask::call(&both, &one.title);
         columns.below(TINY, &both, &[("orientation", &DOWN)]);
         let set = self.does(one, "ways");
         both.connect_active_name_notify(move |both| {
@@ -667,7 +667,7 @@ impl List<'_> {
 
     // Adds what is no permission: what the app may always do, the presets, and whether
     // SAM hides the menu entries of others.
-    fn rest(&self, page: &Page) {
+    fn rest(&self, page: &Page, columns: &Columns) {
         let rows = self.settings.rows.iter().filter(|one| one.area.is_empty());
         let (sets, says): (Vec<_>, Vec<_>) = rows.partition(|one| !one.choices.is_empty());
         if !says.is_empty() {
@@ -693,6 +693,12 @@ impl List<'_> {
                 switch.reset_relation(gtk::AccessibleRelation::DescribedBy);
                 (self.each)(&switch);
                 group.add(&row);
+                if let Some(ways) = self.ways(one, columns) {
+                    ways.set_widget_name(&named("ways", &one.key));
+                    ways.set_margin_top(6);
+                    (self.each)(&ways);
+                    group.add(&ways);
+                }
             } else {
                 group.add(&ask::row(&one.title, &stranger(one)));
             }

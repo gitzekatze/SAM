@@ -309,8 +309,8 @@ Your computer
 {open}        "engine.nested_sandboxes" (off, true), if on: [Some access] build sandboxes, with more of the kernel in reach
 {closed}        "engine.nested_sandboxes" (off, true), if on: [Think twice] build sandboxes, with more of the kernel in reach, which this system refuses an app without SAM
 Menu Entries
-    Hide other menu entries for this AppImage: true
-        "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
+    Hide other menu entries of this app: true
+        "menu.hide_others" (off, true, versions): SAM looks for them when you add the app and when you turn this on, also again
 Always
     Its AppImage: [Harmless] read its AppImage, "{root}/page/App.AppImage"
 Change one with `sam-jail set appimage-app-1 KEY=VALUE`. The key folder:PATH with read-only or read-write adds the folder PATH, and with remove takes it off this list. The key launch.arguments takes options for each start, and variable:NAME the value of the variable NAME.
@@ -3689,14 +3689,14 @@ sam-jail: there is no folder "/one" that SAM could take away
 sam-jail: there is no folder "/one" that SAM could take away
 sam-jail: "~/Work" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work
 sam-jail: "one" is not the full path of a folder. Write all of it, such as folder:/home/NAME/Work
-sam-jail: "menu.hide_others" can be one of these: off, true; not "yes"
+sam-jail: "menu.hide_others" can be one of these: off, true, versions; not "yes"
 sam-jail: the permissions file names the variable "a-", but it needs a name of letters, digits and "_", no digit f
 sam-jail: the permissions file names the variable "1a", but it needs a name of letters, digits and "_", no digit f
 sam-jail: the variable "A" needs a value. An empty one takes a variable away, but the app has none of that name
 sam-jail: the variable "" needs a value. An empty one takes a variable away, but the app has none of that name
 sam-jail: "desktop.sound" can be one of these: off, true; not "loud"
 format=1
-    Hide other menu entries for this AppImage: true
+    Hide other menu entries of this app: true
 sam-jail: SAM does not know this command, or one of its arguments.
 sam-jail: SAM has no app appimage-none-1
 ''']

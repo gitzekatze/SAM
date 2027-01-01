@@ -8,11 +8,11 @@
 #
 # `put` writes an entry of another program's. `turn` sets whether SAM hides such
 # entries. `brief` keeps of what SAM says of them only their names, and whether
-# SAM hid them, only names them, says that they are back, or cannot bring one
-# back, with why and the file that it may have kept of it. `sums` lists them all,
-# each with its mode and checksum, and `same` compares that with the file
-# `before`, and that no kept file is left. `offers` asks GLib, by whose rules
-# desktops go, which it offers.
+# SAM hid them, only names them, names one that starts maybe another version, with the
+# name of that file, says that they are back, or cannot bring one back, with why and
+# the file that it may have kept of it. `sums` lists them all, each with its mode and
+# checksum, and `same` compares that with the file `before`, and that no kept file is
+# left. `offers` asks GLib, by whose rules desktops go, which it offers.
 #
 # `files` turns the switch for the files that the person opens with the app, and
 # `shows` tells what the entry then says of them, and what the desktop's list does.
@@ -32,7 +32,8 @@ turn() { "$0" set $app menu.hide_others=$1 2>&1; }
 brief() {
     sed -e 's/.*SAM hid what would.* box: \(.*\)[.] With it goes.*/hid \1/' \
         -e 's/.*entry \(".*"\) starts this.*/names \1/' \
-        -e "s/.*may start the AppImage without SAM's box again: /back /" \
+        -e 's/.*entry \(".*"\) starts \(".*"\) without.*/maybe \1: \2/' \
+        -e "s/.*may start the app without SAM's box again: /back /" \
         -e 's/.*bring back \(".*"\): \(.*\)[.] If you.* rename \(".*"\) to.*/stays \1, kept \3: \2/' \
         -e 's|"[^"]*/\([^/"]*\)"|\1|g' -e 's/[.]desktop//g'
 }
@@ -607,12 +608,12 @@ the desktop offers it
 # path in either kind of quotes, with an escaped space, as an argument, in a
 # shell's command, in a further action or only in TryExec, through a link, also
 # one with a "%" in its name, which an entry doubles, out of the menu, and
-# hidden by a line that does not count, here below an indented header too. It
-# names none that is hidden, by itself or by the person's file of the same
-# name; that starts another file, whose path only begins or ends like the
-# AppImage's, also one that is gone; that starts the AppImage through SAM; or
-# that is no entry. The reply names them too, for an add by a link and with the
-# settings elsewhere, and says that those are all: that app has the setting on,
+# hidden by a line that does not count, here below an indented header too. Two
+# copies, whose paths only begin or end like the AppImage's, it names as maybe
+# another version. It names none that is hidden, by itself or by the person's file of
+# the same name; that starts a file that is gone; that starts the AppImage through SAM;
+# or that is no entry. The reply names them too, but no copy, for an add by a link and
+# with the settings elsewhere, and says that those are all: that app has the setting on,
 # but its AppImage is the link, which none of them names, so SAM hides none. An
 # app added again ends the same way, the warnings and the reply. What the app
 # may do (info, in both forms) and a review name them too, but none once the
@@ -658,7 +659,8 @@ put $menu/sam "Exec=/usr/bin/sam-jail open $app %F" 'TryExec=/usr/bin/sam-jail'
 put $login/off "Exec=\"$image\"" 'Hidden=true'
 cp $menu/double.desktop $menu/note.txt; cp $menu/double.desktop $login/note.txt
 
-add >said; head -n 1 said; sed 's/.*an other.\(.*\)" starts this AppImage without SAM.*/\1/' said
+add >said; head -n 1 said; sed -e 's/.*an other.\(.*\)" starts this AppImage without SAM.*/\1/' \
+    -e 's/.*an other.\(.*\)" starts "/\1 starts "/' said
 rm -r $menu $login; export XDG_CONFIG_HOME="$PWD/set"; mkdir -p set/autostart
 put set/autostart/app "Exec=\"$image\""
 "$0" --json add link $yes 2>/dev/null |
@@ -674,15 +676,17 @@ echo "format = 2" >.local/share/sam-jail/apps/$app/record.toml
 "$0" review $app --yes 2>&1 | grep -o -e 'use that one again' -e 'remove the app'
 ''', '''
 SAM changed the settings of appimage-app-1
-sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(SAM)"
+sam-jail: The menu or autostart entry "{root}/an other/.config/autostart/double.desktop" starts this AppImage without SAM's box; delete that entry, or switch it off with the line Hidden=true. SAM's own entry is marked "(SAM)"
 .config/autostart/double.desktop
 .local/share/applications/action.desktop
 .local/share/applications/argument.desktop
+.local/share/applications/copy.desktop starts "{root}/an other/copy{root}/an other/App.AppImage" without SAM's box, by its name maybe another version of this app. If it is one, delete that entry, or switch it off with the line Hidden=true. If it can, SAM hides it each time you set "Hide other menu entries of this app" to "Other versions too" (menu.hide_others=versions)
 .local/share/applications/double.desktop
 .local/share/applications/env.desktop
 .local/share/applications/escaped.desktop
 .local/share/applications/indented.desktop
 .local/share/applications/link.desktop
+.local/share/applications/old.desktop starts "{root}/an other/App.AppImage old" without SAM's box, by its name maybe another version of this app. If it is one, delete that entry, or switch it off with the line Hidden=true. If it can, SAM hides it each time you set "Hide other menu entries of this app" to "Other versions too" (menu.hide_others=versions)
 sys/applications/paint.desktop
 .local/share/applications/percent.desktop
 .local/share/applications/quiet.desktop
@@ -744,16 +748,16 @@ rm $menu/slow.desktop; anew; for i in $(seq 40); do put $menu/c$i "$run"; done
 add >said; grep 'SAM hid' said | grep -o '[.]desktop"' | wc -l; grep -c 'starts this AppImage' said
 grep through said
 ''', '''
-sam-jail: SAM hid what would start this AppImage without SAM's box: "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop", "{root}/hostile/.local/share/applications/z.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries for this AppImage" (menu.hide_others)
-sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete it, or switch it off with the line Hidden=true. SAM's own entry is marked "(SAM)"
+sam-jail: SAM hid what would start this app without SAM's box: "{root}/hostile/.local/share/applications/a\nsam-jail: no entry starts this app\u{1b}[2J.desktop", "{root}/hostile/.local/share/applications/z.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries of this app" (menu.hide_others)
+sam-jail: The menu or autostart entry "{root}/hostile/.local/share/applications/b�.desktop" starts this AppImage without SAM's box; delete that entry, or switch it off with the line Hidden=true. SAM's own entry is marked "(SAM)"
 "other_entries":["{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":true
 "other_entries":["{root}/hostile/.local/share/applications/b�.desktop"],"other_entries_all":false
-sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
+sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this app without its box
 free to start
 1
 19
 1
-sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this AppImage without its box
+sam-jail: SAM did not get through every menu and autostart entry, so more of them may start this app without its box
 ''']
 
 # What SAM hides, and that it all comes back. The home's name holds a space. Two
@@ -804,7 +808,7 @@ turn true | brief; offers; "$0" remove $app --yes; same
 add | brief; "$0" uninstall --yes 2>&1 >/dev/null | brief; same; offers
 ''', '''
 offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.desktop
-sam-jail: SAM hid what would start this AppImage without SAM's box: "{root}/hides it/.config/autostart/login.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/sys/applications/system.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries for this AppImage" (menu.hide_others)
+sam-jail: SAM hid what would start this app without SAM's box: "{root}/hides it/.config/autostart/login.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/sys/applications/system.desktop". With it goes what only it did, such as a start at login, links that it opened or arguments of its own. To bring it back, turn off "Hide other menu entries of this app" (menu.hide_others)
 offers
 appimagekit_0-App.sam-appimage-app-1-1
 gearlever_app.sam-appimage-app-1-2
@@ -818,20 +822,20 @@ Type=Application
 Name=Hidden by SAM
 Hidden=true
 X-SAM-Hidden-For=appimage-app-1
-    Hide other menu entries for this AppImage: true
-        "menu.hide_others" (off, true): SAM looks for them when you add the app and when you turn this on, also again
+    Hide other menu entries of this app: true
+        "menu.hide_others" (off, true, versions): SAM looks for them when you add the app and when you turn this on, also again
 "others":[]
 opens
 SAM changed the settings of appimage-app-1
 as before
 offers appimagekit_0-App.desktop gearlever_app.desktop odd.desktop system.desktop
 opens gearlever_app.desktop
-    Hide other menu entries for this AppImage: off
-        "menu.hide_others" (off, true), if on: SAM looks for them when you add the app and when you turn this on, also again
+    Hide other menu entries of this app: off
+        "menu.hide_others" (off, true, versions), if on: SAM looks for them when you add the app and when you turn this on, also again
 hid login, appimagekit_0-App, gearlever_app, odd, system
 SAM changed the settings of appimage-app-1
 offers
-sam-jail: These menu or autostart entries may start the AppImage without SAM's box again: "system.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.config/autostart/login.desktop"
+sam-jail: These menu or autostart entries may start the app without SAM's box again: "system.desktop", "{root}/hides it/.local/share/applications/odd.desktop", "{root}/hides it/.local/share/applications/gearlever_app.desktop", "{root}/hides it/.local/share/applications/appimagekit_0-App.desktop", "{root}/hides it/.config/autostart/login.desktop"
 SAM removed the app appimage-app-1
 as before
 hid login, appimagekit_0-App, gearlever_app, odd, system
@@ -887,7 +891,7 @@ SAM changed the settings of appimage-app-1
 hid other
 SAM changed the settings of appimage-two-1
 other.sam-appimage-two-1-0
-sam-jail: What was changed since stays as it is: "Hide other menu entries for this AppImage"
+sam-jail: What was changed since stays as it is: "Hide other menu entries of this app"
 
 back other
 SAM removed the app appimage-two-1 and kept what it saved
@@ -910,7 +914,8 @@ SAM leaves out appimage-two-1: SAM hides no menu entries for an app that you rem
 # Turning the setting on hides the last once SAM may write, and names the others
 # again. It hides none where SAM's own entry of the app is gone, as the menu
 # would then have no entry of the app at all. Last, a path with a space that no
-# quotes hold is another program and its argument by the desktop's rules.
+# quotes hold is another program and its argument by the desktop's rules. That
+# AppImage is a copy, for whose app all the others start maybe another version.
 left = ['''
 format = 1
 ''', '''
@@ -935,7 +940,7 @@ add | brief; chmod u+w $login; same
 turn true | brief; turn off; same
 rm $entry; turn true | brief | grep locked; same
 mkdir 'a b'; cp App.AppImage 'a b'; put $menu/blank "Exec=$PWD/a b/App.AppImage"
-add 'a b/App.AppImage' | brief
+add 'a b/App.AppImage' | brief | sed 's/^maybe .*: /maybe /' | uniq -c | sed 's/^ *//'
 ''', '''
 names locked
 names action
@@ -969,7 +974,9 @@ SAM changed the settings of appimage-app-1
 as before
 names locked
 as before
-names blank
+3 maybe App.AppImage
+1 names blank
+10 maybe App.AppImage
 ''']
 
 # SAM's own entries, whose command the person changed to the bare AppImage. SAM
@@ -1144,7 +1151,7 @@ SAM changed the settings of appimage-app-1
 stays system, kept system.sam-appimage-app-1-2: Permission denied (os error 13)
 stays own, kept own.sam-appimage-app-1-1: Permission denied (os error 13)
 SAM changed the settings of appimage-app-1
-    Hide other menu entries for this AppImage: off
+    Hide other menu entries of this app: off
 as before
 hid own
 SAM changed the settings of appimage-app-1
@@ -1175,7 +1182,7 @@ keep() { "$0" remove $app --keep-data 2>&1 | brief; }
 again() { "$0" add App.AppImage --for $app $yes 2>&1 >/dev/null | grep entr | brief; }
 notes=.local/share/sam-jail/apps/$app/hidden logs=.local/state/sam-jail/logs
 mkdir -p $menu $login $system; put $menu/own "Exec=$image"; put $login/own "Exec=$image"
-sums >before; add | brief; keep; ls ${notes%/*} | grep hidden; same; turn true; same
+sums >before; add | brief; keep; turn true; turn versions; ls ${notes%/*} | grep hidden; same
 for page in info review; do
     "$0" $page $app 2>&1 </dev/null | grep -c -e 'starts this AppImage' -e 'Hide other'
 done
@@ -1186,7 +1193,7 @@ again; turn off; keep; stat -c %F $notes; again; same
 hid own, own
 back own, own
 SAM removed the app appimage-app-1 and kept what it saved
-as before
+sam-jail: SAM hides no menu entries for an app that you removed. Add its AppImage again first
 sam-jail: SAM hides no menu entries for an app that you removed. Add its AppImage again first
 as before
 0
@@ -1206,4 +1213,185 @@ regular empty file
 names own
 names own
 as before
+''']
+
+# Entries that start another file, whose name gives the same app. SAM hides none of
+# them by itself, and names each with its file, which is not the app's own AppImage:
+# one in the menu, one at the login, one of the system, one that leads there through a
+# link, and one that starts another program too. Of "pair", which hands its file another
+# one like it, SAM names the first. A file's name can hold a line of its own, as "odd" has
+# it, and SAM says it in one line. It names neither "program", whose file of the very same
+# name is no AppImage, nor "calls", whose AppImage has another file name and only calls
+# itself like the app, as its entry does, nor "pipe", whose file is a pipe. That it does
+# not even open: whoever writes to it waits until the row itself reads from it.
+#
+# Where SAM may hide none, it does not even make its folder for them. Once the person
+# chooses the other versions, it hides what it can, but leaves the one with the link and
+# the one that starts more. What comes later it names, and hides at the next add, or once
+# the person chooses the same again. With less again all are back but the one that starts
+# the app's own AppImage. The words of `undo` lead back to that, too. Off brings back all,
+# and from there the person can choose the other versions at once.
+versions = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+export XDG_DATA_DIRS="$PWD/sys"; mkdir -p $menu $login $system old new bin
+cp App.AppImage old/App-1.0.AppImage; cp App.AppImage new/app_2.AppImage
+cp App.AppImage Other.AppImage; cp /bin/true bin/App-1.0.AppImage; ln -s old link
+old=$PWD/old/App-1.0.AppImage new=$PWD/new/app_2.AppImage
+put $menu/old "Exec=$old %U"; put $login/login "Exec=$old"; put $system/new "Exec=$new"
+put $menu/linked "Exec=$PWD/link/App-1.0.AppImage"
+put $menu/more "Exec=$old" '[Desktop Action new]' 'Exec=/bin/true'
+put $menu/pair "Exec=$old --beside $new"
+odd=$(printf 'old/App-2\nsam-jail: no entry starts it\033[2J.AppImage')
+cp App.AppImage "$odd"; ln -s "$odd" odd; put $menu/odd "Exec=$PWD/odd"
+put $menu/program 'Name=App' "Exec=$PWD/bin/App-1.0.AppImage"
+put $menu/calls 'Name=App' 'StartupWMClass=App' "Exec=$PWD/Other.AppImage"
+mkfifo bin/app-3.AppImage; put $menu/pipe "Exec=$PWD/bin/app-3.AppImage"
+{ : >bin/app-3.AppImage; echo "the pipe was opened"; } &
+sums >before; add | brief; ls .local/share/sam-jail/apps/$app | grep hidden; same
+rm $menu/odd.desktop; put $menu/own "Exec=$image"; sums >before
+turn versions | brief; "$0" info $app | grep -A 1 '^    Hide'
+put $menu/later "Exec=$old"; "$0" info $app | grep '^    The menu' | brief; add | brief
+put $menu/since "Exec=$old"; turn versions | brief
+turn true | brief
+"$0" --json set $app menu.hide_others=versions 2>/dev/null | grep -o '"undo":[^]]*]'
+turn off; turn versions | brief; turn off; rm $menu/later.desktop $menu/since.desktop; same
+echo "SAM is done"; timeout 5 cat bin/app-3.AppImage; wait
+''', '''
+maybe login: App-1.0.AppImage
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+maybe new: app_2.AppImage
+maybe odd: App-2\nsam-jail: no entry starts it\u{1b}[2J.AppImage
+maybe old: App-1.0.AppImage
+maybe pair: App-1.0.AppImage
+as before
+hid login, new, old, own, pair
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
+    Hide other menu entries of this app: versions
+        "menu.hide_others" (off, true, versions): SAM looks for them when you add the app and when you turn this on, also again
+maybe later: App-1.0.AppImage
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+hid later
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+hid since
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
+hid own
+maybe login: App-1.0.AppImage
+maybe later: App-1.0.AppImage
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+maybe new: app_2.AppImage
+maybe old: App-1.0.AppImage
+maybe pair: App-1.0.AppImage
+maybe since: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
+"undo":["appimage-app-1","menu.hide_others=true"]
+SAM changed the settings of appimage-app-1
+hid login, later, new, old, own, pair, since
+maybe linked: App-1.0.AppImage
+maybe more: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-1
+as before
+SAM is done
+the pipe was opened
+''']
+
+# The choice for the other versions holds for the app that SAM has, and no longer: a
+# remove brings all back, with or without what the app saved, and after the next add
+# SAM hides only what starts the app's own AppImage, until the person chooses again.
+# They can do that also where the app's own AppImage is gone, and SAM still names the
+# others then. Of what it hid, the other program wrote "old" anew meanwhile, and the
+# person changed SAM's file that covers "new": with less again both stay as they are,
+# SAM names what it kept, and "login" is back.
+versions-again = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+export XDG_DATA_DIRS="$PWD/sys"; mkdir -p $menu $login $system old
+cp App.AppImage old/App-1.0.AppImage; old=$PWD/old/App-1.0.AppImage
+put $menu/old "Exec=$old"; put $login/login "Exec=$old"; put $system/new "Exec=$old"
+put $menu/own "Exec=$image"; sums >before; add | brief; turn versions | brief
+"$0" remove $app --yes 2>&1 | brief; same; add | brief; turn versions | brief
+"$0" remove $app --keep-data 2>&1 | brief; same
+"$0" add App.AppImage --for $app $yes 2>&1 >/dev/null | grep entr | brief
+echo; rm App.AppImage; "$0" info $app | grep '^    The menu' | brief; turn versions | brief
+put $menu/old 'Name=Mine' 'Exec=/bin/true'; echo X-Tool=1 >>$menu/new.desktop
+turn true | brief; grep ^Name= $menu/old.desktop; LC_ALL=C ls $menu | grep '[.]sam-'
+''', '''
+hid own
+maybe login: App-1.0.AppImage
+maybe new: App-1.0.AppImage
+maybe old: App-1.0.AppImage
+hid login, new, old
+SAM changed the settings of appimage-app-1
+back old, "new", login, own
+SAM removed the app appimage-app-1
+as before
+hid own
+maybe login: App-1.0.AppImage
+maybe new: App-1.0.AppImage
+maybe old: App-1.0.AppImage
+hid login, new, old
+SAM changed the settings of appimage-app-1
+back old, "new", login, own
+SAM removed the app appimage-app-1 and kept what it saved
+as before
+hid own
+maybe login: App-1.0.AppImage
+maybe new: App-1.0.AppImage
+maybe old: App-1.0.AppImage
+
+maybe login: App-1.0.AppImage
+maybe new: App-1.0.AppImage
+maybe old: App-1.0.AppImage
+hid login, new, old
+SAM changed the settings of appimage-app-1
+stays old, kept old.sam-appimage-app-1-3: File exists (os error 17)
+stays new, kept new.sam-appimage-app-1-2: it was changed
+maybe login: App-1.0.AppImage
+SAM changed the settings of appimage-app-1
+Name=Mine
+old.sam-appimage-app-1-3
+''']
+
+# Two apps of SAM's whose files have the same name but for the version. Each hides what
+# starts its own AppImage. Where the person has the second app show that, and chose the
+# other versions for the first one, the first hides it, and the second no longer names
+# it. It is back once the first goes.
+two-versions = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+''', '''
+two=appimage-app-2; mkdir -p $menu $login $system old; cp App.AppImage old/App-1.0.AppImage
+put $menu/old "Exec=$PWD/old/App-1.0.AppImage"; sums >before
+add | brief; add old/App-1.0.AppImage | brief; turn versions | brief
+"$0" set $two menu.hide_others=off; turn versions | brief
+named() { "$0" info $two | grep '^    The menu' | brief; }
+named; "$0" remove $app --yes 2>&1 | brief; same; named
+''', '''
+maybe old: App-1.0.AppImage
+hid old
+SAM changed the settings of appimage-app-1
+SAM changed the settings of appimage-app-2
+hid old
+SAM changed the settings of appimage-app-1
+back old
+SAM removed the app appimage-app-1
+as before
+names old
 ''']

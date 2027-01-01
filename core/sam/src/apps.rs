@@ -93,6 +93,20 @@ const LEVELS: Choices = &[
 // permission and not in the permissions file: the app's folder holds it, and
 // put() only takes its values.
 pub(crate) const HIDE: &str = "menu.hide_others";
+pub(crate) const HIDES: Choices = &[
+    ("off", "Off"),
+    ("true", "This AppImage"),
+    ("versions", "Other versions too"),
+];
+
+// Which of these the app with the folder `app` has.
+pub(crate) fn hides(app: &Path) -> usize {
+    let at = app.join("hidden");
+    if at.is_file() {
+        return 0;
+    }
+    1 + at.join("versions").exists() as usize
+}
 
 // What "like" names for the way back to what SAM proposed for the app. No app has this
 // ID, as an add makes each (intake.rs).
@@ -284,9 +298,9 @@ const SETTINGS: [Row<'static>; 25] = [
     ),
     (
         HIDE,
-        "Hide other menu entries for this AppImage",
+        "Hide other menu entries of this app",
         "Entries of other programs that start it without a sandbox, from the menu or at login.",
-        ON,
+        HIDES,
         true,
         false,
     ),
@@ -456,7 +470,7 @@ fn app(home: &Path, runtime: &Path, id: &AppId) -> Value {
 }
 
 // All an app's page shows of the app `id`: what the list says of it; what SAM
-// tells of the entries of others that start its AppImage (menu::others), for
+// tells of the entries of others that start it past SAM (menu::others), for
 // which each call reads the menu's entries; and its settings (tell()): the rows,
 // one for each thing it may always do and for each setting, on or off. An app
 // whose files SAM cannot read has no rows, and one that was removed (`removed`) neither
@@ -475,8 +489,7 @@ pub fn info(host: &Host, id: &str) -> Result<Value, Error> {
 // The rows of the app `id` alone, with its record `r` and its `permissions`.
 fn own(host: &Host, id: &AppId, r: &Record, permissions: &Permissions) -> Vec<Value> {
     let always = always(&r.appimage, r.x86_32);
-    let shows = id.folder(host.home()).join("hidden").is_file();
-    let hides = (!r.removed).then_some(!shows);
+    let hides = (!r.removed).then(|| hides(&id.folder(host.home())));
     let proposed = (&r.proposed[..], &r.changed);
     rows(host, always, &r.granted, permissions, proposed, hides)
 }
@@ -755,7 +768,7 @@ pub fn changed(
 // highest `rating` of them all, by the places where they lead. All of these are empty
 // where there is nothing to say.
 //
-// `hides` is whether HIDE is on. It gives the app nothing, so its row has no
+// `hides` is which value HIDE has. It gives the app nothing, so its row has no
 // rating and no proposal; a new app has no such row yet, and a removed one none
 // any more. So it is with the row that adds all visible folders.
 fn rows(
@@ -764,7 +777,7 @@ fn rows(
     led: &[String],
     permissions: &Permissions,
     (proposed, marks): (&str, &BTreeSet<String>),
-    hides: Option<bool>,
+    hides: Option<usize>,
 ) -> Vec<Value> {
     let followed = host.followed(true);
     let host = followed.as_ref().unwrap_or(host);
@@ -883,7 +896,7 @@ fn rows(
     for (key, title, line, choices, ..) in SETTINGS {
         let at = match (key, hides) {
             (HIDE, None) => continue,
-            (HIDE, Some(on)) => on as usize,
+            (HIDE, Some(at)) => at,
             _ => value(permissions, key, choices),
         };
         rows.push(setting((key, title, line, choices), at));
@@ -1026,7 +1039,7 @@ fn now(app: &Path, permissions: &Permissions, changes: &[(String, &str)]) -> BTr
     let has = |(key, _): &(String, _)| {
         let mut starts = permissions.launch.starts();
         let to = match &key[..] {
-            HIDE => ON[usize::from(!app.join("hidden").is_file())].0,
+            HIDE => HIDES[hides(app)].0,
             text if takes_text(text) => starts.find(|s| s.0 == text).map_or("", |s| s.1),
             _ => match key.strip_prefix("folder:").map(Path::new) {
                 Some(path) => {
@@ -1737,7 +1750,7 @@ pub fn set(
                 change.asks |= change.fails || like && !change.may.is_empty();
                 record.granted = mem::take(&mut change.places);
                 let hide = changes.iter().rfind(|c| c.0 == HIDE).map(|c| c.1);
-                if record.removed && hide == Some("true") {
+                if record.removed && hide.is_some_and(|to| to != "off") {
                     return Err(failed(
                         "SAM hides no menu entries for an app that you removed. Add its AppImage \
                          again first",
@@ -1880,14 +1893,23 @@ pub fn set(
             if change.files.is_some() {
                 tell.extend(menu::turn(&host.data, id, change.files));
             }
-            if *hide == Some("off") {
+            let Some(to) = *hide else {
+                return Ok(());
+            };
+            // With less than before all comes back, and SAM hides anew what it still may.
+            if to == "off" || to == "true" && hides(&app) == 2 {
                 // The person asked for just that, so SAM names only what stays.
                 tell.extend(menu::shown(home, id, |_| ()));
                 let _ = fs::remove_dir_all(&hidden);
+            }
+            if to == "off" {
                 return replace(&hidden, "");
             }
-            if hide.is_some() {
-                let _ = fs::remove_file(&hidden);
+            let _ = fs::remove_file(&hidden);
+            if to == "versions" {
+                // Where that fails, so does the file in it.
+                let _ = crate::private_folders(&hidden);
+                replace(&hidden.join(to), "")?;
             }
             Ok(())
         };
@@ -2022,7 +2044,7 @@ fn found(home: &Path) -> (Vec<Value>, &'static str) {
 
 // The file `at` as it is, if it is an AppImage, or why SAM takes it for none. SAM
 // reads from no other kind of file, such as a device.
-fn seen(at: &Path) -> Result<fs::Metadata, Error> {
+pub(crate) fn seen(at: &Path) -> Result<fs::Metadata, Error> {
     let flags = libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW;
     let opened = open_read_only(at, flags).ok();
     let m = opened.as_ref().and_then(|opened| opened.metadata().ok());
@@ -2035,14 +2057,13 @@ fn seen(at: &Path) -> Result<fs::Metadata, Error> {
 // Hands each file at `place` to `send`: the file itself, or those in the folder
 // and below it, or where it is empty all that the entries of the menu and the
 // login start, but none where the settings are such that SAM starts no app
-// (Host::new). An entry may name anything, such as a device, which SAM must not
-// even open. The place is an absolute path, so the tool takes it for no option.
+// (Host::new). The place is an absolute path, so the tool takes it for no option.
 fn look(place: PathBuf, send: impl Fn(PathBuf)) {
     if place.as_os_str().is_empty() {
         let host = Host::new(session_var);
         let entries = host.iter().flat_map(menu::all);
         let files = entries.flat_map(|at| menu::starts(&at, 0..10_000));
-        return files.filter(|at| at.is_file()).for_each(send);
+        return files.for_each(send);
     }
     let find = Command::new("/usr/bin/timeout")
         .args(["2", "/usr/bin/find", "-H"])

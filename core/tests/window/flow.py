@@ -672,7 +672,18 @@ assert not marked("appimage-calm-1")
 press("Undo")
 agree("Allow")
 see(BACK)
+
+# Below the switch for the menu entries of others the person chooses whose entries those are.
+# SAM says again which one it cannot hide: the one that starts the file by a shell. After
+# that, for which a second is enough, the page is as SAM has it, also with the marks that
+# Undo brought back. For ten seconds SAM's message offers Undo where the mouse clicks below.
+go("This AppImage")
+key("Right space")
+answer("Close", "Return")
+time.sleep(1)
+at("Other versions too")
 page("appimage-calm-1")
+gone('SAM changed "calm"')
 
 # An app that never started takes room, but has saved nothing that could be opened.
 saved, opens = "Files This App Saved", "Open the files this app saved"
@@ -876,7 +887,8 @@ agree("Confirm")
 
 # Only a start finds that the AppImage changed and kept its size. It is refused,
 # and leads on. That, and a newer version under another name, keep what the app
-# saved, and what the switches stored. A step before it can be taken back after it.
+# saved, and what the switches stored. A step before it can be taken back after it. The
+# old file is not there any more then, or SAM would still name the entry that starts it.
 turn("Videos", "Read-only")
 run("mkdir", f"{apps}calm-1/home/saved")
 with open(calm, "r+b") as file:
@@ -887,7 +899,7 @@ go("Add Again…")
 key("Return")
 agree("Update")
 see('SAM updated "calm"')
-run("cp", "calm.AppImage", "home/new.AppImage")
+run("mv", calm, "home/new.AppImage")
 choose("Update from a File…", "Update an App", "~/new.AppImage")
 agree("Update")
 gone("without SAM's box")

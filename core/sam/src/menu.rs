@@ -46,6 +46,13 @@
 // end until the disk answers or is unmounted. SAM's list looks for AppImages in
 // the same entries (apps.rs).
 //
+// The tools often keep a copy of the AppImage in a folder of their own, and an older
+// version may have its entry still. So an entry also counts where it leads to another
+// AppImage whose file name gives the app's ID, but for its number (intake::alike()).
+// That is only a guess by a name that whoever offers a file chooses, so SAM says
+// which file it is, and hides none before the person chose that. What an app calls
+// itself counts for nothing here, and its ID stays as the first add made it.
+//
 // SAM hides an entry in the person's own menu or login folder by moving it aside
 // (kept()): nothing but a file NAME.desktop counts there. It cannot move one of
 // the system. By the desktop's rules, one with the line Hidden=true counts as
@@ -61,18 +68,24 @@
 // looks for entries to hide at an add and when the person turns it on, also
 // again; what comes later, info names. The app's own folder, which no app is
 // shown (places.rs), holds "hidden": a folder with a link for each such entry to
-// its place, by a number, or an empty file where the setting is off. SAM makes
-// the link first, so after a SAM that was killed at any moment the next off or
-// remove still finds all (shown()), also where the app's record is broken. Where
-// the other program, or the person, has put another file in the place of an entry
-// since, that stays, and SAM names what it kept. SAM deletes only its own cover,
-// and only as it wrote it, also in part or empty.
+// its place, by a number, or an empty file where the setting is off. An empty file
+// "versions" in that folder stands for the choice to hide those of other versions,
+// too. Where the person takes that back, all come back before SAM looks anew
+// (apps::set). It looks without a lock, so where the app starts or SAM is killed in
+// these seconds, all stay in the menu, and info names them. SAM makes the link first,
+// so after a SAM that was killed at any moment the next off or remove still finds all
+// (shown()), also where the app's record is broken. Where the other program, or the
+// person, has put another file in the place of an entry since, that stays, and SAM
+// names what it kept. SAM deletes only its own cover, and only as it wrote it, also in
+// part or empty.
 //
 // SAM hides less than others() finds: only what starts nothing else (only()),
-// by the very path in the app's record, and through no link in the person's
-// folders. Where another path leads may be up to an app that can write to a
-// folder on the way, but no app can write to an entry, to a record or to
-// "hidden". So none can have another program's entry hidden or brought back.
+// by the very path in the app's record, or the real one of the other version, and
+// through no link in the person's folders. Where another path leads may be up to an
+// app that can write to a folder on the way, but no app can write to an entry, to a
+// record or to "hidden". So none can have another program's entry hidden or brought
+// back, unless the person chose the other versions and the app can lay an AppImage in
+// the place of that very program.
 //
 // The person may also change the command in an entry of SAM's own to the bare
 // AppImage. In a menu folder SAM hides none with a name that it gives,
@@ -81,7 +94,7 @@
 // turn() names a changed one. In the login folder SAM has no entries, so one of
 // such a name there is hidden like any other.
 
-use crate::apps::{title, HIDE};
+use crate::apps::{self, title, HIDE, HIDES};
 use crate::inspect::Entry;
 use crate::places::Host;
 use crate::record::{AppId, Record};
@@ -254,26 +267,34 @@ pub(crate) fn turn(data: &Path, id: &AppId, files: Option<bool>) -> Option<Strin
 // the top of this file), those that start it at the login first; whether SAM
 // looked at every entry: not where the 5 s were over, or where there are more
 // than the 20 it names; and what SAM tells the person of both, a sentence
-// each. Nothing starts an AppImage that is gone, and of an app that the person
-// removed, with its files kept, SAM names none, as it brought them back itself.
-// The thread that looks may go on until the program ends, so one that lives long
-// must not ask again and again. What shows the entries themselves must escape
-// them, as whoever wrote a file chose its name.
+// each. Those that start maybe another version are in these sentences alone, each
+// with the file. Of an app that the person removed, with its files kept, SAM names
+// none, as it brought them back itself. The thread that looks may go on until the
+// program ends, so one that lives long must not ask again and again. What shows the
+// entries themselves must escape them, as whoever wrote a file chose its name.
 //
 // With `hides` SAM then hides what it can, says so first, and returns and names
 // only the rest. While it looks it holds no lock, as an app must not wait for
 // that before it starts, nor while the desktop lists anew what is left.
 pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<String>) {
     let there = Record::read(host.home(), id).ok().filter(|r| !r.removed);
-    let appimage = there.map(|r| r.appimage).unwrap_or_default();
     let menus = host.clone();
     let ((tx, rx), (done, ended)) = (mpsc::channel(), mpsc::channel());
     thread::spawn(move || {
-        let Ok(appimage) = fs::canonicalize(appimage) else {
+        let Some(r) = there else {
             return done.send(()).ok();
         };
-        for at in all(&menus).filter(|at| starts(at, 0_u64..).contains(&appimage)) {
-            tx.send(at.to_string_lossy().into()).ok()?;
+        // No entry leads to an empty path.
+        let this = fs::canonicalize(&r.appimage).unwrap_or_default();
+        for at in all(&menus) {
+            let mut starts = starts(&at, 0_u64..);
+            let own = starts.contains(&this);
+            starts.retain(|to| !own && intake::alike(&r.id, to) && apps::seen(to).is_ok());
+            if own || !starts.is_empty() {
+                // The first, as an entry that SAM can hide begins with the file it starts.
+                tx.send((at.to_string_lossy().into(), starts.into_iter().next()))
+                    .ok()?;
+            }
         }
         done.send(()).ok()
     });
@@ -282,35 +303,65 @@ pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<S
     let all = all && rx.try_recv().is_err();
     let hid = hides.then(|| hide(host, id, &mut others)).flatten();
     let hid = hid.inspect(|_| refresh(&host.data));
-    let entry = |other| {
+    let entry = |(other, to): &Other| {
+        let (to, maybe, more) = match to {
+            None => (
+                "this AppImage".into(),
+                ";",
+                "SAM's own entry is marked \"(SAM)\"".into(),
+            ),
+            Some(to) => (
+                quoted(to),
+                ", by its name maybe another version of this app. If it is one,",
+                format!(
+                    "If it can, SAM hides it each time you set \"{}\" to \"{}\" ({HIDE}=versions)",
+                    title(HIDE),
+                    HIDES[2].1
+                ),
+            ),
+        };
         format!(
-            "The menu or autostart entry {} starts this AppImage without SAM's box; delete it, or switch it off \
-             with the line Hidden=true. SAM's own entry is marked \"(SAM)\"",
+            "The menu or autostart entry {} starts {to} without SAM's box{maybe} delete that entry, \
+             or switch it off with the line Hidden=true. {more}",
             quoted(other)
         )
     };
     let more = "SAM did not get through every menu and autostart entry, so more of them may start \
-                this AppImage without its box";
+                this app without its box";
     let more = (!all).then(|| more.into());
     let says = hid.into_iter().chain(others.iter().map(entry));
     let says = says.chain(more).collect();
-    (others, all, says)
+    (
+        others
+            .into_iter()
+            .filter_map(|(other, to)| to.is_none().then_some(other))
+            .collect(),
+        all,
+        says,
+    )
 }
+
+// An entry, and the AppImage that it starts where this is maybe another version.
+type Other = (String, Option<PathBuf>);
 
 // Hides those of the entries `others` that it can (see the top of this file) for
 // the app `id`, takes them out of `others`, and says which. SAM holds the app's
 // lock alone, or no remove and no change of the setting would find what it hides
 // in that moment. So it hides none where the app runs, nor where the setting is
 // off or SAM's own entry of the app is gone, as the menu would then have none.
-// Without any it takes no lock and makes no folder.
-fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
-    others.first()?;
+// Without any that the setting lets it hide (`may`) it takes no lock and makes no
+// folder. Under the lock it asks the setting again, as that may be another by then.
+fn hide(host: &Host, id: &AppId, others: &mut Vec<Other>) -> Option<String> {
+    let app = id.folder(host.home());
+    let may = |other: &Other| other.1.is_none() || apps::hides(&app) > 1;
+    others.iter().any(may).then_some(())?;
     let _held = run::locked(host.runtime(), id, Some("")).ok()?;
     fs::metadata(file(&host.data, id)).ok()?;
     let appimage = Record::read(host.home(), id).ok()?.appimage;
-    let notes = id.folder(host.home()).join("hidden");
+    let notes = app.join("hidden");
     private_folders(&notes).ok()?;
-    let hide = |found: &Path| {
+    let hide = |other: &Other| {
+        let (found, to) = (Path::new(&other.0), other.1.as_ref().unwrap_or(&appimage));
         let (name, login) = (found.file_name()?, found.starts_with(&host.config));
         let at = if login {
             found.into()
@@ -319,7 +370,7 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
         };
         let own = at == found;
         let sams = !login && name.to_str()?.starts_with("sam-appimage-");
-        if sams || !only(&read_text(found, !own).ok()?, &appimage) {
+        if sams || !may(other) || !only(&read_text(found, !own).ok()?, to) {
             return None;
         }
         // SAM makes the link with the first number that is free for both.
@@ -336,10 +387,12 @@ fn hide(host: &Host, id: &AppId, others: &mut Vec<String>) -> Option<String> {
         // One that SAM moved is hidden, whether or not it could write the cover.
         (covers && cover().is_ok() || own).then_some(())
     };
-    let hid = others.extract_if(.., |found| hide(found.as_ref()).is_some());
-    let hid = hid.map(quoted).reduce(|all, one| all + ", " + &one)?;
+    let hid = others.extract_if(.., |other| hide(other).is_some());
+    let hid = hid
+        .map(|other| quoted(other.0))
+        .reduce(|all, one| all + ", " + &one)?;
     Some(format!(
-        "SAM hid what would start this AppImage without SAM's box: {hid}. With it goes what only \
+        "SAM hid what would start this app without SAM's box: {hid}. With it goes what only \
          it did, such as a start at login, links that it opened or arguments of its own. To bring \
          it back, turn off \"{}\" ({HIDE})",
         title(HIDE)
@@ -422,7 +475,7 @@ pub(crate) fn shown(home: &Path, id: &AppId, tell: impl Fn(&str)) -> Vec<String>
     let stays = stays.collect();
     if !again.is_empty() {
         tell(&format!(
-            "These menu or autostart entries may start the AppImage without SAM's box again: {}",
+            "These menu or autostart entries may start the app without SAM's box again: {}",
             again.join(", ")
         ));
     }
@@ -475,10 +528,11 @@ pub(crate) fn entries(folders: Vec<PathBuf>) -> BTreeMap<String, PathBuf> {
     entries
 }
 
-// The real path of each file, of whatever kind, that the entry `at` starts
-// without SAM. The words are others', so whoever takes a path from here looks at
-// the file, and runs nothing. It tries so many paths (`tries`), as an entry may
-// hold so many that all of them take hours.
+// The real path of each file that the entry `at` starts without SAM, in the entry's
+// order. It may name anything, such as a device or a pipe, which SAM must not even
+// open, so only regular files count. The words are others', so whoever takes a path
+// from here looks at the file, and runs nothing. It tries so many paths (`tries`), as
+// an entry may hold so many that all of them take hours.
 pub(crate) fn starts(at: &Path, mut tries: impl Iterator) -> Vec<PathBuf> {
     let text = read_most(at, 1 << 20, true).unwrap_or_default();
     let text = String::from_utf8_lossy(&text);
@@ -495,7 +549,7 @@ pub(crate) fn starts(at: &Path, mut tries: impl Iterator) -> Vec<PathBuf> {
             _ => {}
         }
     }
-    starts.retain(|_| !hidden);
+    starts.retain(|to: &PathBuf| !hidden && to.is_file());
     starts
 }
 

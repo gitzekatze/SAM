@@ -503,10 +503,10 @@ how to set them.
 ## A setting that is no permission
 
 Under "Menu Entries", `sam-jail info` and the app's page also show *Hide other
-menu entries for this AppImage*, with the key `menu.hide_others` and the values
-`off` and `true`. It gives the app nothing, so it has no rating, and it is not in
-the permissions file. [The guide](guide.md#menu-entries-of-other-programs) says
-what it does.
+menu entries of this app*, with the key `menu.hide_others` and the values `off`,
+`true` (*This AppImage*) and `versions` (*Other versions too*). It gives the app
+nothing, so it has no rating, and it is not in the permissions file.
+[The guide](guide.md#menu-entries-of-other-programs) says what it does.
 
 ## What SAM gives no app
 
