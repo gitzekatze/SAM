@@ -40,7 +40,8 @@
 # app's logo with a closed lock on it. So a person can tell it from an entry that starts
 # the app without a sandbox, also in a task bar or a menu that shows no name. SAM has it
 # drawn in a box of its own, so that the desktop never draws the app's own file there.
-# The 65 units are counted on the code that does this, not estimated.
+# The 65 units are counted, not estimated: 64 for the code that does this, and one as
+# the sum with the change before it rounds up.
 #
 # For a second one the budget was raised by 53, to 23,618: an entry in the menu or for the
 # login may start a copy of an app's AppImage, or an older version of it, without a
