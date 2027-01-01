@@ -1290,7 +1290,11 @@ runs that program to unpack the folder, unless you agree to it (see below).
 4. A cleaning pass goes through the result. It removes the bits that give a
    program another user's rights, devices, pipes and sockets, and relative
    links that lead out of the app or in a circle. A link to an absolute path
-   stays, as it leads only to what the box shows.
+   stays, as it leads only to what the box shows. Of the files that the image
+   does not let run, only a loader may run afterwards, a file whose name begins
+   with "ld-": some start scripts take the first one they find. That gives the
+   app nothing new, as it can copy any file that it reads into its home and run
+   it there.
 5. A second unpack box looks at the app's programs, menu entry and icon.
    Nothing of the app runs or is loaded there. SAM takes one short answer and
    the icon from it, and checks both without decoding the picture.
