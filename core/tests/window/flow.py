@@ -887,7 +887,8 @@ agree("Confirm")
 
 # Only a start finds that the AppImage changed and kept its size. It is refused,
 # and leads on. That, and a newer version under another name, keep what the app
-# saved, and what the switches stored. A step before it can be taken back after it.
+# saved, and what the switches stored. A step before it can be taken back after it. The
+# old file is not there any more then, or SAM would still name the entry that starts it.
 turn("Videos", "Read-only")
 run("mkdir", f"{apps}calm-1/home/saved")
 with open(calm, "r+b") as file:
@@ -898,7 +899,7 @@ go("Add Again…")
 key("Return")
 agree("Update")
 see('SAM updated "calm"')
-run("cp", "calm.AppImage", "home/new.AppImage")
+run("mv", calm, "home/new.AppImage")
 choose("Update from a File…", "Update an App", "~/new.AppImage")
 agree("Update")
 gone("without SAM's box")
