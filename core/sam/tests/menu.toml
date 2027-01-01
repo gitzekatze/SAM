@@ -1287,7 +1287,7 @@ as before
 # others then. Of what it hid, the other program wrote "old" anew meanwhile, and the
 # person changed SAM's file that covers "new": with less again both stay as they are,
 # SAM names what it kept, and "login" is back.
-'versions again' = ['''
+versions-again = ['''
 format = 1
 ''', '''
 [Desktop Entry]
@@ -1344,7 +1344,7 @@ old.sam-appimage-app-1-3
 # starts its own AppImage. Where the person has the second app show that, and chose the
 # other versions for the first one, the first hides it, and the second no longer names
 # it. It is back once the first goes.
-'two versions' = ['''
+two-versions = ['''
 format = 1
 ''', '''
 [Desktop Entry]
