@@ -2057,14 +2057,13 @@ pub(crate) fn seen(at: &Path) -> Result<fs::Metadata, Error> {
 // Hands each file at `place` to `send`: the file itself, or those in the folder
 // and below it, or where it is empty all that the entries of the menu and the
 // login start, but none where the settings are such that SAM starts no app
-// (Host::new). An entry may name anything, such as a device, which SAM must not
-// even open. The place is an absolute path, so the tool takes it for no option.
+// (Host::new). The place is an absolute path, so the tool takes it for no option.
 fn look(place: PathBuf, send: impl Fn(PathBuf)) {
     if place.as_os_str().is_empty() {
         let host = Host::new(session_var);
         let entries = host.iter().flat_map(menu::all);
         let files = entries.flat_map(|at| menu::starts(&at, 0..10_000));
-        return files.filter(|at| at.is_file()).for_each(send);
+        return files.for_each(send);
     }
     let find = Command::new("/usr/bin/timeout")
         .args(["2", "/usr/bin/find", "-H"])

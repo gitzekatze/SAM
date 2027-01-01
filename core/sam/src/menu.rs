@@ -70,11 +70,13 @@
 // its place, by a number, or an empty file where the setting is off. An empty file
 // "versions" in that folder stands for the choice to hide those of other versions,
 // too. Where the person takes that back, all come back before SAM looks anew
-// (apps::set). SAM makes the link first, so after a SAM that was killed at any
-// moment the next off or remove still finds all (shown()), also where the app's
-// record is broken. Where the other program, or the person, has put another file in
-// the place of an entry since, that stays, and SAM names what it kept. SAM deletes
-// only its own cover, and only as it wrote it, also in part or empty.
+// (apps::set). It looks without a lock, so where the app starts or SAM is killed in
+// these seconds, all stay in the menu, and info names them. SAM makes the link first,
+// so after a SAM that was killed at any moment the next off or remove still finds all
+// (shown()), also where the app's record is broken. Where the other program, or the
+// person, has put another file in the place of an entry since, that stays, and SAM
+// names what it kept. SAM deletes only its own cover, and only as it wrote it, also in
+// part or empty.
 //
 // SAM hides less than others() finds: only what starts nothing else (only()),
 // by the very path in the app's record, or the real one of the other version, and
@@ -263,7 +265,9 @@ pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<S
             let own = starts.contains(&this);
             starts.retain(|to| !own && intake::alike(&r.id, to) && apps::seen(to).is_ok());
             if own || !starts.is_empty() {
-                tx.send((at.to_string_lossy().into(), starts.pop())).ok()?;
+                // The first, as an entry that SAM can hide begins with the file it starts.
+                tx.send((at.to_string_lossy().into(), starts.into_iter().next()))
+                    .ok()?;
             }
         }
         done.send(()).ok()
@@ -284,7 +288,7 @@ pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<S
                 quoted(to),
                 ", by its name maybe another version of this app. If it is one,",
                 format!(
-                    "Or let SAM hide it, if it can: set \"{}\" to \"{}\" ({HIDE}=versions)",
+                    "If it can, SAM hides it each time you set \"{}\" to \"{}\" ({HIDE}=versions)",
                     title(HIDE),
                     HIDES[2].1
                 ),
@@ -498,10 +502,11 @@ pub(crate) fn entries(folders: Vec<PathBuf>) -> BTreeMap<String, PathBuf> {
     entries
 }
 
-// The real path of each file, of whatever kind, that the entry `at` starts
-// without SAM. The words are others', so whoever takes a path from here looks at
-// the file, and runs nothing. It tries so many paths (`tries`), as an entry may
-// hold so many that all of them take hours.
+// The real path of each file that the entry `at` starts without SAM, in the entry's
+// order. It may name anything, such as a device or a pipe, which SAM must not even
+// open, so only regular files count. The words are others', so whoever takes a path
+// from here looks at the file, and runs nothing. It tries so many paths (`tries`), as
+// an entry may hold so many that all of them take hours.
 pub(crate) fn starts(at: &Path, mut tries: impl Iterator) -> Vec<PathBuf> {
     let text = read_most(at, 1 << 20, true).unwrap_or_default();
     let text = String::from_utf8_lossy(&text);
@@ -518,7 +523,7 @@ pub(crate) fn starts(at: &Path, mut tries: impl Iterator) -> Vec<PathBuf> {
             _ => {}
         }
     }
-    starts.retain(|_| !hidden);
+    starts.retain(|to: &PathBuf| !hidden && to.is_file());
     starts
 }
 

@@ -531,7 +531,7 @@ impl List<'_> {
             both.add(way.build());
         }
         both.set_active_name(Some(&one.value));
-        ask::call(&both, &format!("{}: how much", one.title));
+        ask::call(&both, &one.title);
         columns.below(TINY, &both, &[("orientation", &DOWN)]);
         let set = self.does(one, "ways");
         both.connect_active_name_notify(move |both| {

@@ -637,7 +637,10 @@ sam-jail set appimage-example-1 menu.hide_others=versions
   add the app again or repeat this command, so look at what it names before you do.
 - With *This AppImage*, or `=true`, the entries of other versions come back, and SAM hides
   only those that start the AppImage that you added.
-- If you want to keep one of them, stay with *This AppImage*. SAM goes on naming it.
+- If you turn the switch off and on again, it stands at *This AppImage*. *Other versions
+  too* you then choose anew.
+- If you want to keep the entry of another version, stay with *This AppImage*. SAM goes
+  on naming it.
 - You may have added two versions as two apps. If you choose *Other versions too* for one
   of them, SAM hides the entries that start the AppImage of the other one, too.
 
