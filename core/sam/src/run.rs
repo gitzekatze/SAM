@@ -1365,7 +1365,8 @@ pub fn remove(
     }
     if keep {
         let _ = fs::remove_dir_all(app.join("hidden"));
-        // It was the menu entry's.
+        // The menu entry's icon goes also where the person changed the entry, so that it
+        // stays: its lock says that SAM stands behind the entry, which is over.
         let _ = fs::remove_file(app.join(menu::ICON));
     } else {
         stays.extend(groups::without(home, id.as_str()));

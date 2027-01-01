@@ -875,11 +875,10 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     };
     let icon = crate::read_most(&out.join(inspect::ICON), inspect::ICON_SIZE, false);
     let icon = icon.unwrap_or_default();
-    let ending = inspect::ending(&icon);
-    let named = ending.map(|ending| format!("icon.{ending}"));
-    if let (Some(ending), Some(named)) = (ending, &named) {
+    let named = inspect::ending(&icon).map(|ending| format!("icon.{ending}"));
+    if let Some(named) = &named {
         write(&app.with_file_name(named), &icon)?;
-        let locked = menu::locked(&icon, ending);
+        let locked = menu::locked(&icon);
         write(&app.with_file_name(menu::ICON), locked.as_bytes())?;
     }
     Ok(Seen {

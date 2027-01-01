@@ -145,24 +145,24 @@ fn exec(id: &AppId) -> String {
     format!("{SAM} open {}", id.as_str())
 }
 
-// The entry's icon of an app with the icon `icon`, whose ending is `ending` (both by
-// inspect::ending()): an SVG of SAM's own that holds that file as it is and draws a closed
-// lock over its lower right corner, so that the entry is told from another one of the app
-// also where the desktop shows no name. SAM decodes nothing for it. In base64 the file is
-// letters, digits, "+", "/" and "=" alone, so nothing in it ends its place.
+// The entry's icon of an app with the icon `icon`, a PNG or an SVG by inspect::ending(), of
+// which a PNG alone starts with the byte 0x89: an SVG of SAM's own that holds that file as
+// it is and draws a closed lock over its lower right corner, so that the entry is told from
+// another one of the app also where the desktop shows no name. SAM decodes nothing for it.
+// In base64 the file is letters, digits, "+", "/" and "=" alone, so nothing in it ends its
+// place.
 //
 // Qt, which draws for KDE, stretches a picture to the sides that it has here, so a PNG
 // gets sides of its own shape: at most 1,024 each, they are the last two bytes of the two
 // numbers at its start.
-pub(crate) fn locked(icon: &[u8], ending: &str) -> String {
-    let side = |at: usize| match ending {
-        "png" => f64::from(icon[at]) * 256.0 + f64::from(icon[at + 1]),
-        _ => 1.0,
+pub(crate) fn locked(icon: &[u8]) -> String {
+    let side = |at: usize| f64::from(icon[at]) * 256.0 + f64::from(icon[at + 1]);
+    let (kind, wide, high) = match icon[0] {
+        0x89 => ("png", side(18), side(22)),
+        _ => ("svg+xml", 1.0, 1.0),
     };
-    let (wide, high) = (side(18), side(22));
     let [wide, high] = [wide, high].map(|side| side * 128.0 / wide.max(high));
     let (x, y) = (64.0 - wide / 2.0, 64.0 - high / 2.0);
-    let kind = ending.replace("svg", "svg+xml");
     let data = gio::glib::base64_encode(icon);
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">

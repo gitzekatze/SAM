@@ -1664,6 +1664,7 @@ finds.
 - SAM writes an entry once. If a later version of the app has no logo, the entry keeps
   the last one, with the lock. If only a later version has one, the entry keeps the
   general icon until you delete the entry and add the AppImage again.
+- KDE may draw an SVG logo that is not square as a square in the menu entry's icon.
 - The desktop and SAM's window draw the app's icon outside every box, with your
   rights. SAM takes only a PNG picture or an SVG picture of limited size, but
   does not check that the picture is harmless: one made to use a flaw in the
