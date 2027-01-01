@@ -314,8 +314,8 @@ SAM has a package for it. The copy of this page in an older release does not
 change any more, so read the one in the newest: open
 [SAM's releases](https://github.com/gitzekatze/SAM/releases), and choose the
 newest one whose tag is `v` and three numbers, such as `v0.3.0`. Take no tag of
-another form, and above all none with a slash, as others than the maintainer may
-be able to make those. Open that tag, and there the file `docs/install.md`.
+another form, as others than the maintainer may be able to make those. Open that
+tag, and there the file `docs/install.md`.
 
 - **Ubuntu and Debian:** the repository is for one version of the system. After
   the upgrade, repeat steps 1 to 3 from that newest copy. This also switches the

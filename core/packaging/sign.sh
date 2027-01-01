@@ -89,9 +89,10 @@ find packages -type d -o -type f -links 1 -print -o -exec false {} + ||
 # The one job that may fail and leave the run green.
 [ -d packages/arch ] || stop "Arch's package is missing: its job failed."
 
-# Not a tag with a slash: GitHub's rule for tags v... leaves those out, so
-# everybody who can write could make one and hide what came before it. In full,
-# so that no branch of the same name is meant.
+# Not a tag with a slash: no release has one. GitHub's rule covers those only by
+# a second pattern (docs/releasing.md), and without it, everybody who can write
+# could make one and hide what came before it. In full, so that no branch of the
+# same name is meant.
 last=refs/tags/$(git describe --tags --abbrev=0 --match 'v*' --exclude '*/*' "$commit")
 # GitHub shows no more than 300 files of a comparison. The command shows all,
 # also the text of a file that passes for a binary one (--text), and characters
