@@ -1576,7 +1576,12 @@ the name by which the desktop knows its windows, and whether it needs a
 terminal. SAM removes from them line breaks, control characters and
 characters that hide text or turn it around. It ends the name with "(SAM)" and
 the description with "(sandboxed by SAM)", so that you can tell the entry from
-another one of the same name. Where the app gives no name for its windows, SAM
+another one of the same name. Its icon is the app's logo with a closed lock in the
+lower right corner: a picture of SAM's own, `menu.svg` beside the unpacked app, which
+holds the file of the logo as it is. SAM does not decode the logo for it, and writes it
+in letters and digits (base64), so that nothing in it can change SAM's picture around
+it. The app cannot see or change this file. An app without a logo that SAM can use
+gets a general icon without the lock. Where the app gives no name for its windows, SAM
 writes the app's plain name there. The command is always `/usr/bin/sam-jail open`
 with the app's ID, a program that no app can change.
 
@@ -1653,6 +1658,12 @@ finds.
   name, which another program then writes into an entry without a box. An entry of
   SAM's own has the command `/usr/bin/sam-jail open`. A menu that shortens a long
   name may also cut off the "(SAM)".
+- The lock on the icon proves nothing by itself either, as an AppImage can have a lock
+  in its own logo. And where you change the command of SAM's entry yourself, the lock
+  and the "(SAM)" stay, also if the entry then starts the app without its sandbox.
+- SAM writes an entry once. If a later version of the app has no logo, the entry keeps
+  the last one, with the lock. If only a later version has one, the entry keeps the
+  general icon until you delete the entry and add the AppImage again.
 - The desktop and SAM's window draw the app's icon outside every box, with your
   rights. SAM takes only a PNG picture or an SVG picture of limited size, but
   does not check that the picture is harmless: one made to use a flaw in the
@@ -1690,7 +1701,7 @@ No test proves that SAM never tries. What there is:
 
 | Where | What |
 |---|---|
-| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
+| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, that icon with SAM's lock for the menu entry, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
 | `~/.local/share/sam-jail/presets/NAME.toml` | The permissions that you saved under this name, with the paths of the folders in them |

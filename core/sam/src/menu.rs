@@ -16,8 +16,9 @@
 // digits, "-" and "_", so nothing in that line needs a quote, and the desktop
 // puts each file in the place of %F as a word of its own, all of which `open`
 // takes for files. A name that ends with "(SAM)" tells the entry from another of the
-// same name, and a comment that ends with "(sandboxed by SAM)" says what that means.
-// Neither is a proof, as another program's entry can say the same: the command is.
+// same name, a comment that ends with "(sandboxed by SAM)" says what that means, and the
+// icon has a closed lock on it (locked()). None is a proof, as another program's entry can
+// say and show the same: the command is.
 //
 // In the entry of an app that may not be handed files, %F is missing, and the file
 // types stand under a key that no desktop reads (TAKES). An add writes the entry once
@@ -97,6 +98,9 @@ const SAM: &str = "/usr/bin/sam-jail";
 // entry of an app that may not be handed files, then of one that may.
 const TAKES: [(&str, &str); 2] = [("", "X-SAM-MimeType"), (" %F", "MimeType")];
 
+// The entry's icon, beside the app (locked()).
+pub(crate) const ICON: &str = "menu.svg";
+
 // The menu folder in the data folder.
 const MENU: &str = "applications";
 
@@ -139,6 +143,36 @@ pub(crate) fn file(data: &Path, id: &AppId) -> PathBuf {
 // The command of the app `id`'s entry, but for the files.
 fn exec(id: &AppId) -> String {
     format!("{SAM} open {}", id.as_str())
+}
+
+// The entry's icon of an app with the icon `icon`, whose ending is `ending` (both by
+// inspect::ending()): an SVG of SAM's own that holds that file as it is and draws a closed
+// lock over its lower right corner, so that the entry is told from another one of the app
+// also where the desktop shows no name. SAM decodes nothing for it. In base64 the file is
+// letters, digits, "+", "/" and "=" alone, so nothing in it ends its place.
+//
+// Qt, which draws for KDE, stretches a picture to the sides that it has here, so a PNG
+// gets sides of its own shape: at most 1,024 each, they are the last two bytes of the two
+// numbers at its start.
+pub(crate) fn locked(icon: &[u8], ending: &str) -> String {
+    let side = |at: usize| match ending {
+        "png" => f64::from(icon[at]) * 256.0 + f64::from(icon[at + 1]),
+        _ => 1.0,
+    };
+    let (wide, high) = (side(18), side(22));
+    let [wide, high] = [wide, high].map(|side| side * 128.0 / wide.max(high));
+    let (x, y) = (64.0 - wide / 2.0, 64.0 - high / 2.0);
+    let kind = ending.replace("svg", "svg+xml");
+    let data = gio::glib::base64_encode(icon);
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+<image x="{x}" y="{y}" width="{wide}" height="{high}" xlink:href="data:image/{kind};base64,{data}"/>
+<circle cx="98" cy="98" r="28" fill="#1a7a4c" stroke="#fff" stroke-width="4"/>
+<path d="M84 96h28v18H84z" fill="#fff"/>
+<path d="M90 96v-7a8 8 0 0 1 16 0v7" fill="none" stroke="#fff" stroke-width="5"/>
+</svg>
+"##
+    )
 }
 
 // Writes the entry of the app `id`, which says `entry` of itself and whose

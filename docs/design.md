@@ -80,7 +80,9 @@ for that reason:
 - the end of what the app printed, in which SAM looks for the reason of a failed
   start (`reasons.rs`);
 - the app's icon. SAM checks its size and its format, but does not draw it. The
-  window and the desktop do, with the system's code and outside SAM's boxes.
+  window and the desktop do, with the system's code and outside SAM's boxes. For the
+  menu entry SAM puts the file, in base64, into a picture of its own that adds a lock
+  (`menu.rs`).
 
 ## The main decisions
 

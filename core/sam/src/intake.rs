@@ -43,7 +43,8 @@
 //   damaged;
 // - it looks at the app's programs, its desktop entry and its icon in the
 //   unpack box, used a second time (inspected()). The icon it stores beside
-//   the app, as icon.png or icon.svg; all else goes to the caller, and only
+//   the app, as icon.png or icon.svg, and with SAM's lock on it as menu.svg for
+//   the menu entry (menu::locked()); all else goes to the caller, and only
 //   the app's name, and whether it is a terminal program, to its record;
 // - it reads whether the start program, AppRun, is a 32-bit x86 program, as only
 //   then the app may run such programs (boxes.rs), or a script in an AppImage
@@ -821,7 +822,7 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
     let stored = |e| format!("SAM stored the app {}, but {e}", id.as_str());
     synced(&prepared.stage).map_err(|e| Error::Failed(stored(e)))?;
     let (folder, seen) = (apps.join(id.as_str()), prepared.seen);
-    let icon = seen.icon.as_ref().map(|i| folder.join(i));
+    let icon = seen.icon.as_ref().map(|_| folder.join(menu::ICON));
     let files = asked.permissions.files.opened_files.is_some();
     // What lies at the entry's place stays: a new app's ID has nothing there
     // (commit()), and an app SAM had keeps what the person made of it, but for
@@ -853,7 +854,8 @@ fn write(at: &Path, bytes: &[u8]) -> Result<(), Error> {
 
 // What the unpacked and cleaned app `app` tells, as SAM's helper finds it in
 // the unpack box, which writes into `out`, a new folder (see the top of this
-// file); nothing where the look failed. It stores the icon beside the app.
+// file); nothing where the look failed. It stores the icon beside the app, and that of
+// its menu entry.
 fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen, Error> {
     new_private_folder(out).map_err(|e| failed(out, e))?;
     let limits = Limits {
@@ -873,9 +875,12 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     };
     let icon = crate::read_most(&out.join(inspect::ICON), inspect::ICON_SIZE, false);
     let icon = icon.unwrap_or_default();
-    let named = inspect::ending(&icon).map(|ending| format!("icon.{ending}"));
-    if let Some(named) = &named {
+    let ending = inspect::ending(&icon);
+    let named = ending.map(|ending| format!("icon.{ending}"));
+    if let (Some(ending), Some(named)) = (ending, &named) {
         write(&app.with_file_name(named), &icon)?;
+        let locked = menu::locked(&icon, ending);
+        write(&app.with_file_name(menu::ICON), locked.as_bytes())?;
     }
     Ok(Seen {
         facts: Some(facts),
@@ -949,19 +954,20 @@ fn synced(stage: &Stage) -> Result<(), Error> {
 // record gets a mark, with which nothing starts (run.rs), and last it is
 // written anew without it. In between the old program, where there is one, goes
 // to the staging folder and the new one to its place, by two plain renames, as
-// not every file system can exchange two folders; then the icon, which is only
-// a picture, so no matter where it fails; and the permissions text, the last
-// before the record that is sealed with it. Each step reaches the disk before
-// the next that relies on it, and the record as store() ends. Where the old
-// program could not be replaced, it goes back and the record is written as it
-// was, but not while the old program still lies in the staging folder, as a
-// network disk may report a rename as failed that it did. Not told apart is
-// that same report for an app that had no program at all and no mark: the new
-// one is then in place with the old record, whose checksum a start compares
-// with the AppImage. After any later failure, and a SAM that was killed, the
-// mark stays, and the next add of this AppImage does it all again; one that
-// ended between the text and the record needs a review first, as the text is
-// then another than the record was sealed with.
+// not every file system can exchange two folders; then the icon and that of the
+// menu entry, which are only pictures, so no matter where it fails, and which a
+// version without an icon leaves, as the entry still names the last; and the
+// permissions text, the last before the record that is sealed with it. Each
+// step reaches the disk before the next that relies on it, and the record as
+// store() ends. Where the old program could not be replaced, it goes back and
+// the record is written as it was, but not while the old program still lies in
+// the staging folder, as a network disk may report a rename as failed that it
+// did. Not told apart is that same report for an app that had no program at
+// all and no mark: the new one is then in place with the old record, whose
+// checksum a start compares with the AppImage. After any later failure, and a
+// SAM that was killed, the mark stays, and the next add of this AppImage does
+// it all again; one that ended between the text and the record needs a review
+// first, as the text is then another than the record was sealed with.
 fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Error> {
     let (stage, was) = (&prepared.stage, &known.record);
     let folder = prepared.apps.join(was.id.as_str());
@@ -985,7 +991,10 @@ fn renew(prepared: &Prepared, known: &Known, asked: &Asked) -> Result<AppId, Err
         }
         return Err(e);
     }
-    let _ = prepared.seen.icon.as_deref().map(taken);
+    if let Some(icon) = &prepared.seen.icon {
+        let _ = taken(icon);
+        let _ = taken(menu::ICON);
+    }
     synced(stage).and_then(|()| taken("permissions.toml"))?;
     Record {
         own_names: was.own_names.clone(),
