@@ -260,8 +260,17 @@ const ELECTRON: [&str; 4] = [
     "v8_context_snapshot.bin",
 ];
 
-// Graphics libraries that a program names to load them while it runs.
-const LOADED: [&str; 4] = ["libEGL.so", "libGL.so", "libGLX.so", "libvulkan.so"];
+// What SAM looks for in the programs themselves, as if it were a file of the app:
+// graphics libraries that a program names to load them while it runs, and
+// Avalonia's parts, which .NET can put into the app's one program.
+const INSIDE: [&str; 6] = [
+    "libEGL.so",
+    "libGL.so",
+    "libGLX.so",
+    "libvulkan.so",
+    "Avalonia.X11.dll",
+    "Avalonia.Wayland.dll",
+];
 
 // The variables that choose a toolkit's display, and their values for X11.
 // Electron's is not among them: the versions that choose Wayland by themselves
@@ -394,9 +403,10 @@ pub fn ending(icon: &[u8]) -> Option<&'static str> {
 fn facts(app: &Path) -> Facts {
     let until = Instant::now() + TIME;
     let files = files(app);
-    let named: BTreeSet<String> = files.iter().map(|f| name(f)).collect();
+    let mut named: BTreeSet<String> = files.iter().map(|f| name(f)).collect();
+    let electron = ELECTRON.iter().any(|f| named.contains(*f));
     let mut facts = Facts {
-        electron: ELECTRON.iter().any(|f| named.contains(*f)),
+        electron,
         java: named.contains("libjvm.so"),
         ..Facts::default()
     };
@@ -411,9 +421,11 @@ fn facts(app: &Path) -> Facts {
         let (name, data) = (name(file), start(file, LARGEST));
         if let Ok(elf) = Elf::parse(&data) {
             facts.programs += 1;
-            let names = elf.libraries.iter();
-            let names = names.map(|n| n.rsplit('/').next().unwrap_or(n));
-            let names: Vec<&str> = names.collect();
+            let names: Vec<&str> = elf
+                .libraries
+                .iter()
+                .map(|n| n.rsplit('/').next().unwrap_or(n))
+                .collect();
             // One built for another C library (musl) or processor is a spare
             // that never runs here.
             let musl = |n: &&str| n.starts_with("libc.musl") || n.starts_with("ld-musl");
@@ -431,13 +443,13 @@ fn facts(app: &Path) -> Facts {
             continue;
         }
         let words = |word: &str| memmem::find(&data, word.as_bytes()).is_some();
-        facts.gpu |= LOADED.into_iter().any(words);
+        named.extend(INSIDE.into_iter().filter(|n| words(n)).map(String::from));
         // With a variable of its own for Qt's display, as APP_QT_QPA_PLATFORM, and
         // X11's value it sets Qt to X11 itself, unless that variable says otherwise.
         // Qt's or GTK's plain variable is no sign: programs that run well on Wayland
         // hold it and the value too, to ask for the display or for a special case.
         sets_x11 |= words("_QT_QPA_PLATFORM\0") && words("\0xcb\0");
-        if facts.electron {
+        if electron {
             let versions = [facts.electron_version, electron_version(&data)];
             facts.electron_version = versions.into_iter().flatten().min();
         }
@@ -446,16 +458,17 @@ fn facts(app: &Path) -> Facts {
     let all = || needed.iter().chain(bundled());
     let any = |list: &[&str]| all().any(|n| list.iter().any(|l| n.starts_with(l)));
     let toolkit = all().find_map(|n| TOOLKITS.iter().find(|t| n.starts_with(t.0)));
-    let electron = facts.electron;
     // Avalonia draws on X11, unless the app holds its part for Wayland too, and
-    // loads X11 and OpenGL while it runs.
-    let avalonia = named.contains("Avalonia.X11.dll") && !named.contains("Avalonia.Wayland.dll");
+    // loads X11 and OpenGL while it runs. In an app built on Electron only a helper
+    // does, such as Git's for passwords.
+    let avalonia =
+        !electron && named.contains("Avalonia.X11.dll") && !named.contains("Avalonia.Wayland.dll");
     // Qt shows windows through its plugins alone.
     let qt_on_x11 = any(&["libqxcb.so"]) && (sets_x11 || !plugin);
     let only_x11 = qt_on_x11 || scripts_x11 || avalonia;
     facts.x11 = any(X11) || only_x11 || facts.java || electron;
     facts.wayland = !only_x11 && (any(WAYLAND) || plugin || toolkit.is_some_and(|t| t.1));
-    facts.gpu |= any(GPU) || avalonia || electron;
+    facts.gpu = any(GPU) || avalonia || electron;
     facts.sound = any(SOUND) || electron;
     facts.network = any(NETWORK) || electron;
     facts.engine = any(ENGINE) || electron;
@@ -495,8 +508,11 @@ fn start(file: &Path, most: u64) -> Vec<u8> {
 // The first two numbers of the first "Electron/N.N.N" in the program `data`.
 fn electron_version(data: &[u8]) -> Option<(u32, u32)> {
     memmem::find_iter(data, b"Electron/").find_map(|at| {
-        let text = data[at + 9..].iter().take(20).map(|b| char::from(*b));
-        let text: String = text.collect();
+        let text: String = data[at + 9..]
+            .iter()
+            .take(20)
+            .map(|b| char::from(*b))
+            .collect();
         let mut parts = text.split('.');
         let two = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
         parts.next().map(|_| two)
@@ -512,9 +528,12 @@ fn scripts_set_x11(top: &Path, until: Instant) -> bool {
     // Files alone, as a link to a pipe would hold the look until it is ended.
     let beside = beside.filter(|f| f.is_file() && start(f, 2) == b"#!");
     let scripts = ["AppRun", "AppRun.env", ".env"].map(|s| top.join(s));
-    let scripts = scripts.into_iter().chain(hooks).chain(beside);
-    let scripts = scripts.take_while(|_| Instant::now() < until);
-    let texts = scripts.map(|s| start(&s, SCRIPT));
+    let texts = scripts
+        .into_iter()
+        .chain(hooks)
+        .chain(beside)
+        .take_while(|_| Instant::now() < until)
+        .map(|s| start(&s, SCRIPT));
     let mut texts = texts.filter(|t| !t.starts_with(b"\x7fELF"));
     texts.any(|t| String::from_utf8_lossy(&t).lines().any(line_sets_x11))
 }
