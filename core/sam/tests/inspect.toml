@@ -21,15 +21,15 @@ rows = [
   # Qt's plugin for Wayland loads only with Qt's library for it, and counts
   # for nothing where a program sets Qt to X11 itself: it holds the variable
   # and X11's value as whole words, and a call that sets a variable. Each of
-  # the rows after that lacks one of these, or Qt's plugin for X11, as a
-  # program does that holds all of Qt.
+  # the rows after that lacks one of these, or Qt's libraries, as where the
+  # program holds all of Qt, which names both itself.
   ["qt-x11", "programs=3 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"] }, ""],
   ["qt", "programs=4 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""] }, ""],
   ["qt-sets", "programs=5 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000xcb\u0000_Z7qputenvPKcRK10QByteArray\u0000"] }, ""],
   ["qt-no-value", "programs=5 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000libxcb\u0000xcb-egl\u0000_Z7qputenvPKcRK10QByteArray\u0000"] }, ""],
   ["qt-no-variable", "programs=5 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORMTHEME\u0000xcb\u0000_Z7qputenvPKcRK10QByteArray\u0000"] }, ""],
   ["qt-no-call", "programs=5 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000xcb\u0000getenv\u0000"] }, ""],
-  ["qt-inside", "programs=4 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000xcb\u0000_Z7qputenvPKcRK10QByteArray\u0000"] }, ""],
+  ["qt-inside", "programs=1 wayland", { app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000xcb\u0000_Z7qputenvPKcRK10QByteArray\u0000", "libwayland-client.so.0"] }, ""],
 
   # The same for GTK. An app built on Electron is left out, as Chromium holds
   # such words and chooses for itself.
