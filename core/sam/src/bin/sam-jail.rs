@@ -193,7 +193,8 @@
 // - run: a `summary` of how the app ended in a few words, the `reason` it
 //   failed as far as its output tells (a sentence, also on stderr, but not
 //   with --ask; else null, as always where stderr is a file or a pipe, which
-//   SAM does not read), whether it failed within 10 seconds (`soon`), and what
+//   SAM does not read), whether it failed within 10 seconds (`soon`, of which
+//   stderr tells without a reason too where it is a terminal), and what
 //   the helper in the box reported of Landlock (`layers`). With --json the
 //   app's own output goes to stderr, so that stdout holds the reply alone. It
 //   ends with 127 when the app never ran in its box (SAM's helper never
@@ -1247,8 +1248,8 @@ fn add(
 fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bool) -> Done {
     let asks = ASKS.load(SeqCst);
     let shown = |title: &str, why: &str, read: bool| {
-        let runtime = needed("XDG_RUNTIME_DIR");
-        if let (false, Ok(runtime)) = (read || run::ASKED.load(SeqCst), runtime) {
+        let quiet = read || run::ASKED.load(SeqCst);
+        if let (false, Ok(runtime)) = (quiet, needed("XDG_RUNTIME_DIR")) {
             notice::send(
                 &runtime,
                 title,
@@ -1278,12 +1279,18 @@ fn started(id: &str, opened: &[PathBuf], args: &[OsString], json: bool, read: bo
         }
     };
     // Who asks for SAM has it from the reply, and must not take it for a note
-    // about an app that runs.
-    if let (Some(why), false) = (&ended.reason, asks) {
+    // about an app that runs. Without a reason SAM does not guess what the app
+    // misses, and says so to a person alone, in the words of the window (failure()).
+    let none = format!(
+        "The app {}. SAM found no reason in what it printed. Some apps need something that is \
+         off: see sam-jail info {id}",
+        ended.summary
+    );
+    let why = ended.reason.as_ref().unwrap_or(&none);
+    if !asks && (ended.reason.is_some() || ended.soon && std::io::stderr().is_terminal()) {
         told(why);
     }
     if ended.soon {
-        let why = ended.reason.as_ref().unwrap_or(&ended.summary);
         shows(&format!("{id} stopped right after starting"), why);
     }
     let done = match ended.layers {

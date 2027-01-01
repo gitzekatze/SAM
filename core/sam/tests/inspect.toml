@@ -19,10 +19,31 @@ rows = [
   ["web", "engine network programs=1 toolkit wayland", { app = ["here", "", "libgtk-3.so.0", "libwebkit2gtk-4.1.so.0"] }, ""],
 
   # Qt's plugin for Wayland loads only with Qt's library for it, and counts
-  # for nothing where the app chooses X11 itself.
+  # for nothing where a program sets Qt to X11 itself, with a variable of its
+  # own and X11's value. One that only holds such a variable does not, nor does
+  # one with Qt's plain variable, as it may set X11 only where that is empty.
   ["qt-x11", "programs=3 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"] }, ""],
   ["qt", "programs=4 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""] }, ""],
-  ["qt-own", "programs=5 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000"] }, ""],
+  ["qt-own", "programs=5 toolkit x11", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000xcb\u0000"] }, ""],
+  ["qt-no-value", "programs=5 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000APP_QT_QPA_PLATFORM\u0000libxcb\u0000xcb-egl\u0000"] }, ""],
+  ["qt-plain", "programs=5 toolkit wayland", { "lib/libQt5Core.so.5" = ["here", ""], "lib/libqxcb.so" = ["here", ""], "lib/libqwayland-egl.so" = ["here", "", "libQt5WaylandClient.so.5"], "lib/libQt5WaylandClient.so.5" = ["here", ""], app = ["here", "\u0000QT_QPA_PLATFORM\u0000xcb\u0000"] }, ""],
+
+  # Avalonia draws on X11, with OpenGL, which it loads while it runs, unless
+  # the app holds its part for Wayland too. It is no toolkit whose name SAM
+  # looks for.
+  ["avalonia", "gpu programs=1 x11", { app = ["here", ""], "Avalonia.X11.dll" = ["text", ""] }, ""],
+  ["avalonia-wayland", "programs=1", { app = ["here", ""], "Avalonia.X11.dll" = ["text", ""], "Avalonia.Wayland.dll" = ["text", ""] }, ""],
+  # .NET can put all of an app into one program, which then holds the names of
+  # the parts. In an app built on Electron that is a helper, such as Git's for
+  # passwords, and says nothing of how the app itself draws.
+  ["avalonia-inside", "gpu programs=1 x11", { app = ["here", "\u0010Avalonia.X11.dll\u0007"] }, ""],
+  ["avalonia-inside-wayland", "programs=1", { app = ["here", "\u0010Avalonia.X11.dll\u0007\u0014Avalonia.Wayland.dll\u0007"] }, ""],
+  ["avalonia-helper", "electron engine gpu network programs=2 sound toolkit wayland x11", { "app.asar" = ["text", ""], app = ["here", "", "libgtk-3.so.0"], helper = ["here", "\u0010Avalonia.X11.dll\u0007"] }, ""],
+
+  # A program that loads OpenGL while it runs holds the library's name. What a
+  # library holds tells nothing.
+  ["loads", "gpu programs=1", { app = ["here", "\u0000libGL.so.1\u0000"] }, ""],
+  ["loads-library", "programs=1", { "libapp.so" = ["here", "\u0000libGL.so.1\u0000\u0010Avalonia.X11.dll\u0007"] }, ""],
 
   # Start scripts that set X11, and one that leaves the choice.
   ["hook", "programs=1 toolkit x11", { app = ["here", "", "libgtk-3.so.0"], "apprun-hooks/gtk.sh" = ["text", "export GDK_BACKEND=\"${APP:-x11}\" # why\n"] }, ""],

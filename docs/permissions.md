@@ -194,6 +194,9 @@ More on sharing your screen:
   Wayland, as far as SAM can tell. While such an app runs, type no password in
   another X11 app.
 
+SAM cannot see in every app that it needs X11. An app that stops right after starting
+without a reason in its output, or that stays open and shows no window, may need it.
+
 ### WirePlumber
 
 WirePlumber is the program that hands out sound and pictures on your desktop.
