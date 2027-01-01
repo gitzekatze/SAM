@@ -1605,6 +1605,15 @@ folder. At each add, and when you turn the setting `menu.hide_others` on, SAM
 hides those that it can. An add and `sam-jail info ID` name the others that SAM
 finds.
 
+An entry may also start a copy of the AppImage or an older version, which is another
+file. SAM cannot be sure of that. It takes a file for maybe another version if it is an
+AppImage and if the start of its file name gives the same ID, but for the number at the
+end. What the file calls itself does not count. Whoever offers a file chooses its name, so
+SAM hides no such entry by itself: it names the entry and the path of the file, and hides
+it only once you set `menu.hide_others` to `versions`. That choice holds for each such
+entry that starts nothing else, also for those that come later. With `true` SAM brings
+them back, and with `off` all.
+
 - SAM hides an entry in your own folders by renaming it in its folder, to a name
   that no menu reads. It never writes to an entry and never deletes one.
 - An entry of the system stays where it is. SAM covers it as the desktop's rules
@@ -1621,17 +1630,25 @@ finds.
   deletes that file only if it is as SAM wrote it, also in part or empty, as a SAM
   that was killed may leave it. Where another file has the name now, that stays,
   and SAM names it with the file that it kept.
-- No app can have an entry of another program hidden or brought back. SAM hides
-  only an entry that starts nothing but this AppImage, by the very path in the
-  app's record, and follows no link in your folders. An app can write neither to
-  the entries nor to the record nor to SAM's notes.
+- No app can have an entry of another program hidden or brought back while the
+  setting is `off` or `true`. SAM then hides only an entry that starts nothing but
+  this AppImage, by the very path in the app's record, and follows no link in your
+  folders. An app can write neither to the entries nor to the record nor to SAM's
+  notes.
+- With `versions`, an app could do so in one case: an entry starts a program from a
+  folder in which the app may write, and the app puts an AppImage with a name like its
+  own in the place of that program. The entry would then start the app's file without a
+  box, so hiding it takes no protection from you.
 
 **Limits**
 
+- With `versions`, SAM may hide an entry of another app whose file has a like name. So
+  look at the files that SAM names before you choose it. An AppImage that you added to
+  SAM as an app of its own counts here, too. SAM's own entry for it stays.
 - SAM does not hide an entry that starts the AppImage through another program,
-  such as a shell, that also starts something else, or that is a link. It names
-  these. Only `env` with nothing but variables before the AppImage's path does not
-  count as another program.
+  such as a shell, or through a link, that also starts something else, or that is a
+  link itself. It names these. Only `env` with nothing but variables before the
+  AppImage's path does not count as another program.
 - If you change the command in an entry of SAM's own to the AppImage itself, that
   entry starts it without a box. SAM names the entry but does not hide it, as the
   app would then have none in the menu. SAM knows its own entries there by their
@@ -1639,7 +1656,8 @@ finds.
   autostart folder it hides like any other.
 - SAM does not find every such entry, and then does not name it either: not one
   that calls the AppImage by a command name instead of a path, not one in a
-  subfolder of a menu folder, and none in the system's own autostart folder.
+  subfolder of a menu folder, and none in the system's own autostart folder. Nor does
+  it find another version whose file name begins otherwise, or with a digit.
 - An entry that comes after the add works until you hide it, too. SAM looks for
   such entries in `sam-jail info ID` and on the app's page, but not at a start.
 - SAM hides nothing for an app that runs at that moment, nor for one whose own

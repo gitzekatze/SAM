@@ -221,9 +221,11 @@ words.
   the entry and add the AppImage again.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
-  this off for the app, remove it or uninstall SAM.
-  [The guide](docs/guide.md#menu-entries-of-other-programs) says which entries
-  SAM leaves, and what happens to those that come later.
+  this off for the app, remove it or uninstall SAM. SAM also names an entry that
+  starts maybe another version of the app, such as a copy that another tool made, with
+  the file that it starts. It hides such entries once you choose "Other versions too"
+  for the app. [The guide](docs/guide.md#menu-entries-of-other-programs) says which
+  entries SAM leaves, and what happens to those that come later.
 
 ### If you had the earlier SAM
 

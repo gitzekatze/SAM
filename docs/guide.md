@@ -522,7 +522,7 @@ Both in the window and on the command line:
 A group is a set of apps under a name that you choose, to change them together again
 later. With the apps SAM saves how each of them is set now, but not its launch arguments
 and variables, as these can hold a password. No app changes by that. The setting *Hide
-other menu entries for this AppImage* is in no group either: SAM does not save it there,
+other menu entries of this app* is in no group either: SAM does not save it there,
 counts no change of it, and does not set it back.
 
 **In the window,** your groups stand under *Several Apps*, above the apps:
@@ -613,11 +613,35 @@ SAM sets itself, and in what order the app gets its arguments.
 A program that manages AppImages, or an AppImage itself, may have made an entry
 that starts your app *without* a sandbox, from the menu or at each login. SAM
 hides such entries when you add the app. This is the setting *Hide other menu
-entries for this AppImage*, and it is on until you turn it off:
+entries of this app*, and it is on until you turn it off:
 
 ```sh
 sam-jail set appimage-example-1 menu.hide_others=off
 ```
+
+**Other versions.** An entry may also start another file than the one you added: a copy
+that the other program made for itself, or an older version. SAM tells this only by the
+name of the file. `App-1.0.AppImage`, for example, is maybe another version of
+`App-2.0.AppImage`. So SAM hides no such entry by itself. It names the entry, and the file
+that it starts, when you add the app, on the app's page and in
+`sam-jail info appimage-example-1`.
+
+Look at each file that SAM names there. If all of them are this app, choose *Other
+versions too* below the switch, in place of *This AppImage*, or type:
+
+```sh
+sam-jail set appimage-example-1 menu.hide_others=versions
+```
+
+- This also holds for entries of other versions that come later. SAM hides those when you
+  add the app again or repeat this command, so look at what it names before you do.
+- With *This AppImage*, or `=true`, the entries of other versions come back, and SAM hides
+  only those that start the AppImage that you added.
+- If you want to keep one of them, stay with *This AppImage*. SAM goes on naming it.
+- You may have added two versions as two apps. If you choose *Other versions too* for one
+  of them, SAM hides the entries that start the AppImage of the other one, too.
+
+What holds for all entries that SAM hides:
 
 - **SAM does not change the entry.** It renames one in your own folders from
   `NAME.desktop` to `NAME.sam-ID-NUMBER`, which no menu reads. An entry of the
@@ -629,19 +653,20 @@ sam-jail set appimage-example-1 menu.hide_others=off
   it no longer count. An icon in a panel or dock that belongs to it may go, too.
 - **The entries come back** when you turn the setting off, remove the app or
   uninstall SAM, also if you keep what the app saved. After a remove and an
-  uninstall `sam-jail` names them, as they start the AppImage without a sandbox
-  again. For an app that you removed, SAM hides nothing and refuses `=true`. When
-  you add it again, SAM hides them again, unless you had turned the setting off.
+  uninstall `sam-jail` names them, as they start the app without a sandbox again.
+  For an app that you removed, SAM hides nothing and refuses `=true` and
+  `=versions`. When you add it again, SAM hides those that start its AppImage,
+  unless you had turned the setting off. *Other versions too* you choose anew.
 - **The other program** may not list the app while its entry is hidden. If it
   writes the entry anew, SAM names it on the app's page but does not hide it by
-  itself. To hide it, run the command with `=true`, also where the setting is on
-  already. SAM then keeps both. Later normally the newest gets its name back, and
-  SAM tells you the name of the other file.
-- **SAM hides only what starts this AppImage and nothing else.** It leaves an
+  itself. To hide it, run the command with the value that the setting has, `=true`
+  or `=versions`. SAM then keeps both. Later normally the newest gets its name
+  back, and SAM tells you the name of the other file.
+- **SAM hides only what starts the AppImage and nothing else.** It leaves an
   entry that also starts another program, or that starts the AppImage through
-  one, such as a shell. It also leaves an entry of its own in the menu whose
-  command you changed. SAM names those that it finds, and you can delete them.
-  Once SAM's own is deleted, add the app again, and SAM writes a new one.
+  one, such as a shell, or through a link. It also leaves an entry of its own in
+  the menu whose command you changed. SAM names those that it finds, and you can
+  delete them. Once SAM's own is deleted, add the app again, and SAM writes a new one.
   SAM does not find one that calls the AppImage by a short command name instead
   of its path.
 
