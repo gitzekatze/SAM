@@ -1595,9 +1595,9 @@ limited size comes back. The app cannot see or change this file.
 
 Not every entry has the logo with the lock, and an app can bring that about on purpose:
 
-- An app without a logo that SAM can use, or with an SVG logo that could not be drawn
-  when SAM wrote the entry, has a general icon without the lock. So has every app that
-  you add while `rsvg-convert` is not installed.
+- An app without a logo that SAM can use has a general icon without the lock, unless an
+  earlier version left its picture. So has an app whose logo could not be drawn when
+  SAM wrote the entry, and every app that you add while `rsvg-convert` is not installed.
 - An app whose logo is a PNG that holds no picture has the lock alone.
 
 SAM does not fall back on the app's own file then, as an app could also bring that about.
@@ -1682,9 +1682,9 @@ finds.
   drawn.
 - SAM writes an entry once. If a later version of the app has no logo, the entry keeps
   the last one, with the lock, also an entry that SAM writes anew after you deleted it.
-  If a later version has an SVG logo that cannot be drawn, the entry shows what your
-  desktop has for a missing icon. If only a later version has one that can be drawn, the
-  entry keeps the general icon until you delete the entry and add the AppImage again.
+  If a later version has a logo that cannot be drawn, the entry shows what your desktop
+  has for a missing icon. If only a later version has one that can be drawn, the entry
+  keeps the general icon until you delete the entry and add the AppImage again.
 - SAM's window draws the app's own logo file outside every box, with your rights. So
   does the desktop for an entry that SAM wrote before its icons had a lock. SAM takes
   only a PNG picture or an SVG picture of limited size, but does not check that the
