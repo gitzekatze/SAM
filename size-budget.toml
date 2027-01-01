@@ -43,16 +43,16 @@
 # The 65 units are counted, not estimated: 64 for the code that does this, and one as
 # the sum with the change before it rounds up.
 #
-# For a second one the budget was raised by 53, to 23,618: an entry in the menu or for the
+# For a second one the budget was raised by 52, to 23,617: an entry in the menu or for the
 # login may start a copy of an app's AppImage, or an older version of it, without a
 # sandbox. SAM names such an entry and the file that it starts, and hides it once the
-# person chooses that. The 53 units are counted on the code that does this, too.
+# person chooses that. The code that does this counts 53 units, and one was left.
 #
 # No room is left on purpose: a change that adds code saves as much elsewhere, or needs
 # a raise first. That holds too for openings for printers, USB devices and Bluetooth,
 # which SAM does not have.
 core_paths = ["core", ".github"]
-core_budget = 23618
+core_budget = 23617
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
