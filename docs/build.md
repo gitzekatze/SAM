@@ -24,7 +24,8 @@ if it has what SAM needs:
   lacks them. `sam-jail doctor` names the version and says what to look for.
 - **unsquashfs** and **bsdtar**, which unpack AppImages.
 - **rsvg-convert**, part of librsvg, which draws the icon of an app's menu entry.
-  Without it each app gets a general icon there.
+  Without it each app gets a general icon there. After you install it, delete the entry
+  and add the AppImage again.
 - **PipeWire 1.2 or newer**, for sound. Without it apps run silently.
 - **GTK 4.18 and libadwaita 1.7**, or newer, for SAM's window.
 - **Rust 1.92 or newer**, to build it.

@@ -844,8 +844,7 @@ pub fn store(mut prepared: Prepared, known: Option<&Known>, asked: Asked) -> Res
     let stored = |e| format!("SAM stored the app {}, but {e}", id.as_str());
     synced(&prepared.stage).map_err(|e| Error::Failed(stored(e)))?;
     let (folder, seen) = (apps.join(id.as_str()), prepared.seen);
-    let icon = seen.icon.as_ref().map(|_| folder.join(menu::ICON));
-    let icon = icon.filter(|i| i.exists());
+    let icon = Some(folder.join(menu::ICON)).filter(|i| i.exists());
     let files = asked.permissions.files.opened_files.is_some();
     // What lies at the entry's place stays: a new app's ID has nothing there
     // (commit()), and an app SAM had keeps what the person made of it, but for
@@ -906,8 +905,7 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
             0x89 => Some(icon),
             _ => draw(&icon, "logo"),
         };
-        let png = logo.and_then(|png| draw(menu::locked(&png).as_bytes(), "menu"));
-        if let Some(png) = png {
+        if let Some(png) = logo.and_then(|png| draw(menu::locked(&png).as_bytes(), "menu")) {
             write(&app.with_file_name(menu::ICON), &png)?;
         }
     }

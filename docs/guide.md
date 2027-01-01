@@ -123,9 +123,9 @@ After your yes, SAM gives the app
   "Example (SAM)". The app's logo there has a small closed lock in its lower right
   corner. Both tell you that this entry, unlike one that another program made,
   starts the app in its sandbox. An app without a logo that SAM can use, or with one
-  that could not be drawn, has a general icon without the lock. So a missing lock does
-  not mean that the sandbox is missing: go by the "(SAM)". In SAM's own window the logo
-  is as the app made it.
+  that could not be drawn, may have a general icon without the lock. So a missing lock
+  does not mean that the sandbox is missing: go by the "(SAM)". In SAM's own window the
+  logo is as the app made it.
 
 Keep the AppImage or delete it, as you like: the app runs from the unpacked
 copy.
