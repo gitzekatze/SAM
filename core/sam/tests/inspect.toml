@@ -33,6 +33,17 @@ rows = [
   # looks for.
   ["avalonia", "gpu programs=1 x11", { app = ["here", ""], "Avalonia.X11.dll" = ["text", ""] }, ""],
   ["avalonia-wayland", "programs=1", { app = ["here", ""], "Avalonia.X11.dll" = ["text", ""], "Avalonia.Wayland.dll" = ["text", ""] }, ""],
+  # .NET can put all of an app into one program, which then holds the names of
+  # the parts. In an app built on Electron that is a helper, such as Git's for
+  # passwords, and says nothing of how the app itself draws.
+  ["avalonia-inside", "gpu programs=1 x11", { app = ["here", "\u0010Avalonia.X11.dll\u0007"] }, ""],
+  ["avalonia-inside-wayland", "programs=1", { app = ["here", "\u0010Avalonia.X11.dll\u0007\u0014Avalonia.Wayland.dll\u0007"] }, ""],
+  ["avalonia-helper", "electron engine gpu network programs=2 sound toolkit wayland x11", { "app.asar" = ["text", ""], app = ["here", "", "libgtk-3.so.0"], helper = ["here", "\u0010Avalonia.X11.dll\u0007"] }, ""],
+
+  # A program that loads OpenGL while it runs holds the library's name. What a
+  # library holds tells nothing.
+  ["loads", "gpu programs=1", { app = ["here", "\u0000libGL.so.1\u0000"] }, ""],
+  ["loads-library", "programs=1", { "libapp.so" = ["here", "\u0000libGL.so.1\u0000\u0010Avalonia.X11.dll\u0007"] }, ""],
 
   # Start scripts that set X11, and one that leaves the choice.
   ["hook", "programs=1 toolkit x11", { app = ["here", "", "libgtk-3.so.0"], "apprun-hooks/gtk.sh" = ["text", "export GDK_BACKEND=\"${APP:-x11}\" # why\n"] }, ""],
