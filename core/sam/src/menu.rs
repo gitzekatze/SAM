@@ -171,7 +171,16 @@ pub(crate) fn write(
         ("Terminal", entry.terminal.to_string()),
         ("Categories", list(&entry.categories)),
         (offers, list(&types.collect::<Vec<_>>())),
-        ("StartupWMClass", value(&entry.wm_class)),
+        // Where an app gives none, KDE knows its windows by the entry's name. That ends
+        // with "(SAM)", which no window has, so the plain name stands here.
+        (
+            "StartupWMClass",
+            value(if entry.wm_class.is_empty() {
+                &entry.name
+            } else {
+                &entry.wm_class
+            }),
+        ),
     ];
     let mut text = "[Desktop Entry]\n".to_owned();
     for (key, value) in keys.iter().filter(|(_, v)| !v.is_empty()) {
