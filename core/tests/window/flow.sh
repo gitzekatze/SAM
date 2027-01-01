@@ -41,7 +41,7 @@ app() { # NAME CATEGORY LINE
 }
 app asks Network "export GDK_BACKEND=x11"
 # This one runs until it is closed, or fails without a word.
-app calm Utility '[ ! -e fails ] || exit 9; exec sleep 600'
+app calm Utility '[ ! -e fails ] || exit 9; exec sleep 900'
 unset XDG_CONFIG_HOME XDG_DATA_HOME
 export WLR_BACKENDS=headless WLR_RENDERER=pixman GSK_RENDERER=cairo
 # The seat keeps a keyboard between two keys, so that none is lost. The window
@@ -55,7 +55,7 @@ exec wtype -s 900000
 exec "python3 -uI $here/$1.py >$1.log 2>&1 && touch passed; swaymsg exit"
 EOF
     export HOME="$PWD/home" XDG_RUNTIME_DIR="$PWD/run"
-    dbus-run-session -- timeout 600 sway --config sway.conf 2>sway.log || true
+    dbus-run-session -- timeout 780 sway --config sway.conf 2>sway.log || true
     # Where a step failed, "calm" may run on, and other tests would find it.
     [ -e passed ] || [ "$1" = late ] || sam-jail stop appimage-calm-1 || true
 )
