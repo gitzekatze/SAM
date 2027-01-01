@@ -32,14 +32,22 @@
 #   system such as Ubuntu refuses this part of the kernel to the app outside SAM. And an
 #   app's entry under "Open With" follows its switch.
 #
-# All of this is merged, and the budget stands at what the code counts: 23,500, of
-# which 7,467 are the window, 14,790 `sam-jail`, and 1,243 what builds and checks
-# them. The last raise had 45 units for printers, for programs that print without the
-# desktop's window. That is not built, and the other functions took its room. Openings
-# for printers, USB devices and Bluetooth need a raise of their own. Without a raise
-# there is no room on purpose: a change that adds code saves as much elsewhere.
+# All of this is merged, and counts 23,500, of which 7,467 are the window, 14,790
+# `sam-jail`, and 1,243 what builds and checks them.
+#
+# Raised by 51, to 23,551, for one more function before the first release: the icon of a
+# menu entry that SAM writes is the app's logo with a closed lock on it, so that a person
+# can tell it from an entry that starts the app without a sandbox, also in a task bar or
+# a menu that shows no name. The number is counted on the finished code, which draws the
+# lock around the logo's file without decoding it, and needs no further program.
+#
+# The raise before this one had 45 units for printers, for programs that print without
+# the desktop's window. That is not built, and the other functions took its room.
+# Openings for printers, USB devices and Bluetooth need a raise of their own. Without
+# a raise there is no room on purpose: a change that adds code saves as much
+# elsewhere.
 core_paths = ["core", ".github"]
-core_budget = 23500
+core_budget = 23551
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
