@@ -10,9 +10,10 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib
 
 START = time.monotonic()
-# The seconds that this part of the test may take. After 600 flow.sh cuts it off, and
-# then it could not say any more where it was.
-LIMIT = 540
+# The seconds that this part of the test may take: the longest part takes 410 to 540 on
+# GitHub's computers, by how fast the one is that it gets. After 780 flow.sh cuts it off,
+# and then it could not say any more where it was.
+LIMIT = 720
 Box = collections.namedtuple("Box", "x y width height")
 # How the toolkit's cache for screen readers tells of a part: the part, its app and
 # its parent, its place there, how many parts it has, what it can do, its name, its
