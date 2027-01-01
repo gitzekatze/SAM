@@ -675,14 +675,15 @@ see(BACK)
 
 # Below the switch for the menu entries of others the person chooses whose entries those are.
 # SAM says again which one it cannot hide: the one that starts the file by a shell. After
-# that the page is as SAM has it, also with the marks that Undo brought back.
+# that, for which a second is enough, the page is as SAM has it, also with the marks that
+# Undo brought back. For ten seconds SAM's message offers Undo where the mouse clicks below.
 go("This AppImage")
 key("Right space")
 answer("Close", "Return")
-time.sleep(1)  # More than SAM takes to build the page anew.
+time.sleep(1)
 at("Other versions too")
 page("appimage-calm-1")
-gone('SAM changed "calm"')  # Its button lies for ten seconds where the mouse clicks below.
+gone('SAM changed "calm"')
 
 # An app that never started takes room, but has saved nothing that could be opened.
 saved, opens = "Files This App Saved", "Open the files this app saved"
