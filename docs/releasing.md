@@ -50,9 +50,11 @@ signs the releases has it, on their own computer.
    Without it, the prompt for the passphrase offers to store it where every
    program of the same person can use it. `gpgconf --reload gpg-agent` makes a
    running agent read the file again.
-3. On GitHub, a rule lets only the maintainer's account create, move or delete a
-   tag `v*`, the environment `github-pages` accepts the tags `v*` and nothing
-   else, and release immutability is switched on.
+3. On GitHub, rules let only the maintainer's account create, move or delete a
+   tag that begins with `v`. Each rule needs two patterns, `v*` and `v*/**/*`, as
+   the first alone leaves out names with a slash. The environment `github-pages`
+   accepts the tags `v*` and nothing else, and release immutability is switched
+   on.
 
 ## Each release
 
@@ -204,7 +206,7 @@ What this means for the people who install SAM is in
 | The maintainer's computer, from inside | a program that runs as the maintainer | the passphrase is not stored, and the key is open for seconds | such a program can change `~/sam-release` itself, put another `gh`, `git` or `gpg` first in `PATH`, or lead git elsewhere with `insteadOf` |
 | The public key | whoever can merge | `sign.sh` stops if `sam-release-key.asc` on `main` is not the one in its copy | a false key in the instructions for installing, which the look at the changes has to find |
 | The draft | whoever can write to the repository | the signed tag names the checksum of the packages, and the workflow Pages compares it; the archive has a signature of its own; the maintainer compares all files before and after publishing | such an account can add a file, publish the draft before it was tried, publish a rejected one again while its tag is the newest, and change the title and the notes at any time, even of a published release |
-| The tag | whoever can write to the repository | only the rule on tags `v*`. The workflow Pages checks the signature of the tag, but it takes the key, and its own text, from that same tag | the rule leaves out names with a slash. A tag like `v1/x` signs nothing, but the workflow Pages can take it for the newest and stop, until it is deleted |
+| The tag | whoever can write to the repository | only the rules on tags that begin with `v`. The workflow Pages checks the signature of the tag, but it takes the key, and its own text, from that same tag | if the rules lose their second pattern, they leave out names with a slash. A tag like `v1/x` signs nothing, but the workflow Pages can take it for the newest and stop, until it is deleted |
 | The page | whoever can write to the repository | the systems' tools refuse an index or a package that the release key did not sign | such an account can publish the page with another workflow, start the last step of an older run again within a day, or stop the page. Everything on it is still signed by the release key, but an update can be held back, newcomers can get an old release, and one system's packages can lie at another's address |
 
 ## The release key
