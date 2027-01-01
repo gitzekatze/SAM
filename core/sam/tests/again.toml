@@ -82,23 +82,26 @@ def painted(wide, high):
 
 def lines(data):
     at, packed, (wide, high) = 8, b"", struct.unpack_from(">II", data, 16)
-    if data[:8] != SIGN or data[24:29] != b"\x08\x06\0\0\0":
-        sys.exit("no PNG of four colours of 8 bits")
+    # What draws leaves out how solid each point is where all are.
+    each = {b"\x08\x06\0\0\0": 4, b"\x08\x02\0\0\0": 3}.get(data[24:29])
+    if data[:8] != SIGN or not each:
+        sys.exit("no PNG of three or four values of 8 bits a point")
     while at < len(data):
         size, kind = struct.unpack_from(">I4s", data, at)
         packed += data[at + 8:at + 8 + size] if kind == b"IDAT" else b""
         at += size + 12
-    raw, size, above = zlib.decompress(packed), wide * 4, bytes(wide * 4)
+    raw, size, above = zlib.decompress(packed), wide * each, bytes(wide * each)
     for y in range(high):
         how, *line = raw[y * (size + 1):(y + 1) * (size + 1)]
         for x in range(size):
-            a, b, c = line[x - 4] if x > 3 else 0, above[x], above[x - 4] if x > 3 else 0
+            a, b = line[x - each] if x >= each else 0, above[x]
+            c = above[x - each] if x >= each else 0
             near = min((a, b, c), key=lambda one: abs(a + b - c - one))
             line[x] = (line[x] + (0, a, b, (a + b) // 2, near)[how]) & 255
-        yield line
+        yield [line[x:x + each] for x in range(0, size, each)]
         above = line
 
-def colour(red, green, blue, solid):
+def colour(red, green, blue, solid=255):
     if solid < 128:
         return "."
     far = lambda name: sum((a - b) ** 2 for a, b in zip(COLOURS[name], (red, green, blue)))
@@ -110,10 +113,10 @@ elif not os.path.exists(sys.argv[1]):
     print("no picture")
 else:
     shown = list(lines(open(sys.argv[1], "rb").read()))
-    wide, high = len(shown[0]) // 4, len(shown)
+    wide, high = len(shown[0]), len(shown)
     print("png", wide, high)
     for line in shown[high // 16::high // 8]:
-        print(*(colour(*line[x * 4:x * 4 + 4]) for x in range(wide // 16, wide, wide // 8)), sep="")
+        print(*(colour(*line[x]) for x in range(wide // 16, wide, wide // 8)), sep="")
 END
 cat >reply.py <<'END'
 import json, sys
