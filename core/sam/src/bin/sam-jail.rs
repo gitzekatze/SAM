@@ -1615,7 +1615,7 @@ fn uninstalled(keep: Option<bool>, more: &mut Value) -> Result<(String, Value), 
         let all = at
             .read_dir()
             .and_then(Iterator::collect::<Result<Vec<_>, _>>);
-        let sams = "app hidden hidden. home icon.png icon.svg menu.svg permissions.toml \
+        let sams = "app hidden hidden. home icon.png icon.svg menu.png permissions.toml \
                     permissions. record.toml record.";
         let known = |one: &DirEntry| {
             let name = one.file_name();

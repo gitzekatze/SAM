@@ -99,7 +99,7 @@ const SAM: &str = "/usr/bin/sam-jail";
 const TAKES: [(&str, &str); 2] = [("", "X-SAM-MimeType"), (" %F", "MimeType")];
 
 // The entry's icon, beside the app (locked()).
-pub(crate) const ICON: &str = "menu.svg";
+pub(crate) const ICON: &str = "menu.png";
 
 // The menu folder in the data folder.
 const MENU: &str = "applications";
@@ -145,31 +145,25 @@ fn exec(id: &AppId) -> String {
     format!("{SAM} open {}", id.as_str())
 }
 
-// The entry's icon of an app with the icon `icon`, a PNG or an SVG by inspect::ending(), of
-// which a PNG alone starts with the byte 0x89: an SVG of SAM's own that holds that file as
-// it is and draws a closed lock over its lower right corner, so that the entry is told from
-// another one of the app also where the desktop shows no name. SAM decodes nothing for it.
-// In base64 the file is letters, digits, "+", "/" and "=" alone, so nothing in it ends its
-// place.
+// What the entry's icon is drawn from (intake.rs, inspected()), for an app with the icon
+// `icon`, a PNG or an SVG by inspect::ending(), of which a PNG alone starts with the byte
+// 0x89: an SVG of SAM's own that holds that file as it is and a closed lock over its lower
+// right corner, so that the entry is told from another one of the app also where the
+// desktop shows no name. SAM decodes nothing for it. In base64 the file is letters, digits,
+// "+", "/" and "=" alone, so nothing in it ends its place.
 //
-// Qt, which draws for KDE, stretches a picture to the sides that it has here, so a PNG
-// gets sides of its own shape: at most 1,024 each, they are the last two bytes of the two
-// numbers at its start.
+// 256 pixels a side are enough for the largest icons that are known here, the 128 of KDE's
+// window switcher with large icons, at twice the scale. librsvg 2.60 draws an SVG inside
+// another at the size it has in the outer one's own units, so one of these is one pixel.
 pub(crate) fn locked(icon: &[u8]) -> String {
-    let side = |at: usize| f64::from(icon[at]) * 256.0 + f64::from(icon[at + 1]);
-    let (kind, wide, high) = match icon[0] {
-        0x89 => ("png", side(18), side(22)),
-        _ => ("svg+xml", 1.0, 1.0),
-    };
-    let [wide, high] = [wide, high].map(|side| side * 128.0 / wide.max(high));
-    let (x, y) = (64.0 - wide / 2.0, 64.0 - high / 2.0);
+    let kind = if icon[0] == 0x89 { "png" } else { "svg+xml" };
     let data = gio::glib::base64_encode(icon);
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
-<image x="{x}" y="{y}" width="{wide}" height="{high}" xlink:href="data:image/{kind};base64,{data}"/>
-<circle cx="98" cy="98" r="28" fill="#1a7a4c" stroke="#fff" stroke-width="4"/>
-<path d="M84 96h28v18H84z" fill="#fff"/>
-<path d="M90 96v-7a8 8 0 0 1 16 0v7" fill="none" stroke="#fff" stroke-width="5"/>
+        r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256">
+<image width="256" height="256" xlink:href="data:image/{kind};base64,{data}"/>
+<circle cx="196" cy="196" r="56" fill="#1a7a4c" stroke="#fff" stroke-width="8"/>
+<path d="M168 192h56v36h-56z" fill="#fff"/>
+<path d="M180 192v-14a16 16 0 0 1 32 0v14" fill="none" stroke="#fff" stroke-width="10"/>
 </svg>
 "##
     )

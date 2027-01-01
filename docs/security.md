@@ -1297,7 +1297,9 @@ runs that program to unpack the folder, unless you agree to it (see below).
    it there.
 5. A second unpack box looks at the app's programs, menu entry and icon.
    Nothing of the app runs or is loaded there. SAM takes one short answer and
-   the icon from it, and checks both without decoding the picture.
+   the icon from it, and checks both without decoding the picture. In a third one
+   `rsvg-convert` draws the icon of the menu entry. Together these two may take 60
+   seconds, and write no file larger than 1 MiB.
 6. Only then does the app get its place. An add that ends early leaves no app
    behind.
 
@@ -1577,13 +1579,21 @@ terminal. SAM removes from them line breaks, control characters and
 characters that hide text or turn it around. It ends the name with "(SAM)" and
 the description with "(sandboxed by SAM)", so that you can tell the entry from
 another one of the same name. Its icon is the app's logo with a closed lock in the
-lower right corner: a picture of SAM's own, `menu.svg` beside the unpacked app, which
-holds the file of the logo as it is. SAM does not decode the logo for it, and writes it
-in letters and digits (base64), so that nothing in it can change SAM's picture around
-it. The app cannot see or change this file. An app without a logo that SAM can use
-gets a general icon without the lock. Where the app gives no name for its windows, SAM
-writes the app's plain name there. The command is always `/usr/bin/sam-jail open`
-with the app's ID, a program that no app can change.
+lower right corner. Where the app gives no name for its windows, SAM writes the app's
+plain name there. The command is always `/usr/bin/sam-jail open` with the app's ID, a
+program that no app can change.
+
+The desktop never draws the app's own logo file for this entry, as a small SVG can ask
+whoever draws it for gigabytes of memory. When you add the app, `rsvg-convert` draws
+the logo and the lock in an unpack box ([Safe unpacking](#safe-unpacking)), without the
+network and without your files, and the desktop gets the result: `menu.png` beside the
+unpacked app, 256 pixels wide and high. SAM hands the logo to that box inside a picture
+of its own, in letters and digits (base64), so that nothing in it can change SAM's
+picture around it. A script in a logo does not run, and no other file that it names is
+drawn. SAM checks that a PNG of limited size comes back. The app cannot see or change
+this file. An app without a logo that SAM can use, or with one that could not be drawn,
+gets a general icon without the lock. SAM does not fall back on the app's own file, as
+an app could then choose that by a logo that cannot be drawn.
 
 An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
@@ -1661,19 +1671,27 @@ finds.
 - The lock on the icon proves nothing by itself either, as an AppImage can have a lock
   in its own logo. And where you change the command of SAM's entry yourself, the lock
   and the "(SAM)" stay, also if the entry then starts the app without its sandbox.
+- A missing lock does not mean that the sandbox is missing, as not every logo can be
+  drawn.
 - SAM writes an entry once. If a later version of the app has no logo, the entry keeps
-  the last one, with the lock. If only a later version has one, the entry keeps the
-  general icon until you delete the entry and add the AppImage again.
-- KDE may draw an SVG logo that is not square as a square in the menu entry's icon.
-- The desktop and SAM's window draw the app's icon outside every box, with your
-  rights. SAM takes only a PNG picture or an SVG picture of limited size, but
-  does not check that the picture is harmless: one made to use a flaw in the
-  programs that draw it would act with your rights.
+  the last one, with the lock. If a later version has one that cannot be drawn, the
+  entry shows what your desktop has for a missing icon. If only a later version has
+  one, the entry keeps the general icon until you delete the entry and add the AppImage
+  again.
+- SAM's window draws the app's own logo file outside every box, with your rights. So
+  does the desktop for an entry that SAM wrote before its icons had a lock. SAM takes
+  only a PNG picture or an SVG picture of limited size, but does not check that the
+  picture is harmless: one made to use a flaw in the programs that draw it would act with
+  your rights, and a small SVG can ask for gigabytes of memory.
+- A logo that takes over `rsvg-convert` in its box by a flaw can choose what
+  `menu.png` holds, also a PNG made to use a flaw in the desktop. SAM checks no more of
+  it than that it is a PNG of at most 1,024 pixels a side and 1 MiB.
 - SAM names at most 20 foreign entries and looks for 5 seconds. It says when
   there may be more.
 
 *Proven by:* `sams_menu_entry_starts_the_app_only_through_sam`,
-`an_add_goes_by_a_good_answer_of_the_look_alone`.
+`an_add_goes_by_a_good_answer_of_the_look_alone`,
+`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`.
 
 ## Privacy
 

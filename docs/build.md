@@ -23,6 +23,8 @@ if it has what SAM needs:
   number whether they are there, and it also starts apps with a filter that
   lacks them. `sam-jail doctor` names the version and says what to look for.
 - **unsquashfs** and **bsdtar**, which unpack AppImages.
+- **rsvg-convert**, part of librsvg, which draws the icon of an app's menu entry.
+  Without it each app gets a general icon there.
 - **PipeWire 1.2 or newer**, for sound. Without it apps run silently.
 - **GTK 4.18 and libadwaita 1.7**, or newer, for SAM's window.
 - **Rust 1.92 or newer**, to build it.
@@ -36,7 +38,7 @@ On Arch Linux:
 
 ```sh
 sudo pacman -Syu --needed git make rust gcc pkgconf glib2-devel libseccomp libadwaita \
-  bubblewrap xdg-dbus-proxy squashfs-tools libarchive pipewire pipewire-pulse
+  bubblewrap xdg-dbus-proxy squashfs-tools libarchive librsvg pipewire pipewire-pulse
 ```
 
 On Fedora 44 and 45:
@@ -44,7 +46,8 @@ On Fedora 44 and 45:
 ```sh
 sudo dnf install git make rust cargo gcc glibc-static pkgconf-pkg-config glib2-devel \
   libseccomp-devel libadwaita-devel \
-  bubblewrap xdg-dbus-proxy squashfs-tools bsdtar pipewire pipewire-pulseaudio
+  bubblewrap xdg-dbus-proxy squashfs-tools bsdtar librsvg2-tools \
+  pipewire pipewire-pulseaudio
 ```
 
 On Debian 13:
@@ -53,7 +56,7 @@ On Debian 13:
 sudo apt update
 sudo apt install git make rustup gcc libc6-dev pkg-config libglib2.0-dev \
   libseccomp-dev libadwaita-1-dev \
-  bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools pipewire-pulse
+  bubblewrap xdg-dbus-proxy squashfs-tools libarchive-tools librsvg2-bin pipewire-pulse
 rustup toolchain install stable --profile minimal
 rustup default stable
 ```
@@ -66,7 +69,7 @@ On Ubuntu 26.04:
 sudo apt update
 sudo apt install git make rustup gcc libc6-dev pkg-config libglib2.0-dev \
   libseccomp-dev libadwaita-1-dev \
-  xdg-dbus-proxy squashfs-tools libarchive-tools pipewire-pulse
+  xdg-dbus-proxy squashfs-tools libarchive-tools librsvg2-bin pipewire-pulse
 rustup toolchain install stable --profile minimal
 rustup default stable
 ```
@@ -165,7 +168,8 @@ system does not know the command, install the package `desktop-file-utils`.
 
 Then [check the computer](guide.md#check-this-computer) with `sam-jail doctor`.
 It does not try `unsquashfs` and `bsdtar`: SAM says that one of them is missing
-only when you add an app.
+only when you add an app. Nor does it try `rsvg-convert`, of which SAM does not say
+that it is missing.
 
 ## Update what you built
 

@@ -74,7 +74,7 @@ esac
 # recipe forgot them. So the package is asked for each program that SAM needs,
 # apart from coreutils, findutils and the shell, and on Ubuntu from the
 # Bubblewrap that it brings itself.
-for program in bsdtar busctl bwrap unsquashfs xdg-dbus-proxy; do
+for program in bsdtar busctl bwrap rsvg-convert unsquashfs xdg-dbus-proxy; do
     [ "$ID $program" != "ubuntu bwrap" ] || continue
     required "/usr/bin/$program" | grep -w sam-jail || {
         echo "::error::SAM's package does not require the one with $program"

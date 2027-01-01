@@ -43,7 +43,8 @@ from.
 3. SAM cleans the result: it removes special files, special rights and links
    that lead out of the app's folder.
 4. SAM's helper looks at the app's programs in a second box of this kind and
-   gives a short answer in a fixed form.
+   gives a short answer in a fixed form. In a third one `rsvg-convert` draws the
+   icon of the menu entry.
 5. SAM proposes permissions from that answer, asks the person, and stores the
    app and its menu entry.
 
@@ -80,9 +81,8 @@ for that reason:
 - the end of what the app printed, in which SAM looks for the reason of a failed
   start (`reasons.rs`);
 - the app's icon. SAM checks its size and its format, but does not draw it. The
-  window and the desktop do, with the system's code and outside SAM's boxes. For the
-  menu entry SAM puts the file, in base64, into a picture of its own that adds a lock
-  (`menu.rs`).
+  window does, with the system's code and outside SAM's boxes. The desktop gets a
+  picture with a lock on it for the menu entry, which was drawn in a box (`intake.rs`).
 
 ## The main decisions
 
@@ -130,7 +130,8 @@ one that the list lacks, if it may change the folder around it.
 needs no reader of its own. They are written in C and read hostile data, so they
 work in a box with limits. The app's own code never runs for this, but for one
 exception, which the person must allow: a DwarFS image that `dwarfsextract`
-cannot unpack.
+cannot unpack. In the same kind of box `rsvg-convert` draws the app's logo with
+SAM's lock on it, so that the desktop never draws the app's own file for the menu.
 
 *Price:* the tools must be installed. When an AppImage changes, SAM does not
 start the app before the file was added again.
