@@ -165,11 +165,11 @@ StartupWMClass=evil Exec=/tmp/evil\\nExec=/tmp/evil
 # An app that says nothing of itself but that it is a terminal program and
 # opens pictures, which its permissions do not let it: the entry offers none, and
 # keeps their types under a key that no desktop reads. Without words of the app the
-# blank before SAM's own is left, which counts for nothing there. A data folder
-# counts only by a whole path, and there the entry goes with the app too. Where SAM
-# cannot write the entry, here as a file lies in the menu folder's place, it adds the
-# app and says so. The second app is a copy of the AppImage, as SAM knows an app by
-# its AppImage's path.
+# blank before SAM's own is left, which counts for nothing there. Its plain name stands
+# for the name of its windows, as it gives none for them. A data folder counts only by a
+# whole path, and there the entry goes with the app too. Where SAM cannot write the
+# entry, here as a file lies in the menu folder's place, it adds the app and says so.
+# The second app is a copy of the AppImage, as SAM knows an app by its AppImage's path.
 bare = ['''
 format = 1
 ''', '''
@@ -192,6 +192,7 @@ TryExec=/usr/bin/sam-jail
 Icon=application-x-executable
 Terminal=true
 X-SAM-MimeType=image/png;
+StartupWMClass=App
 data/applications/sam-appimage-app-2.desktop
 SAM removed the app appimage-app-2
 data/applications/*.desktop
