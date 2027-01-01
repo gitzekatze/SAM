@@ -36,13 +36,13 @@
 # `sam-jail`, and 1,243 what builds and checks them.
 #
 # The owner then decided on one more function for the first release, for which the
-# budget was raised by 66, to 23,566: the icon of a menu entry that SAM writes is the
+# budget was raised by 64, to 23,564: the icon of a menu entry that SAM writes is the
 # app's logo with a closed lock on it. So a person can tell it from an entry that starts
 # the app without a sandbox, also in a task bar or a menu that shows no name. SAM has it
 # drawn in a box of its own, so that the desktop never draws the app's own file there.
-# The 66 units are counted on the code that does this, not estimated.
+# The 64 units are counted on the code that does this, not estimated.
 #
-# For a second one the budget was raised by 54, to 23,620: an entry in the menu or for the
+# For a second one the budget was raised by 54, to 23,618: an entry in the menu or for the
 # login may start a copy of an app's AppImage, or an older version of it, without a
 # sandbox. SAM names such an entry and the file that it starts, and hides it once the
 # person chooses that. The 54 units are counted on the code that does this, too.
@@ -51,7 +51,7 @@
 # a raise first. That holds too for openings for printers, USB devices and Bluetooth,
 # which SAM does not have.
 core_paths = ["core", ".github"]
-core_budget = 23620
+core_budget = 23618
 
 # Core tests: the core's tests, kept apart from its shipped code so that
 # each has a limit of its own.
