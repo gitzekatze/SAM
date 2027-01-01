@@ -16,8 +16,9 @@
 // digits, "-" and "_", so nothing in that line needs a quote, and the desktop
 // puts each file in the place of %F as a word of its own, all of which `open`
 // takes for files. A name that ends with "(SAM)" tells the entry from another of the
-// same name, and a comment that ends with "(sandboxed by SAM)" says what that means.
-// Neither is a proof, as another program's entry can say the same: the command is.
+// same name, a comment that ends with "(sandboxed by SAM)" says what that means, and the
+// icon has a closed lock on it (locked()). None is a proof, as another program's entry can
+// say and show the same: the command is.
 //
 // In the entry of an app that may not be handed files, %F is missing, and the file
 // types stand under a key that no desktop reads (TAKES). An add writes the entry once
@@ -110,6 +111,9 @@ const SAM: &str = "/usr/bin/sam-jail";
 // entry of an app that may not be handed files, then of one that may.
 const TAKES: [(&str, &str); 2] = [("", "X-SAM-MimeType"), (" %F", "MimeType")];
 
+// The entry's icon, beside the app (locked()).
+pub(crate) const ICON: &str = "menu.png";
+
 // The menu folder in the data folder.
 const MENU: &str = "applications";
 
@@ -152,6 +156,28 @@ pub(crate) fn file(data: &Path, id: &AppId) -> PathBuf {
 // The command of the app `id`'s entry, but for the files.
 fn exec(id: &AppId) -> String {
     format!("{SAM} open {}", id.as_str())
+}
+
+// What the entry's icon is drawn from (intake.rs, inspected()), for an app with the logo
+// `png`: an SVG of SAM's own that holds that file as it is and a closed lock over its lower
+// right corner, so that the entry is told from another one of the app also where the
+// desktop shows no name. SAM decodes nothing for it. Each byte of the file is "%" and two
+// digits, 0 to F, so nothing in it ends its place. It is not base64, as that would need
+// GLib's function for it here.
+//
+// 256 pixels a side are enough for the largest icons that are known here, the 128 of KDE's
+// window switcher with large icons, at twice the scale.
+pub(crate) fn locked(png: &[u8]) -> String {
+    let data: String = png.iter().map(|byte| format!("%{byte:02X}")).collect();
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
+<image width="256" height="256" href="data:image/png,{data}"/>
+<circle cx="196" cy="196" r="56" fill="#1a7a4c" stroke="#fff" stroke-width="8"/>
+<path d="M168 192h56v36h-56z" fill="#fff"/>
+<path d="M180 192v-14a16 16 0 0 1 32 0v14" fill="none" stroke="#fff" stroke-width="10"/>
+</svg>
+"##
+    )
 }
 
 // Writes the entry of the app `id`, which says `entry` of itself and whose

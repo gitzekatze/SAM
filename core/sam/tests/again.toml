@@ -20,7 +20,11 @@
 # closes the terminal where there is none. reply.py shows what a script gets for
 # its yes with SAM's reply, and the rating of the last thing the app may do.
 # `all` shows the names of all that SAM stored, and each file with its checksum.
-# `review` confirms the app's settings as a script does.
+# `review` confirms the app's settings as a script does. `paint` prints a PNG
+# of a width and a height, whose left half is red and whose right half is blue. `logo`
+# shows what the app's menu entry has for its icon: the file's name and, by picture.py,
+# its kind, its sides and the colours at 8 x 8 points, or that it is as at the last look:
+# r is red, b is blue, # is the green of SAM's lock, o is white, and a dot is clear.
 tools = '''
 exec 2>&1
 app=appimage-app-1 apps=.local/share/sam-jail/apps
@@ -53,6 +57,64 @@ review() {
     seen=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
     short "$0" review $app --checksum $seen --yes
 }
+paint() { python3 picture.py "$1" "$2"; }
+logo() {
+    icon=$(sed -n 's/^Icon=//p' $entry); echo "${icon##*/}"
+    case $icon in /*) ;; *) return ;; esac
+    python3 picture.py "$icon" >now
+    if cmp -s now last; then echo "as before"; else cat now; fi
+    mv now last
+}
+cat >picture.py <<'END'
+import os, struct, sys, zlib
+
+SIGN = b"\x89PNG\r\n\x1a\n"
+COLOURS = {"r": (255, 0, 0), "b": (0, 0, 255), "#": (26, 122, 76), "o": (255, 255, 255)}
+
+def painted(wide, high):
+    def part(kind, data):
+        check = struct.pack(">I", zlib.crc32(kind + data))
+        return struct.pack(">I", len(data)) + kind + data + check
+    line = b"\0" + b"\xff\0\0" * (wide // 2) + b"\0\0\xff" * (wide - wide // 2)
+    head = struct.pack(">IIBBBBB", wide, high, 8, 2, 0, 0, 0)
+    return (SIGN + part(b"IHDR", head) + part(b"IDAT", zlib.compress(line * high))
+            + part(b"IEND", b""))
+
+def lines(data):
+    at, packed, (wide, high) = 8, b"", struct.unpack_from(">II", data, 16)
+    if data[:8] != SIGN or data[24:29] != b"\x08\x06\0\0\0":
+        sys.exit("no PNG of four colours of 8 bits")
+    while at < len(data):
+        size, kind = struct.unpack_from(">I4s", data, at)
+        packed += data[at + 8:at + 8 + size] if kind == b"IDAT" else b""
+        at += size + 12
+    raw, size, above = zlib.decompress(packed), wide * 4, bytes(wide * 4)
+    for y in range(high):
+        how, *line = raw[y * (size + 1):(y + 1) * (size + 1)]
+        for x in range(size):
+            a, b, c = line[x - 4] if x > 3 else 0, above[x], above[x - 4] if x > 3 else 0
+            near = min((a, b, c), key=lambda one: abs(a + b - c - one))
+            line[x] = (line[x] + (0, a, b, (a + b) // 2, near)[how]) & 255
+        yield line
+        above = line
+
+def colour(red, green, blue, solid):
+    if solid < 128:
+        return "."
+    far = lambda name: sum((a - b) ** 2 for a, b in zip(COLOURS[name], (red, green, blue)))
+    return min(COLOURS, key=far)
+
+if len(sys.argv) == 3:
+    sys.stdout.buffer.write(painted(*map(int, sys.argv[1:])))
+elif not os.path.exists(sys.argv[1]):
+    print("no picture")
+else:
+    shown = list(lines(open(sys.argv[1], "rb").read()))
+    wide, high = len(shown[0]) // 4, len(shown)
+    print("png", wide, high)
+    for line in shown[high // 16::high // 8]:
+        print(*(colour(*line[x * 4:x * 4 + 4]) for x in range(wide // 16, wide, wide // 8)), sep="")
+END
 cat >reply.py <<'END'
 import json, sys
 reply = json.load(sys.stdin)
@@ -724,6 +786,219 @@ SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam
 "icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.svg
 SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
 "icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.png
+''']
+
+# The icon of the menu entry is the app's logo with SAM's lock on it: a PNG that is drawn
+# in the unpack box, for the person's account alone as all of the app. A wide logo and a
+# high one, each alike but for its sides, keep their shape, and so does a wide SVG, whether
+# it names the part that it shows or its size alone. Each new version brings its logo to
+# the same place, also the largest that SAM takes. Of a PNG that holds no picture the lock
+# alone is drawn. A version without a logo leaves the last one there, as the entry still
+# names it, and so does an entry that SAM writes anew for that version.
+lock = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+next() { version $1; new App.AppImage >/dev/null; }
+umask 22; paint 256 256 >appdir/app.png; next 1; logo; stat -c %a $at $at/menu.png
+truncate -s 1048574 appdir/app.png; next 2; logo; stat -c %s $at/icon.png
+paint 128 256 >appdir/app.png; next 3; logo
+paint 256 128 >appdir/app.png; next 4; logo
+echo none >appdir/app.png
+svg='><!-- "/></svg><script> -->
+<path fill="red" d="M0 0h2v2H0z"/><path fill="blue" d="M2 0h2v2H2z"/></svg>'
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"'"$svg" >appdir/app.svg; next 5; logo
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"'"$svg" >appdir/app.svg; next 6; logo
+paint 256 256 | head -c 24 >appdir/app.png; next 7; logo
+echo none >appdir/app.png; rm appdir/app.svg; next 8; logo
+rm $entry; next 9; logo
+''', '''
+menu.png
+png 256 256
+rrrrbbbb
+rrrrbbbb
+rrrrbbbb
+rrrrbbbb
+rrrrboob
+rrrrooo#
+rrrrooo#
+rrrrb##b
+700
+644
+menu.png
+as before
+1048576
+menu.png
+png 256 256
+..rrbb..
+..rrbb..
+..rrbb..
+..rrbb..
+..rrboo.
+..rrooo#
+..rrooo#
+..rrb##.
+menu.png
+png 256 256
+........
+........
+rrrrbbbb
+rrrrbbbb
+rrrrboob
+rrrrooo#
+....ooo#
+.....##.
+menu.png
+as before
+menu.png
+as before
+menu.png
+png 256 256
+........
+........
+........
+........
+.....oo.
+....ooo#
+....ooo#
+.....##.
+menu.png
+as before
+menu.png
+as before
+''']
+
+# What an SVG asks for beyond its own text is not drawn: no picture of the person's that
+# it names, but the same picture where it holds that itself, in a data: address. A script
+# in it does not run, and a huge size does not count.
+lock-asks = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+next() { version $1; new App.AppImage >/dev/null; logo; }
+svg() {
+    echo "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'
+        viewBox='0 0 2 2' $1><path fill='red' d='M0 0h1v2H0z'/>$2</svg>" >appdir/app.svg
+}
+names() { svg "" "<image x='1' width='1' height='2' preserveAspectRatio='none' xlink:href='$1'/>"; }
+echo none >appdir/app.png; paint 256 256 >"$PWD/own.png"
+names "file://$PWD/own.png"; next 1
+names "data:image/png;base64,$(base64 -w 0 own.png)"; next 2
+svg "width='100000' height='100000'" "<script>document.documentElement.remove()</script>"; next 3
+''', '''
+menu.png
+png 256 256
+rrrr....
+rrrr....
+rrrr....
+rrrr....
+rrrr.oo.
+rrrrooo#
+rrrrooo#
+rrrr.##.
+menu.png
+png 256 256
+rrrrrrbb
+rrrrrrbb
+rrrrrrbb
+rrrrrrbb
+rrrrroob
+rrrrooo#
+rrrrooo#
+rrrrr##b
+menu.png
+png 256 256
+rrrr....
+rrrr....
+rrrr....
+rrrr....
+rrrr.oo.
+rrrrooo#
+rrrrooo#
+rrrr.##.
+''']
+
+# Where the logo cannot be drawn, here as it asks for a million shapes, the menu entry has
+# no picture, neither the last version's nor the app's own file, which the desktop would
+# draw outside the box. The next version brings one again. The entry of a new app has the
+# general icon.
+lock-undrawn = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+next() { version $1; new App.AppImage >/dev/null; logo; }
+svg() {
+    echo "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'
+        viewBox='0 0 2 2'><path id='a0' fill='red' d='M0 0h1v2H0z'/>$1</svg>" >appdir/app.svg
+}
+shapes=
+for one in 1 2 3 4 5 6; do
+    use="<use xlink:href='#a$((one - 1))'/>"
+    shapes="$shapes<g id='a$one'>$use$use$use$use$use$use$use$use$use$use</g>"
+done
+echo none >appdir/app.png
+svg; next 1; svg "$shapes"; next 2; ls $at; svg; next 3
+"$0" remove $app --yes >/dev/null; svg "$shapes"; next 4; ls $at
+''', '''
+menu.png
+png 256 256
+rrrr....
+rrrr....
+rrrr....
+rrrr....
+rrrr.oo.
+rrrrooo#
+rrrrooo#
+rrrr.##.
+menu.png
+no picture
+app
+icon.svg
+permissions.toml
+record.toml
+menu.png
+png 256 256
+rrrr....
+rrrr....
+rrrr....
+rrrr....
+rrrr.oo.
+rrrrooo#
+rrrrooo#
+rrrr.##.
+application-x-executable
+app
+icon.svg
+permissions.toml
+record.toml
+''']
+
+# An app without a logo has the general icon and no lock, and SAM stores no picture of its
+# own. A later version with one leaves the entry as it is.
+lock-none = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+echo none >appdir/app.png; version 1; new App.AppImage >/dev/null; logo; ls $at
+paint 256 256 >appdir/app.png; version 2; new App.AppImage >/dev/null; logo
+''', '''
+application-x-executable
+app
+permissions.toml
+record.toml
+application-x-executable
 ''']
 
 # Two apps of one path, which no add makes: SAM cannot know which one is

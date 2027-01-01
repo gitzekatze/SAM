@@ -217,8 +217,10 @@ words.
   entry that you changed, and when your file manager may still offer the app.
 - In your application menu, the name of each app that SAM added ends with "(SAM)", for
   example "Example (SAM)", so you can tell it from an entry that starts the app without
-  a sandbox. An entry from an earlier copy of this new SAM gets this name once you delete
-  the entry and add the AppImage again.
+  a sandbox. The app's logo there has a small closed lock on it, which says the same.
+  `rsvg-convert`, which SAM's packages now require, draws it in a sealed box. An entry
+  from an earlier copy of this new SAM gets this name and the lock once you delete the
+  entry and add the AppImage again.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM. SAM also names an entry that
