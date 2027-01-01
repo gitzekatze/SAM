@@ -301,8 +301,14 @@ pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<S
     let more = (!all).then(|| more.into());
     let says = hid.into_iter().chain(others.iter().map(entry));
     let says = says.chain(more).collect();
-    let own = |(other, to): Other| to.is_none().then_some(other);
-    (others.into_iter().filter_map(own).collect(), all, says)
+    (
+        others
+            .into_iter()
+            .filter_map(|(other, to)| to.is_none().then_some(other))
+            .collect(),
+        all,
+        says,
+    )
 }
 
 // An entry, and the AppImage that it starts where this is maybe another version.
