@@ -15,8 +15,9 @@
 // and without it the desktop hides the entry. An ID holds only letters,
 // digits, "-" and "_", so nothing in that line needs a quote, and the desktop
 // puts each file in the place of %F as a word of its own, all of which `open`
-// takes for files. A comment that ends with "(sandboxed by SAM)" tells the
-// entry from another of the same name.
+// takes for files. A name that ends with "(SAM)" tells the entry from another of the
+// same name, and a comment that ends with "(sandboxed by SAM)" says what that means.
+// Neither is a proof, as another program's entry can say the same: the command is.
 //
 // In the entry of an app that may not be handed files, %F is missing, and the file
 // types stand under a key that no desktop reads (TAKES). An add writes the entry once
@@ -152,7 +153,6 @@ pub(crate) fn write(
     // A backslash begins a code, and a line break would begin another key.
     let value = |v: &str| v.replace('\\', "\\\\").replace('\n', "\\n");
     let list = |words: &[String]| words.iter().map(|w| format!("{w};")).collect::<String>();
-    let comment = [&entry.comment, &entry.name][usize::from(entry.comment.is_empty())];
     let icon = icon.as_deref().and_then(Path::to_str);
     let types = entry.file_types.iter().map(|t| t.to_ascii_lowercase());
     let types = types.filter(|t| {
@@ -162,8 +162,9 @@ pub(crate) fn write(
     let (ends, offers) = TAKES[usize::from(files)];
     let keys = [
         ("Type", "Application".to_owned()),
-        ("Name", value(&entry.name)),
-        ("Comment", value(comment) + " (sandboxed by SAM)"),
+        ("Name", value(&entry.name) + " (SAM)"),
+        // A blank right behind the "=" counts for nothing.
+        ("Comment", value(&entry.comment) + " (sandboxed by SAM)"),
         ("Exec", exec(id) + ends),
         ("TryExec", SAM.to_owned()),
         ("Icon", value(icon.unwrap_or("application-x-executable"))),
@@ -249,7 +250,7 @@ pub fn others(host: &Host, id: &AppId, hides: bool) -> (Vec<String>, bool, Vec<S
     let entry = |other| {
         format!(
             "The menu or autostart entry {} starts this AppImage without SAM's box; delete it, or switch it off \
-             with the line Hidden=true. SAM's own entry is marked \"(sandboxed by SAM)\"",
+             with the line Hidden=true. SAM's own entry is marked \"(SAM)\"",
             quoted(other)
         )
     };
