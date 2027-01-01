@@ -20,7 +20,11 @@
 # closes the terminal where there is none. reply.py shows what a script gets for
 # its yes with SAM's reply, and the rating of the last thing the app may do.
 # `all` shows the names of all that SAM stored, and each file with its checksum.
-# `review` confirms the app's settings as a script does.
+# `review` confirms the app's settings as a script does. `png` prints the start of a
+# picture, by its width and its height. `logo` shows what the app's menu entry has for
+# its icon: the file's name and, by logo.py, what it draws, one below the other, with the
+# place and the size of the app's logo in it, and whether that is the file named, byte
+# for byte.
 tools = '''
 exec 2>&1
 app=appimage-app-1 apps=.local/share/sam-jail/apps
@@ -53,6 +57,24 @@ review() {
     seen=$("$0" --json review $app 2>/dev/null | sed 's/.*"checksum":"\([0-9a-f]*\)".*/\1/')
     short "$0" review $app --checksum $seen --yes
 }
+png() { printf '\211PNG\r\n\032\n\0\0\0\rIHDR\0\0'"$1"'\0\0'"$2"; }
+logo() {
+    icon=$(sed -n 's/^Icon=//p' $entry); echo "${icon##*/}"
+    case $icon in *.svg) python3 logo.py "$icon" "$1" ;; esac
+}
+cat >logo.py <<'END'
+import base64, sys
+import xml.etree.ElementTree as tree
+
+for part in tree.parse(sys.argv[1]).iter():
+    shows = [part.tag.rpartition("}")[2]]
+    if shows == ["image"]:
+        kind, _, data = part.get("{http://www.w3.org/1999/xlink}href").partition(";base64,")
+        same = base64.b64decode(data, validate=True) == open(sys.argv[2], "rb").read()
+        shows += [part.get(key) for key in ("x", "y", "width", "height")]
+        shows += [kind, "the logo" if same else "not the logo"]
+    print(*shows)
+END
 cat >reply.py <<'END'
 import json, sys
 reply = json.load(sys.stdin)
@@ -724,6 +746,92 @@ SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam
 "icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.svg
 SAM added the app appimage-app-1, unpacked into "{root}/picture/.local/share/sam-jail/apps/appimage-app-1/app"
 "icon":"{root}/picture/.local/share/sam-jail/apps/appimage-app-1/icon.png
+''']
+
+# The icon of the menu entry is the app's logo with SAM's lock on it: one picture of SAM's
+# own, for the person's account alone as all of the app, that holds the logo's file as it
+# is and draws the lock over that. A wide logo and a high one, each alike but for its
+# sides, keep their shape. Each new version brings its logo to the same place, also one
+# of another kind, whose text tries to end that place, and the largest that SAM takes. A
+# version without a logo leaves the last one there, as the entry still names it. An entry
+# that SAM writes for that version has the general icon.
+lock = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+next() { version $1; new App.AppImage >/dev/null; }
+umask 22; png '\001\0' '\001\0' >appdir/app.png; next 1; logo appdir/app.png; stat -c %a $at $at/menu.svg
+png '\001\0' '\0\200' >appdir/app.png; next 2; logo appdir/app.png
+png '\0\200' '\001\0' >appdir/app.png; next 3; logo appdir/app.png
+png '\001\0' '\001\0' >appdir/app.png; head -c 1048550 /dev/zero >>appdir/app.png
+next 4; logo appdir/app.png; stat -c %s $at/icon.png
+echo none >appdir/app.png; echo '<svg><!-- "/></svg><script> --></svg>' >appdir/app.svg
+next 5; logo appdir/app.svg; cp appdir/app.svg last.svg
+rm appdir/app.svg; next 6; logo last.svg
+rm $entry; next 7; logo
+''', '''
+menu.svg
+svg
+image 0 0 128 128 data:image/png the logo
+circle
+path
+path
+700
+644
+menu.svg
+svg
+image 0 32 128 64 data:image/png the logo
+circle
+path
+path
+menu.svg
+svg
+image 32 0 64 128 data:image/png the logo
+circle
+path
+path
+menu.svg
+svg
+image 0 0 128 128 data:image/png the logo
+circle
+path
+path
+1048576
+menu.svg
+svg
+image 0 0 128 128 data:image/svg+xml the logo
+circle
+path
+path
+menu.svg
+svg
+image 0 0 128 128 data:image/svg+xml the logo
+circle
+path
+path
+application-x-executable
+''']
+
+# An app without a logo has the general icon and no lock, and SAM stores no picture of its
+# own. A later version with one leaves the entry as it is.
+lock-none = ['''
+format = 1
+''', '''
+[Desktop Entry]
+Name=App
+Icon=app
+''', '''
+echo none >appdir/app.png; version 1; new App.AppImage >/dev/null; logo; ls $at
+png '\001\0' '\001\0' >appdir/app.png; version 2; new App.AppImage >/dev/null; logo
+''', '''
+application-x-executable
+app
+permissions.toml
+record.toml
+application-x-executable
 ''']
 
 # Two apps of one path, which no add makes: SAM cannot know which one is
