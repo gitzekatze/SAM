@@ -43,8 +43,8 @@ from.
 3. SAM cleans the result: it removes special files, special rights and links
    that lead out of the app's folder.
 4. SAM's helper looks at the app's programs in a second box of this kind and
-   gives a short answer in a fixed form. In a third one `rsvg-convert` draws the
-   icon of the menu entry.
+   gives a short answer in a fixed form. In another such box `rsvg-convert` draws
+   the icon of the menu entry.
 5. SAM proposes permissions from that answer, asks the person, and stores the
    app and its menu entry.
 

@@ -44,7 +44,7 @@
 // - it looks at the app's programs, its desktop entry and its icon in the
 //   unpack box, used a second time (inspected()). The icon it stores beside
 //   the app, as icon.png or icon.svg, and with SAM's lock on it as menu.png for
-//   the menu entry, which the unpack box draws, used a third time; all else goes to
+//   the menu entry, which is drawn in the unpack box too (drawn()); all else goes to
 //   the caller, and only the app's name, and whether it is a terminal program, to its
 //   record;
 // - it reads whether the start program, AppRun, is a 32-bit x86 program, as only
@@ -195,21 +195,24 @@
 // as what makes the look fail can also make it lie. Only a box that cannot be
 // built, or a full disk, stops the add.
 //
-// The icon of the menu entry is drawn in the same box too, from an SVG of SAM's own that
-// holds the app's icon (menu::locked()) and lies read-only in the image's place, into a
-// new folder:
+// The icon of the menu entry is drawn in the same box too (drawn()), from an SVG of SAM's
+// own that holds the app's icon and a lock (menu::locked()) and lies read-only in the
+// image's place, into a new folder:
 //
-//   rsvg-convert -o menu.png IMAGE
+//   rsvg-convert -a -w256 -h256 -o menu.png IMAGE
+//
+// It holds a PNG alone. An icon that is an SVG is drawn to one first, the same way: inside
+// another SVG, librsvg would stretch one that names its size alone to a square.
 //
 // So the desktop, which draws outside every box, reads a picture that was made in the box,
 // never the app's own file: a small SVG can ask whoever draws it for gigabytes. librsvg
-// runs no script, and for an SVG in a data: address, as the app's is here, it opens no
-// other file; the box shows none of the person's anyway. It has what is left of the look's
-// 60 s, and its 1 MiB a file. A crafted icon may take the tool over, so SAM takes the
-// picture as it takes an app's icon: a regular file, no link followed, that is a PNG by
-// inspect::ending, and only of a tool that ended well. Else, also where the tool is not
-// installed, the add goes on, and the entry has no picture. To hand the desktop the app's
-// own file then would let an app choose that by an icon that cannot be drawn.
+// runs no script and opens no file outside the folder of the SVG, and the box shows none of
+// the person's anyway. The look and the drawing have the same 60 s together, and 1 MiB a
+// file. A crafted icon may take the tool over, so SAM takes the picture as it takes an
+// app's icon: a regular file, no link followed, that is a PNG by inspect::ending, and only
+// of a tool that ended well. Else, also where the tool is not installed, the add goes on,
+// and the entry has no picture. To hand the desktop the app's own file then would let an
+// app choose that by an icon that cannot be drawn.
 //
 // Once the box has ended nothing but SAM writes in the staging folder: the
 // cleaning pass and the removal of a staging folder go by handles
@@ -898,13 +901,13 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
     let named = inspect::ending(&icon).map(|ending| format!("icon.{ending}"));
     if let Some(named) = &named {
         write(&app.with_file_name(named), &icon)?;
-        let (svg, drawn) = (out.with_file_name("menu.svg"), out.with_file_name("drawn"));
-        write(&svg, menu::locked(&icon).as_bytes())?;
-        new_private_folder(&drawn).map_err(|e| failed(&drawn, e))?;
-        let done = unpack(host, helper, &svg, Tool::Drawing, 0, &drawn, &limits);
-        let png = crate::read_most(&drawn.join(menu::ICON), inspect::ICON_SIZE, false);
-        let png = done.ok().and(png.ok());
-        if let Some(png) = png.filter(|p| inspect::ending(p) == Some("png")) {
+        let draw = |svg: &[u8], at| drawn(host, helper, svg, &out.with_file_name(at), &limits);
+        let logo = match icon[0] {
+            0x89 => Some(icon),
+            _ => draw(&icon, "logo"),
+        };
+        let png = logo.and_then(|png| draw(menu::locked(&png).as_bytes(), "menu"));
+        if let Some(png) = png {
             write(&app.with_file_name(menu::ICON), &png)?;
         }
     }
@@ -913,6 +916,17 @@ fn inspected(host: &Host, helper: &Path, app: &Path, out: &Path) -> Result<Seen,
         entry: entry.cleaned(),
         icon: named,
     })
+}
+
+// The SVG `svg` as a PNG of at most 256 pixels a side, as rsvg-convert draws it in the
+// unpack box into `at`, a new folder (see the top of this file); nothing where that fails.
+fn drawn(host: &Host, helper: &Path, svg: &[u8], at: &Path, limits: &Limits) -> Option<Vec<u8>> {
+    let image = at.with_extension("svg");
+    write(&image, svg).ok()?;
+    new_private_folder(at).ok()?;
+    unpack(host, helper, &image, Tool::Drawing, 0, at, limits).ok()?;
+    let png = crate::read_most(&at.join(menu::ICON), inspect::ICON_SIZE, false).ok()?;
+    (inspect::ending(&png) == Some("png")).then_some(png)
 }
 
 // Gives the staging folder of `prepared` the app's ID as its name, the add's
@@ -1327,7 +1341,7 @@ pub fn unpack(
         Tool::Dwarfsextract => vec![DWARFSEXTRACT, "-i", IMAGE, "-O", &at, "-o", &app],
         Tool::Itself => vec![IMAGE, "--appimage-extract"],
         Tool::Inspection => vec![boxes::HELPER, "--look", IMAGE, OUT],
-        Tool::Drawing => vec![tool.name(), "-o", menu::ICON, IMAGE],
+        Tool::Drawing => vec![tool.name(), "-a", "-w256", "-h256", "-o", menu::ICON, IMAGE],
     };
     if matches!(tool, Tool::Bsdtar | Tool::Dwarfsextract) {
         new_private_folder(out.join("app")).map_err(box_failed)?;

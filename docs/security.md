@@ -1297,9 +1297,9 @@ runs that program to unpack the folder, unless you agree to it (see below).
    it there.
 5. A second unpack box looks at the app's programs, menu entry and icon.
    Nothing of the app runs or is loaded there. SAM takes one short answer and
-   the icon from it, and checks both without decoding the picture. In a third one
-   `rsvg-convert` draws the icon of the menu entry. Together these two may take 60
-   seconds, and write no file larger than 1 MiB.
+   the icon from it, and checks both without decoding the picture. In a third one, and
+   for an SVG logo also a fourth, `rsvg-convert` draws the icon of the menu entry. All
+   of these together may take 60 seconds, and write no file larger than 1 MiB.
 6. Only then does the app get its place. An add that ends early leaves no app
    behind.
 
@@ -1587,11 +1587,11 @@ The desktop never draws the app's own logo file for this entry, as a small SVG c
 whoever draws it for gigabytes of memory. When you add the app, `rsvg-convert` draws
 the logo and the lock in an unpack box ([Safe unpacking](#safe-unpacking)), without the
 network and without your files, and the desktop gets the result: `menu.png` beside the
-unpacked app, 256 pixels wide and high. SAM hands the logo to that box inside a picture
-of its own, in letters and digits (base64), so that nothing in it can change SAM's
-picture around it. A script in a logo does not run, and no other file that it names is
-drawn. SAM checks that a PNG of limited size comes back. The app cannot see or change
-this file. An app without a logo that SAM can use, or with one that could not be drawn,
+unpacked app, 256 pixels wide and high. An SVG logo is first drawn alone, in such a box
+too. SAM then hands the logo to the box inside a picture of its own, in letters and
+digits (base64), so that nothing in it can change SAM's picture around it. A script in a
+logo does not run, and no file of yours that it names is drawn. SAM checks that a PNG of
+limited size comes back. The app cannot see or change this file. An app without a logo that SAM can use, or with one that could not be drawn,
 gets a general icon without the lock. SAM does not fall back on the app's own file, as
 an app could then choose that by a logo that cannot be drawn.
 

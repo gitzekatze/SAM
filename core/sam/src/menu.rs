@@ -145,22 +145,19 @@ fn exec(id: &AppId) -> String {
     format!("{SAM} open {}", id.as_str())
 }
 
-// What the entry's icon is drawn from (intake.rs, inspected()), for an app with the icon
-// `icon`, a PNG or an SVG by inspect::ending(), of which a PNG alone starts with the byte
-// 0x89: an SVG of SAM's own that holds that file as it is and a closed lock over its lower
+// What the entry's icon is drawn from (intake.rs, inspected()), for an app with the logo
+// `png`: an SVG of SAM's own that holds that file as it is and a closed lock over its lower
 // right corner, so that the entry is told from another one of the app also where the
 // desktop shows no name. SAM decodes nothing for it. In base64 the file is letters, digits,
 // "+", "/" and "=" alone, so nothing in it ends its place.
 //
 // 256 pixels a side are enough for the largest icons that are known here, the 128 of KDE's
-// window switcher with large icons, at twice the scale. librsvg 2.60 draws an SVG inside
-// another at the size it has in the outer one's own units, so one of these is one pixel.
-pub(crate) fn locked(icon: &[u8]) -> String {
-    let kind = if icon[0] == 0x89 { "png" } else { "svg+xml" };
-    let data = gio::glib::base64_encode(icon);
+// window switcher with large icons, at twice the scale.
+pub(crate) fn locked(png: &[u8]) -> String {
+    let data = gio::glib::base64_encode(png);
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256">
-<image width="256" height="256" xlink:href="data:image/{kind};base64,{data}"/>
+<image width="256" height="256" xlink:href="data:image/png;base64,{data}"/>
 <circle cx="196" cy="196" r="56" fill="#1a7a4c" stroke="#fff" stroke-width="8"/>
 <path d="M168 192h56v36h-56z" fill="#fff"/>
 <path d="M180 192v-14a16 16 0 0 1 32 0v14" fill="none" stroke="#fff" stroke-width="10"/>
