@@ -74,6 +74,15 @@ words.
   before.
 - Where SAM refuses a folder of an app only at a start, it now says first what helps:
   to switch this folder off for the app.
+- SAM now proposes X11 for apps built with Avalonia without its part for Wayland, which
+  show no window without X11. The apps that you have already added keep their settings.
+- An app that holds its loader, the program that starts its other programs, twice, one
+  of them without the right to run, now starts on every disk. Before, it depended on
+  the disk which one its start script found. An app that you have already added has
+  this once you add its AppImage again.
+- Where an app stops right after starting and SAM finds no reason in its output, the
+  notification and the terminal now say so, and name the command that shows what is off
+  for the app.
 - Where a newer SAM wrote an app's record or permissions in a format that yours cannot
   read, SAM says to use the newer one again. It no longer calls the app damaged or
   advises to remove it, which would delete what the app saved. The window shows
@@ -206,6 +215,10 @@ words.
   setting off to an earlier copy of this new SAM, delete its menu entry and add the
   AppImage again. [Security](docs/security.md#the-menu-entry) says what stays in an
   entry that you changed, and when your file manager may still offer the app.
+- In your application menu, the name of each app that SAM added ends with "(SAM)", for
+  example "Example (SAM)", so you can tell it from an entry that starts the app without
+  a sandbox. An entry from an earlier copy of this new SAM gets this name once you delete
+  the entry and add the AppImage again.
 - When you add an app, SAM hides the menu and autostart entries of other programs
   that start the same AppImage without a sandbox. They come back when you turn
   this off for the app, remove it or uninstall SAM.

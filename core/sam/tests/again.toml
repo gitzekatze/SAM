@@ -150,7 +150,7 @@ review; short "$0" add App.AppImage --checksum $(sum) --yes; look mine.toml
 SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 1
-Name=App 1
+Name=App 1 (SAM)
 777
 700
 700
@@ -190,7 +190,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-ja
 own_names = ["org.example.App"]
 version 2
 saved
-Name=App 2
+Name=App 2 (SAM)
 settings changed outside SAM:
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
 SAM confirmed the settings of the app appimage-app-1
@@ -198,7 +198,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/kept/.local/share/sam-ja
 own_names = ["org.example.App"]
 version 3
 saved
-Name=App 2
+Name=App 2 (SAM)
 ''']
 
 # A changed AppImage can read all that the app saved, which is rated "Think
@@ -244,12 +244,12 @@ SAM added the app appimage-app-1, unpacked into "{root}/unnamed/.local/share/sam
 own_names = []
 version 2
 saved
-Name=App 1
+Name=App 1 (SAM)
 SAM added the app appimage-app-1, unpacked into "{root}/unnamed/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 3
 saved
-Name=App 1
+Name=App 1 (SAM)
 ''']
 
 # Where the kept settings hold a risk, --yes alone takes nothing: SAM hands
@@ -279,7 +279,7 @@ printf 'format = 1\nfiles.opened_files = "read-write"\n' >new.toml; seal 32-bit
 SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 1
-Name=App 1
+Name=App 1 (SAM)
 sam-jail: The app may forget your logins, as "Passwords & keyring" is off for it (desktop.saved_logins)
 This AppImage changed since SAM unpacked it as appimage-app-1, which called itself "App 1".
 The app calls itself "App 2".
@@ -308,7 +308,7 @@ With its private home kept, it may
 SAM added the app appimage-app-1, unpacked into "{root}/risky/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
-Name=App 1
+Name=App 1 (SAM)
 ''']
 
 # What a SAM that was stopped after its first step leaves: a record with the
@@ -363,7 +363,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam
 own_names = []
 version after old file back
 saved
-Name=App 1
+Name=App 1 (SAM)
 no file:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
@@ -371,7 +371,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam
 own_names = []
 version after no file
 saved
-Name=App 1
+Name=App 1 (SAM)
 no program:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
@@ -379,7 +379,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam
 own_names = []
 version after no program
 saved
-Name=App 1
+Name=App 1 (SAM)
 new program:
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
 sam-jail: SAM did not start appimage-app-1: SAM was stopped while it took the changed AppImage
@@ -387,7 +387,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam
 own_names = []
 version after new program
 saved
-Name=App 1
+Name=App 1 (SAM)
 a later step failed:
 adding = true
 echo "version after a failure"
@@ -396,7 +396,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam
 own_names = []
 version after a failure
 saved
-Name=App 1
+Name=App 1 (SAM)
 a review:
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
 sam-jail: The settings of appimage-app-1 were changed outside SAM (by a script, another program or a damaged file)
@@ -406,7 +406,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/stopped/.local/share/sam
 own_names = []
 version after a failure
 saved
-Name=App 1
+Name=App 1 (SAM)
 appimage-app-1
 a remove:
 SAM removed the app appimage-app-1
@@ -438,7 +438,7 @@ version 1
 SAM added the app appimage-app-1, unpacked into "{root}/undone/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
-Name=App 1
+Name=App 1 (SAM)
 appimage-app-1
 ''']
 
@@ -589,7 +589,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/removed/.local/share/sam
 own_names = []
 version 1
 saved
-Name=App 1
+Name=App 1 (SAM)
 0
 ''']
 
@@ -628,14 +628,14 @@ SAM added the app appimage-app-1, unpacked into "{root}/half-removed/.local/shar
 own_names = []
 version 1
 saved
-Name=App 1
+Name=App 1 (SAM)
 SAM removed the app appimage-app-1 and kept what it saved
 sam-jail: SAM did not start appimage-app-1: you removed it and kept what it saved
 SAM added the app appimage-app-1, unpacked into "{root}/half-removed/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
 saved
-Name=App 2
+Name=App 2 (SAM)
 appimage-app-1
 ''']
 
@@ -675,7 +675,7 @@ SAM added the app appimage-app-1, unpacked into "{root}/elsewhere/.local/share/s
 own_names = []
 version 2
 saved
-Name=App 2
+Name=App 2 (SAM)
 appimage-app-1
 appimage-other-1
 ''']
@@ -748,5 +748,5 @@ SAM removed the app appimage-app-2
 SAM added the app appimage-app-1, unpacked into "{root}/two/.local/share/sam-jail/apps/appimage-app-1/app"
 own_names = []
 version 2
-Name=App 1
+Name=App 1 (SAM)
 ''']
