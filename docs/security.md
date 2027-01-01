@@ -1297,7 +1297,9 @@ runs that program to unpack the folder, unless you agree to it (see below).
    it there.
 5. A second unpack box looks at the app's programs, menu entry and icon.
    Nothing of the app runs or is loaded there. SAM takes one short answer and
-   the icon from it, and checks both without decoding the picture.
+   the icon from it, and checks both without decoding the picture. In a third one, and
+   for an SVG logo also a fourth, `rsvg-convert` draws the icon of the menu entry. All
+   of these together may take 60 seconds, and write no file larger than 1 MiB.
 6. Only then does the app get its place. An add that ends early leaves no app
    behind.
 
@@ -1576,9 +1578,29 @@ the name by which the desktop knows its windows, and whether it needs a
 terminal. SAM removes from them line breaks, control characters and
 characters that hide text or turn it around. It ends the name with "(SAM)" and
 the description with "(sandboxed by SAM)", so that you can tell the entry from
-another one of the same name. Where the app gives no name for its windows, SAM
-writes the app's plain name there. The command is always `/usr/bin/sam-jail open`
-with the app's ID, a program that no app can change.
+another one of the same name. Its icon is the app's logo with a closed lock in the
+lower right corner. Where the app gives no name for its windows, SAM writes the app's
+plain name there. The command is always `/usr/bin/sam-jail open` with the app's ID, a
+program that no app can change.
+
+The desktop never draws the app's own logo file for this entry, as a small SVG can ask
+whoever draws it for gigabytes of memory. When you add the app, `rsvg-convert` draws
+the logo and the lock in an unpack box ([Safe unpacking](#safe-unpacking)), without the
+network and without your files, and the desktop gets the result: `menu.png` beside the
+unpacked app, 256 pixels wide and high. An SVG logo is first drawn alone, in such a box
+too. SAM then hands the logo to the box inside a picture of its own, each byte as a
+percent sign and two letters or digits, so that nothing in it can change SAM's picture
+around it. A script in a logo does not run, and no file of yours that it names is drawn.
+SAM checks that a PNG of limited size comes back. The app cannot see or change this file.
+
+Not every entry has the logo with the lock, and an app can bring that about on purpose:
+
+- An app without a logo that SAM can use has a general icon without the lock, unless an
+  earlier version left its picture. So has an app whose logo could not be drawn when
+  SAM wrote the entry, and every app that you add while `rsvg-convert` is not installed.
+- An app whose logo is a PNG that holds no picture has the lock alone.
+
+SAM does not fall back on the app's own file then, as an app could also bring that about.
 
 An app cannot offer to open links, folders, drives, Linux programs, shell
 scripts, AppImages, plain text or web pages. It may offer any other file type,
@@ -1653,15 +1675,31 @@ finds.
   name, which another program then writes into an entry without a box. An entry of
   SAM's own has the command `/usr/bin/sam-jail open`. A menu that shortens a long
   name may also cut off the "(SAM)".
-- The desktop and SAM's window draw the app's icon outside every box, with your
-  rights. SAM takes only a PNG picture or an SVG picture of limited size, but
-  does not check that the picture is harmless: one made to use a flaw in the
-  programs that draw it would act with your rights.
+- The lock on the icon proves nothing by itself either, as an AppImage can have a lock
+  in its own logo. And where you change the command of SAM's entry yourself, the lock
+  and the "(SAM)" stay, also if the entry then starts the app without its sandbox.
+- A missing lock does not mean that the sandbox is missing, as not every logo can be
+  drawn.
+- SAM writes an entry once. If a later version of the app has no logo, the entry keeps
+  the last one, with the lock, also an entry that SAM writes anew after you deleted it.
+  If a later version has a logo that cannot be drawn, the entry shows what your desktop
+  has for a missing icon. If only a later version has one that can be drawn, the entry
+  keeps the general icon until you delete the entry and add the AppImage again.
+- SAM's window draws the app's own logo file outside every box, with your rights. So
+  does the desktop for an entry that SAM wrote before its icons had a lock. SAM takes
+  only a PNG picture or an SVG picture of limited size, but does not check that the
+  picture is harmless: one made to use a flaw in the programs that draw it would act with
+  your rights, and a small SVG can ask for gigabytes of memory.
+- A logo that takes over `rsvg-convert` in its box by a flaw can choose what
+  `menu.png` holds, also a PNG made to use a flaw in the desktop, which would then act
+  with your rights. SAM checks no more of it than that it is a PNG of at most 1,024
+  pixels a side and 1 MiB.
 - SAM names at most 20 foreign entries and looks for 5 seconds. It says when
   there may be more.
 
 *Proven by:* `sams_menu_entry_starts_the_app_only_through_sam`,
-`an_add_goes_by_a_good_answer_of_the_look_alone`.
+`an_add_goes_by_a_good_answer_of_the_look_alone`,
+`a_changed_appimage_keeps_its_settings_and_never_starts_half_taken`.
 
 ## Privacy
 
@@ -1690,7 +1728,7 @@ No test proves that SAM never tries. What there is:
 
 | Where | What |
 |---|---|
-| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
+| `~/.local/share/sam-jail/apps/ID/` | The unpacked app, its icon, that icon with SAM's lock for the menu entry, its settings, its record (the app's name, the AppImage's path and checksum, where granted folders led, names on the bus, the permissions that SAM proposed) and its private home. Of an app that you removed, only what you kept |
 | `~/.local/share/sam-jail/apps/.adding-…` | The working folder of an add, with the copy of the AppImage and what it unpacks, up to several GiB. It goes when the add ends; one that a killed add left goes at the next add or `sam-jail list` |
 | `~/.local/share/sam-jail/searched/` | A link to each folder and AppImage that you added with `sam-jail locations` or in the window, also by opening an AppImage with SAM |
 | `~/.local/share/sam-jail/presets/NAME.toml` | The permissions that you saved under this name, with the paths of the folders in them |

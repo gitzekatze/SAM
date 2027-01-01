@@ -166,7 +166,8 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
             }
         }
         // SAM's record calls the app the same, and beside the app SAM keeps
-        // nothing else but an icon, if any, which the reply names too.
+        // nothing else but an icon, if any, which the reply names too, and that of
+        // the menu entry, which again.toml's rows look at.
         let folder = Path::new(data["copy"].as_str().unwrap()).parent().unwrap();
         let record = fs::read_to_string(folder.join("record.toml")).unwrap();
         let record: toml::Table = record.parse().unwrap();
@@ -181,14 +182,13 @@ fn an_add_goes_by_a_good_answer_of_the_look_alone() {
         for file in fs::read_dir(folder).unwrap().map(Result::unwrap) {
             let (file, size) = (file.file_name(), file.metadata().unwrap().len());
             let file = file.to_str().unwrap();
-            if !["app", "permissions.toml", "record.toml"].contains(&file) {
+            if !["app", "menu.png", "permissions.toml", "record.toml"].contains(&file) {
                 let untold = if data["icon"] == file { "" } else { " untold" };
                 told.push(format!("{file}={size}{untold}"));
             }
         }
         told.join(" ")
     });
-    let told: Vec<_> = told.collect();
     let want = rows.iter().map(|row| format!("{}: {}", row.0, row.1));
-    assert_eq!(told, want.collect::<Vec<_>>());
+    assert_eq!(told.collect::<Vec<_>>(), want.collect::<Vec<_>>());
 }

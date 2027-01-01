@@ -11,7 +11,7 @@ license=('GPL-3.0-or-later AND MIT AND LGPL-2.1-or-later')
 # An older Bubblewrap follows links that an app planted, and an older
 # xdg-dbus-proxy lets an app past the filter (CVE-2026-94422).
 depends=('bubblewrap>=0.12.0' coreutils findutils glib2 glibc graphene gtk4 libadwaita libarchive
-         libgcc libseccomp squashfs-tools systemd 'xdg-dbus-proxy>=0.1.9')
+         libgcc librsvg libseccomp squashfs-tools systemd 'xdg-dbus-proxy>=0.1.9')
 makedepends=(cargo)
 optdepends=('pipewire-pulse: sound for apps')
 # SAM's own settings for a release hold (core/Cargo.toml), as in every package.

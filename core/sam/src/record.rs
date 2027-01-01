@@ -2,8 +2,9 @@
 //
 // Each app has a folder of its own, ~/.local/share/sam-jail/apps/ID/, which
 // holds its permissions.toml, its record.toml, the unpacked app, its icon, if
-// it has one that SAM takes, and its private home. The earlier SAM kept its
-// apps in ~/.local/share/sam/, so the two never read each other's records.
+// it has one that SAM takes, menu.png, which is that icon as SAM's menu entry
+// shows it, if it could be drawn, and its private home. The earlier SAM kept
+// its apps in ~/.local/share/sam/, so the two never read each other's records.
 //
 // The ID names that folder, so it may hold only ASCII letters, digits, "-"
 // and "_", at most 128 of them, and may not start with "-": no "/", no
