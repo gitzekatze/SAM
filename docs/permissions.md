@@ -191,9 +191,11 @@ More on sharing your screen:
 - **Without it:** An app that knows only X11 shows no window. An app that can use
   Wayland usually misses nothing, if your desktop offers that.
 - **Good to know:** SAM proposes it only where the app or your desktop cannot use
-  Wayland, as far as SAM can tell. SAM cannot see it in every app: one that stops right
-  after starting, without a reason in its output, may need X11. While such an app runs,
-  type no password in another X11 app.
+  Wayland, as far as SAM can tell. While such an app runs, type no password in
+  another X11 app.
+
+SAM cannot see in every app that it needs X11. An app that stops right after starting
+without a reason in its output, or that stays open and shows no window, may need it.
 
 ### WirePlumber
 
